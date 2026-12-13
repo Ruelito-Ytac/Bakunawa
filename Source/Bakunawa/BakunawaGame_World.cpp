@@ -55,6 +55,10 @@ void ABakunawaGame::ParseArgs()
 	}
 	FParse::Value(Cmd, TEXT("shotdir="), ShotDir);
 	FParse::Value(Cmd, TEXT("speed="), Speed);
+	if (FParse::Value(Cmd, TEXT("simout="), SimOut))
+	{
+		SimOut = FPaths::ConvertRelativePathToFull(SimOut);
+	}
 	Speed = FMath::Clamp(Speed, 0.1f, 20.0f);
 	bCamFollow = FParse::Param(Cmd, TEXT("camfollow"));
 	if (!ShotDir.IsEmpty())

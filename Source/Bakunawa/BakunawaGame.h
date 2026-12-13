@@ -306,6 +306,7 @@ private:
 	// automation
 	TArray<double> Shots;
 	FString ShotDir;
+	FString SimOut;            // -simout=<file>: SIM RESULT lines appended here (Shipping builds strip the log)
 	float Speed = 1.0f;
 	bool bCallShotB = false;
 	double CallShotBAt = -1.0;

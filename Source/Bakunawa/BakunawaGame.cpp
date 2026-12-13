@@ -13,6 +13,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/ConfigCacheIni.h"
+#include "Misc/FileHelper.h"
 #include "UnrealClient.h"
 
 DEFINE_LOG_CATEGORY(LogBakunawa);
@@ -867,9 +868,15 @@ void ABakunawaGame::End(const FString& Title)
 	}
 	if (!Sim.IsEmpty())
 	{
-		UE_LOG(LogBakunawa, Display, TEXT("SIM RESULT sim=%s %s time=%d:%02d max_eaten=%.2f max_awake=%d calls=%d dbg={ \"grabbed\": %d, \"sea\": %d, \"scared\": %d, \"doused\": %d, \"slams\": %d, \"roars\": %d, \"tongues\": %d }"),
+		const FString Line = FString::Printf(TEXT("SIM RESULT sim=%s %s time=%d:%02d max_eaten=%.2f max_awake=%d calls=%d dbg={ \"grabbed\": %d, \"sea\": %d, \"scared\": %d, \"doused\": %d, \"slams\": %d, \"roars\": %d, \"tongues\": %d }"),
 			*Sim, *Title, Mins, Secs, Stats.MaxEaten, Stats.MaxAwake, Stats.Calls,
 			Dbg.Grabbed, Dbg.Sea, Dbg.Scared, Dbg.Doused, Dbg.Slams, Dbg.Roars, Dbg.Tongues);
+		UE_LOG(LogBakunawa, Display, TEXT("%s"), *Line);
+		if (!SimOut.IsEmpty())
+		{
+			FFileHelper::SaveStringToFile(Line + TEXT("\n"), *SimOut, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
+				&IFileManager::Get(), FILEWRITE_Append);
+		}
 		if (!ShotDir.IsEmpty())
 		{
 			Shots.Empty();
