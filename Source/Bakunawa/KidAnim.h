@@ -37,6 +37,8 @@ namespace KidPose
 {
 	/** Spoon stroke after a strike: 0 = ready (raised), 1 = contact with the pot. Fast down, short hold, slower up. */
 	float StrikeOffset(float SecondsSinceStrike);
+	/** How much the spoon arm follows the strike IK: engaged (banging lately), or mid-stroke from a relaxed carry. */
+	float SpoonWeight(float Engaged, float SecondsSinceStrike);
 
 	/** A hand in its own bone space, from the reference skeleton: wrist->knuckles, pinky->index, palm normal, palm centre. */
 	struct FHandFrame

@@ -99,6 +99,12 @@ float KidPose::StrikeOffset(float T)
 	return 1.0f - A * A * (3.0f - 2.0f * A);
 }
 
+float KidPose::SpoonWeight(float Engaged, float SecondsSinceStrike)
+{
+	// a strike from the relaxed carry swings the arm in for the stroke instead of waiting for it to ease up
+	return FMath::Max(Engaged, StrikeOffset(SecondsSinceStrike));
+}
+
 bool KidPose::HandFrame(const FReferenceSkeleton& R, bool bLeft, FHandFrame& Out)
 {
 	const FString S = bLeft ? TEXT("_l") : TEXT("_r");
@@ -402,7 +408,8 @@ void FKidAnimProxy::Arms(FCSPose<FCompactPose>& CS)
 		const FVector PalmL = FMath::Lerp(FVector(24, 20, -42), FVector(31, 30, -18), WEngaged);
 		Solve(0, P(PalmL), D(FVector(0, 1, -0.25)), D(FVector(0, 0.2, 1)), D(FVector(1, -0.3, -1)), 1.0f);
 		// right hand: spoon raised while banging, whipped down onto the pot's bottom on a strike
-		if (WEngaged > 0.01f)
+		const float WSpoon = KidPose::SpoonWeight(WEngaged, SinceStrike);
+		if (WSpoon > 0.01f)
 		{
 			const FTransform PotCS = PotGripL * CS.GetComponentSpaceTransform(Arm[0][2]);
 			const FVector Bottom = PotCS.GetLocation();   // the pot's pivot is the centre of its bottom
@@ -412,7 +419,7 @@ void FKidAnimProxy::Arms(FCSPose<FCompactPose>& CS)
 			const float K = KidPose::StrikeOffset(SinceStrike);
 			const FVector Fd = FMath::Lerp(D(FVector(0.6, 0.5, 0.25)), D(FVector(0, 0.2, -1)), K);
 			const FVector Ad = FMath::Lerp(D(FVector(0.3, -0.2, 1)), SpoonHit, K);
-			Solve(1, FMath::Lerp(PalmUp, PalmHit, K), Fd, Ad, D(FVector(-1, -0.2, -0.6)), WEngaged);
+			Solve(1, FMath::Lerp(PalmUp, PalmHit, K), Fd, Ad, D(FVector(-1, -0.2, -0.6)), WSpoon);
 		}
 	}
 	else if (Drive.Hold == EAnimHold::Drum)

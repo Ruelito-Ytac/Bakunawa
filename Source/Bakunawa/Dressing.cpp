@@ -102,6 +102,16 @@ namespace Dressing
 				{
 					return false;
 				}
+				// trees (no collision) stay where the follow camera can never be, or leaves fill the screen
+				const float Tall = Info(Kind).SizeM * Scale;
+				if (Info(Kind).bByHeight && Tall >= 3.0f)
+				{
+					const float Canopy = 0.45f * Tall;
+					if (FMath::Abs(P.X) < CAMERA_SIDE_X + Canopy && P.Z < CAMERA_BACK_Z + Canopy)
+					{
+						return false;
+					}
+				}
 				Items.Add({ Kind, P, Yaw < 0.0f ? float(R.FRandRange(0.0f, 360.0f)) : Yaw, Scale });
 				return true;
 			}
@@ -132,27 +142,29 @@ namespace Dressing
 		const auto Grass = { int32(GrassTall), int32(GrassA), int32(GrassB) };
 		const auto Clutter = { int32(Basket1), int32(Basket2), int32(Basket3), int32(Bucket), int32(Crate), int32(Barrel), int32(Sack), int32(Coconut) };
 
-		// trees: a backdrop behind and beside the village, a row along its back edge, a few inside the side walls
+		// trees: a backdrop behind and beside the village, past the camera's reach (Try enforces it); big bushes
+		// along the back edge and inside the side walls instead, low enough to see over
+		const auto BigBush = { int32(Bush1), int32(Bush2) };
 		for (int32 I = 0; I < 46; ++I)
 		{
-			B.Try(B.Pick(Trees), B.In(-95, 95, 38, 85), B.R.FRandRange(0.8f, 1.3f));
+			B.Try(B.Pick(Trees), B.In(-95, 95, 49, 90), B.R.FRandRange(0.8f, 1.3f));
 		}
 		for (float S : { -1.0f, 1.0f })
 		{
 			for (int32 I = 0; I < 20; ++I)
 			{
-				FVector P = B.In(45, 100, 5, 65);
+				FVector P = B.In(55, 100, 5, 70);
 				P.X *= S;
 				B.Try(B.Pick(Trees), P, B.R.FRandRange(0.8f, 1.3f));
 			}
 			for (float Z = 12.0f; Z < 34.0f; Z += 7.0f)
 			{
-				B.Try(B.Pick(Trees), FVector(S * B.R.FRandRange(39.5f, 41.5f), 0, Z + B.R.FRandRange(-1.5f, 1.5f)), B.R.FRandRange(0.8f, 1.05f));
+				B.Try(B.Pick(BigBush), FVector(S * B.R.FRandRange(39.5f, 41.5f), 0, Z + B.R.FRandRange(-1.5f, 1.5f)), B.R.FRandRange(1.1f, 1.4f));
 			}
 		}
 		for (float X = -38.0f; X <= 38.0f; X += 9.0f)
 		{
-			B.Try(B.Pick(Trees), FVector(X + B.R.FRandRange(-2.0f, 2.0f), 0, B.R.FRandRange(33.5f, 35.5f)), B.R.FRandRange(0.75f, 1.0f));
+			B.Try(B.Pick(BigBush), FVector(X + B.R.FRandRange(-2.0f, 2.0f), 0, B.R.FRandRange(33.5f, 35.5f)), B.R.FRandRange(1.1f, 1.4f));
 		}
 
 		// plants and bushes: back strip, side strips, beside and behind every house, the land past the walls

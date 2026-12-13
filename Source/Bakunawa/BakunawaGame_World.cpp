@@ -7,6 +7,7 @@
 #include "Look.h"
 #include "Mannequin.h"
 #include "Shapes.h"
+#include "VillageGeo.h"
 #include "Tune.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -253,7 +254,9 @@ void ABakunawaGame::BuildWorld()
 	PlankMat = UMaterialInstanceDynamic::Create(Shapes::Load(TEXT("/Game/Bakunawa/Materials/M_Planks.M_Planks")), this);
 	for (float X : Tune::DOCK_XS)
 	{
-		Shapes::Box(this, nullptr, FVector(4.4, 0.4, 12.5), FVector(X, -0.2, -5.25), PlankMat, true);
+		FVector WalkC, WalkS;
+		VillageGeo::DockWalkway(X, WalkC, WalkS);
+		Shapes::Box(this, nullptr, WalkS, WalkC, PlankMat, true);
 		Shapes::Box(this, nullptr, FVector(10.0, 0.4, 8.0), FVector(X, -0.2, -15.5), PlankMat, true);
 		for (float Z : { -6.5f, -1.0f })
 		{

@@ -5,6 +5,7 @@
 #include "Look.h"
 #include "Dressing.h"
 #include "Tune.h"
+#include "VillageGeo.h"
 
 #if WITH_AUTOMATION_TESTS
 
@@ -79,6 +80,54 @@ bool FBakunawaAnimBangContact::RunTest(const FString&)
 	TestTrue(TEXT("contact by 0.06 s"), KidPose::StrikeOffset(0.06f) > 0.95f);
 	TestTrue(TEXT("back up by 0.4 s"), KidPose::StrikeOffset(0.4f) < 0.1f);
 	TestTrue(TEXT("no stroke long after"), KidPose::StrikeOffset(5.0f) < 0.01f);
+	return true;
+}
+
+// The first hit after a pause (running up to a sleeping house) must land on the pot too, not stop short while the
+// arm is still easing out of its relaxed carry.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaAnimFirstBang, "Bakunawa.Anim.FirstBangReaches", LookTestFlags)
+bool FBakunawaAnimFirstBang::RunTest(const FString&)
+{
+	TestTrue(TEXT("relaxed arm still reaches the pot at contact"), KidPose::SpoonWeight(0.0f, 0.06f) > 0.95f);
+	TestTrue(TEXT("relaxed long after a strike"), KidPose::SpoonWeight(0.0f, 5.0f) < 0.01f);
+	TestTrue(TEXT("engaged stays on the IK"), KidPose::SpoonWeight(1.0f, 5.0f) > 0.99f);
+	return true;
+}
+
+// Trees have no collision, so the follow camera (7.5 m behind you, anywhere in the play area) must never end up in a
+// canopy: leaves filling the screen hide the hazard circles.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLookTreesOutOfCamera, "Bakunawa.Look.TreesOutOfCamera", LookTestFlags)
+bool FBakunawaLookTreesOutOfCamera::RunTest(const FString&)
+{
+	int32 Trees = 0;
+	for (const Dressing::FDressItem& It : Dressing::Layout())
+	{
+		const Dressing::FKindInfo& K = Dressing::Info(It.Kind);
+		const float Tall = K.SizeM * It.Scale;
+		if (!K.bByHeight || Tall < 3.0f)
+		{
+			continue;
+		}
+		++Trees;
+		const float Canopy = 0.45f * Tall;
+		const bool bOut = FMath::Abs(It.PosG.X) >= Dressing::CAMERA_SIDE_X + Canopy || It.PosG.Z >= Dressing::CAMERA_BACK_Z + Canopy;
+		TestTrue(FString::Printf(TEXT("tree at (%.1f, %.1f) out of the camera's reach"), It.PosG.X, It.PosG.Z), bOut);
+	}
+	TestTrue(TEXT("there is still a forest"), Trees >= 60);
+	return true;
+}
+
+// A dock's planks must end at the shore: on the land their top would share the ground's plane and flicker.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLookDockMeetsShore, "Bakunawa.Look.DockMeetsShore", LookTestFlags)
+bool FBakunawaLookDockMeetsShore::RunTest(const FString&)
+{
+	for (float X : Tune::DOCK_XS)
+	{
+		FVector C, S;
+		VillageGeo::DockWalkway(X, C, S);
+		TestTrue(TEXT("walkway ends at the shore (z <= 0)"), C.Z + S.Z * 0.5 <= 0.001);
+		TestTrue(TEXT("walkway still reaches the platform (z -11.5)"), C.Z - S.Z * 0.5 <= -11.499);
+	}
 	return true;
 }
 

@@ -79,3 +79,10 @@ namespace VillageGeo
 		return Target;
 	}
 }
+
+void VillageGeo::DockWalkway(float X, FVector& OutCentre, FVector& OutSize)
+{
+	// from the platform (z -11.5) to the shore (z 0): on the land its top would share the ground's plane and flicker
+	OutSize = FVector(4.4, 0.4, 11.5);
+	OutCentre = FVector(X, -0.2, -5.75);
+}

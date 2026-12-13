@@ -7,6 +7,10 @@
 
 namespace Dressing
 {
+	/** Where the follow camera can be: the play area (x +-42.5, z <= 36.5) plus its 7.5 m arm (Kid.cpp). */
+	constexpr float CAMERA_SIDE_X = 42.5f + 7.5f;
+	constexpr float CAMERA_BACK_Z = 36.5f + 7.5f;
+
 	enum EKind : int32
 	{
 		GrassTall, GrassA, GrassB, Leafy, Fern, Plant, Bush1, Bush2, Flowers1, Flowers2,
