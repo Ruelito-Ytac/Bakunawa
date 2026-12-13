@@ -64,7 +64,7 @@ void ABakunawaGame::UpdateLook(float Dt)
 	SkyMat->SetVectorParameterValue(TEXT("Band"), P.Horizon * 0.35f);
 	SkyLight->SetIntensity(Look::SKY_LIGHT);
 	Fog->SetFogInscatteringColor(P.Horizon * 0.6f);
-	Fog->SetVolumetricFogAlbedo(FMath::Lerp(FColor(200, 210, 255), FColor(255, 150, 140), E));
+	Fog->SetVolumetricFogAlbedo(FMath::Lerp(FLinearColor(FColor(200, 210, 255)), FLinearColor(FColor(255, 150, 140)), E).ToFColor(true));
 
 	SeaMat->SetVectorParameterValue(TEXT("Deep"), FMath::Lerp(FLinearColor(0.02f, 0.05f, 0.10f), FLinearColor(0.05f, 0.012f, 0.02f), E));
 	SeaMat->SetVectorParameterValue(TEXT("Tint"), FMath::Lerp(FLinearColor(0.05f, 0.10f, 0.18f), FLinearColor(0.14f, 0.03f, 0.05f), E));

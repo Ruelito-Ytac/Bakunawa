@@ -13,5 +13,6 @@ public class Bakunawa : ModuleRules
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore", "RenderCore" });
+		PrivateIncludePaths.Add(ModuleDirectory);   // lets Tests/*.cpp include the module headers
 	}
 }

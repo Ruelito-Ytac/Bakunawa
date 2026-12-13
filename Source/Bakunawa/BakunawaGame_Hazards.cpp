@@ -1,10 +1,11 @@
-// The serpent's attacks (main.gd: _slam / _roar / _tongue / _update_hazards and friends).
+﻿// The serpent's attacks (main.gd: _slam / _roar / _tongue / _update_hazards and friends).
 #include "BakunawaGame.h"
 #include "BakunawaHUD.h"
 #include "Kid.h"
 #include "Serpent.h"
 #include "Shapes.h"
 #include "Tune.h"
+#include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
@@ -98,10 +99,10 @@ void ABakunawaGame::Roar()
 	H.Mat = Shapes::Flat(this, H.Color);
 	H.Disc = HazardDisc(Tune::ROAR_DARK_R, H.C + FVector(0, 0.05, 0), H.Mat);
 	Hazards.Add(H);
-	Serpent->RoarT = Tune::ROAR_TELE + 1.0;
+	Serpent->RoarT = float(Tune::ROAR_TELE + 1.0);
 	Dbg.Roars += 1;
 	PlayAt(SRoar, FVector(0, 10, -50), 6.0f);
-	Banner(TEXT("ROAR! The torches are going out — relight them (click near a torch)"), FLinearColor(0.85f, 0.6f, 1.0f), 3.6f);
+	Banner(TEXT("ROAR! The torches are going out â€” relight them (click near a torch)"), FLinearColor(0.85f, 0.6f, 1.0f), 3.6f);
 }
 
 void ABakunawaGame::Tongue()
@@ -136,7 +137,7 @@ void ABakunawaGame::Tongue()
 	Dbg.Tongues += 1;
 	if (Target == Player)
 	{
-		Banner(TEXT("The TONGUE is aiming at YOU — keep moving!"), FLinearColor(1.0f, 0.85f, 0.3f));
+		Banner(TEXT("The TONGUE is aiming at YOU â€” keep moving!"), FLinearColor(1.0f, 0.85f, 0.3f));
 	}
 }
 
@@ -327,7 +328,7 @@ void ABakunawaGame::Grab(AKid* K)
 	Dbg.Grabbed += 1;
 	if (K == Player)
 	{
-		Banner(TEXT("The tongue threw you into the sea! Swim back — a friend can pull you out"), FLinearColor(0.6f, 0.85f, 1.0f), 3.6f);
+		Banner(TEXT("The tongue threw you into the sea! Swim back â€” a friend can pull you out"), FLinearColor(0.6f, 0.85f, 1.0f), 3.6f);
 	}
 }
 

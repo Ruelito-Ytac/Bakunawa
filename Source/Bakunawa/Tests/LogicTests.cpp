@@ -49,8 +49,11 @@ bool FBakunawaJudgeTest::RunTest(const FString&)
 	TestTrue(TEXT("early hits have a negative offset"), M.Offset < 0.0);
 
 	// the same press time judges the same whatever the frame rate: judging uses timestamps only
-	TestEqual(TEXT("edge of PERFECT"), JudgeHit(C, B5 + 0.07).Word, FString(TEXT("PERFECT")));
-	TestEqual(TEXT("edge of GOOD"), JudgeHit(C, B5 - 0.14).Word, FString(TEXT("GOOD")));
+	// window edges (just inside / just outside; exactly 70 ms rounds either way in doubles, as in the spike)
+	TestEqual(TEXT("69 ms late is PERFECT"), JudgeHit(C, B5 + 0.069).Word, FString(TEXT("PERFECT")));
+	TestEqual(TEXT("71 ms late is GOOD"), JudgeHit(C, B5 + 0.071).Word, FString(TEXT("GOOD")));
+	TestEqual(TEXT("139 ms early is GOOD"), JudgeHit(C, B5 - 0.139).Word, FString(TEXT("GOOD")));
+	TestEqual(TEXT("141 ms early is MISS"), JudgeHit(C, B5 - 0.141).Word, FString(TEXT("MISS")));
 
 	C.NextN = 10;
 	const double B10 = C.BeatTime(10);

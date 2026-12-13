@@ -54,9 +54,9 @@ void ABakunawaHUD::Text(const FString& S, float X, float Y, float W, float Size,
 	{
 		return;
 	}
-	FSlateFontInfo Info(Font, FMath::Max(1, FMath::RoundToInt(Size * PX_TO_PT * Ui)));
-	Info.OutlineSettings.OutlineSize = FMath::Max(1, FMath::RoundToInt(FMath::Max(4.0f, Size / 6.0f) * 0.5f * Ui));
-	Info.OutlineSettings.OutlineColor = FLinearColor(0, 0, 0, 0.85f * Alpha);
+	FSlateFontInfo FontInfo(Font, FMath::Max(1, FMath::RoundToInt(Size * PX_TO_PT * Ui)));
+	FontInfo.OutlineSettings.OutlineSize = FMath::Max(1, FMath::RoundToInt(FMath::Max(4.0f, Size / 6.0f) * 0.5f * Ui));
+	FontInfo.OutlineSettings.OutlineColor = FLinearColor(0, 0, 0, 0.85f * Alpha);
 	TArray<FString> Lines;
 	S.ParseIntoArray(Lines, TEXT("\n"), false);
 	const float LineH = Size * 1.3f * Ui;
@@ -72,10 +72,10 @@ void ABakunawaHUD::Text(const FString& S, float X, float Y, float W, float Size,
 		float Px = X * Ui;
 		if (Measure.IsValid())
 		{
-			const float Tw = Measure->Measure(Lines[I], Info).X;
+			const float Tw = Measure->Measure(Lines[I], FontInfo).X;
 			Px = Align == EAlign::Center ? (X + W * 0.5f) * Ui - Tw * 0.5f : (X + W) * Ui - Tw;
 		}
-		FCanvasTextItem Item(FVector2D(Px, Y * Ui + I * LineH), FText::FromString(Lines[I]), Info, C);
+		FCanvasTextItem Item(FVector2D(Px, Y * Ui + I * LineH), FText::FromString(Lines[I]), FontInfo, C);
 		Item.BlendMode = SE_BLEND_Translucent;
 		Canvas->DrawItem(Item);
 	}
