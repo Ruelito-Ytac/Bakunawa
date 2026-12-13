@@ -21,4 +21,18 @@ namespace Shore
 
 	/** z where the bank meets the calm sea (y = SEA_Y) at X. */
 	float Waterline(float X);
+
+	/** Height of the ground at (X, Z): the land's top inland, the bank's surface past the edge. */
+	float BankHeight(float X, float Z);
+
+	struct FRock
+	{
+		int32 Kind = 0;                        // index into the shore rock meshes
+		FVector PosG = FVector::ZeroVector;    // the rock's base (centre of its bottom), Godot metres
+		float YawDeg = 0.0f;
+		float SizeM = 1.0f;                    // width
+	};
+
+	/** Rock clusters on the bank near the waterline (Kinds 0 .. NumKinds-1); none in front of a dock. */
+	TArray<FRock> Rocks(int32 NumKinds);
 }

@@ -54,3 +54,59 @@ float Shore::Waterline(float X)
 	}
 	return float(P.Last().X);
 }
+
+float Shore::BankHeight(float X, float Z)
+{
+	if (Z >= 0.0f)
+	{
+		return 0.0f;
+	}
+	TArray<FVector2D> P;
+	BankProfile(X, P);
+	for (int32 I = 1; I < P.Num(); ++I)
+	{
+		if (Z >= P[I].X)
+		{
+			const double T = (Z - P[I - 1].X) / (P[I].X - P[I - 1].X);
+			return float(FMath::Lerp(P[I - 1].Y, P[I].Y, T));
+		}
+	}
+	return float(P.Last().Y);
+}
+
+TArray<Shore::FRock> Shore::Rocks(int32 NumKinds)
+{
+	// clusters of 2-5 along the visible coast, gaps between them; bedded a quarter of their size into the sand
+	TArray<FRock> Out;
+	if (NumKinds <= 0)
+	{
+		return Out;
+	}
+	FRandomStream R(7031);
+	for (float X = -130.0f; X < 130.0f;)
+	{
+		const int32 N = R.FRand() < 0.25f ? 0 : R.RandRange(2, 5);
+		for (int32 K = 0; K < N; ++K)
+		{
+			const float Size = R.FRandRange(0.5f, 1.2f) * (K == 0 ? 1.35f : 1.0f);
+			const float Xr = X + R.FRandRange(-0.4f, 0.4f);
+			bool bClear = true;
+			for (float D : Tune::DOCK_XS)
+			{
+				bClear &= FMath::Abs(Xr - D) >= 2.6f + Size * 0.5f;
+			}
+			const float W = Waterline(Xr), Lip = FMath::Min(LipEdge(Xr), -0.01f);
+			// 40% on the bank's shoulder (they break the edge's outline from the play camera), the rest at the waterline
+			const float Z = R.FRand() < 0.4f ? Lip - R.FRandRange(0.0f, 0.25f) : FMath::Lerp(W - 0.5f, W + 0.2f, R.FRand());
+			const float Yaw = R.FRandRange(0.0f, 360.0f);
+			const int32 Kind = R.RandRange(0, NumKinds - 1);
+			if (bClear)
+			{
+				Out.Add({ Kind, FVector(Xr, BankHeight(Xr, Z) - 0.25f * Size, Z), Yaw, Size });
+			}
+			X += Size * 0.6f;
+		}
+		X += R.FRandRange(2.5f, 7.0f);
+	}
+	return Out;
+}

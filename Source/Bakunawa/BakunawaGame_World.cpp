@@ -396,47 +396,29 @@ void ABakunawaGame::BuildBank()
 
 void ABakunawaGame::BuildShore()
 {
-	// Handpainted rocks hide the land's straight edge: clusters along the waterline, gaps between them, none on the
-	// docks. Bottoms sit under the water, tops just above the ground.
-	UStaticMesh* Meshes[4] = { Look::Get<UStaticMesh>(Look::Rock1), Look::Get<UStaticMesh>(Look::Rock2),
+	// rocks on the sand bank around the waterline (Shore::Rocks): bedded in the sand, none in front of the docks
+	UStaticMesh* Meshes[] = { Look::Get<UStaticMesh>(Look::Rock1), Look::Get<UStaticMesh>(Look::Rock2),
 		Look::Get<UStaticMesh>(Look::Rock3), Look::Get<UStaticMesh>(Look::Rock4) };
-	UInstancedStaticMeshComponent* Ism[4] = {};
-	for (int32 I = 0; I < 4; ++I)
+	constexpr int32 N = UE_ARRAY_COUNT(Meshes);
+	UInstancedStaticMeshComponent* Ism[N] = {};
+	for (int32 I = 0; I < N; ++I)
 	{
 		Ism[I] = Meshes[I] ? AddInstanced(Meshes[I]) : nullptr;
 	}
-	FRandomStream R(7031);
-	for (float X = -130.0f; X < 130.0f;)
+	FRandomStream Tilt(911);
+	for (const Shore::FRock& Rk : Shore::Rocks(N))
 	{
-		bool bDock = false;
-		for (float D : Tune::DOCK_XS)
+		if (!Ism[Rk.Kind])
 		{
-			bDock |= FMath::Abs(X - D) < 3.4f;
+			continue;
 		}
-		const int32 N = bDock || R.FRand() < 0.3f ? 0 : R.RandRange(2, 4);
-		for (int32 K = 0; K < N; ++K)
-		{
-			const int32 M = R.RandRange(0, 3);
-			if (!Ism[M])
-			{
-				continue;
-			}
-			const FBoxSphereBounds B = Meshes[M]->GetBounds();
-			const float Width = R.FRandRange(0.7f, 1.6f) * (K == 0 ? 1.3f : 1.0f);      // metres
-			const float S = Width * 100.0f / FMath::Max(1.0f, 2.0f * float(FMath::Max(B.BoxExtent.X, B.BoxExtent.Y)));
-			const float Sz = S * R.FRandRange(0.6f, 0.9f);
-			const float Top = R.FRandRange(0.05f, 0.45f);                                // above the ground, metres
-			const float Bottom = Tune::SEA_Y - 0.6f;
-			const float H = FMath::Max(Top - Bottom, 0.3f);
-			const float Fit = H * 100.0f / FMath::Max(1.0f, 2.0f * float(B.BoxExtent.Z) * Sz);
-			const FVector Scale(S, S, Sz * FMath::Clamp(Fit, 0.5f, 2.0f));
-			const FVector P = G2U(FVector(X + R.FRandRange(-0.9f, 0.9f), 0, R.FRandRange(-0.7f, 0.25f)));
-			const float Z = Bottom * 100.0f - float(B.Origin.Z - B.BoxExtent.Z) * Scale.Z;
-			Ism[M]->AddInstance(FTransform(FRotator(R.FRandRange(-8.0f, 8.0f), R.FRandRange(0.0f, 360.0f), R.FRandRange(-8.0f, 8.0f)),
-				FVector(P.X, P.Y, Z), Scale), true);
-			X += Width * 0.6f;
-		}
-		X += R.FRandRange(2.5f, 7.0f);
+		const FBoxSphereBounds B = Meshes[Rk.Kind]->GetBounds();
+		const float S = Rk.SizeM * 100.0f / FMath::Max(1.0f, 2.0f * float(FMath::Max(B.BoxExtent.X, B.BoxExtent.Y)));
+		const FVector Scale(S, S, S * Tilt.FRandRange(0.6f, 0.95f));
+		const FVector P = G2U(Rk.PosG);
+		const float Z = P.Z - float(B.Origin.Z - B.BoxExtent.Z) * Scale.Z;
+		Ism[Rk.Kind]->AddInstance(FTransform(FRotator(Tilt.FRandRange(-8.0f, 8.0f), Rk.YawDeg, Tilt.FRandRange(-8.0f, 8.0f)),
+			FVector(P.X, P.Y, Z), Scale), true);
 	}
 }
 

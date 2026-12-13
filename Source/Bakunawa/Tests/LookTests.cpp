@@ -275,4 +275,25 @@ bool FBakunawaLookDockPieces::RunTest(const FString&)
 	return true;
 }
 
+// Shore rocks sit on the bank around the waterline (not floating, not out at sea), and never on or in front of a dock
+// (each rock's own x, the walkway is 4.4 m wide).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLookShoreRocks, "Bakunawa.Look.ShoreRocks", LookTestFlags)
+bool FBakunawaLookShoreRocks::RunTest(const FString&)
+{
+	const TArray<Shore::FRock> Rocks = Shore::Rocks(4);
+	TestTrue(TEXT("plenty of rocks"), Rocks.Num() >= 40);
+	for (const Shore::FRock& R : Rocks)
+	{
+		const FVector& P = R.PosG;
+		TestTrue(TEXT("kind in range"), R.Kind >= 0 && R.Kind < 4);
+		TestTrue(FString::Printf(TEXT("rock at x %.1f on the bank band"), P.X), P.Z <= 0.3 && P.Z >= Shore::Waterline(P.X) - 0.8);
+		TestTrue(FString::Printf(TEXT("rock at x %.1f bedded, not floating"), P.X), P.Y <= Shore::BankHeight(P.X, P.Z) + 0.01);
+		for (float D : Tune::DOCK_XS)
+		{
+			TestTrue(FString::Printf(TEXT("rock at x %.1f clear of the dock at %.0f"), P.X, D), FMath::Abs(P.X - D) >= 2.6f + R.SizeM * 0.5f);
+		}
+	}
+	return true;
+}
+
 #endif
