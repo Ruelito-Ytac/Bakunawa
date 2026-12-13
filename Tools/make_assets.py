@@ -212,6 +212,25 @@ dgz += Ripple * (0.9 * r1 + 2.3 * r2 - 0.4 * r3);
 return normalize(float3(dgz, -dgx, 1.0));
 """
 
+SEA_FOAM = r"""
+// Foam: s = metres from the land's straight edge out to sea. The sand bank hides the water on its side of the real
+// waterline, so the visible foam hugs the waterline as the swell moves it up and down the bank.
+float gx = WP.y / 100.0;
+float s = WP.x / 100.0;
+float side = 1.0 - smoothstep(195.0, 200.0, abs(gx));            // the land (and its bank) ends at x +-200
+float lace = 0.5 + 0.5 * sin(gx * 3.1 + sin(s * 2.3 + T * 1.1) * 1.7) * sin(s * 4.7 - gx * 1.3 - T * 0.9);
+// the edge: thick where the water laps the bank, thicker as a swell recedes
+float edge = (1.0 - smoothstep(1.6, 3.2 + 0.35 * H, s + 0.25 * sin(gx * 0.8 + T * 0.7))) * lerp(0.55, 1.0, lace);
+// small waves rolling in: wobbly crest lines, broken into lengths, only near the shore
+float p = s * 0.55 + T * 0.42 + 0.12 * sin(gx * 0.9 + T * 0.3) + 0.06 * sin(gx * 2.3);
+float c = frac(p);
+float crest = smoothstep(0.0, 0.06, c) * (1.0 - smoothstep(0.08, 0.32, c));
+float gaps = smoothstep(-0.25, 0.35, sin(gx * 0.45 + floor(p) * 2.1) + 0.4 * sin(gx * 1.7 - floor(p)));
+float near = smoothstep(7.5, 3.0, s) * smoothstep(1.0, 2.0, s);
+float roll = crest * gaps * near * lerp(0.6, 1.0, lace);
+return saturate(max(edge, roll * 0.85) * side * Foam);
+"""
+
 
 def make_sea():
     m = new_material("M_Sea")
@@ -243,15 +262,41 @@ def make_sea():
     link(deep, "", lerp, "A")
     link(tint, "", lerp, "B")
     link(sat, "", lerp, "Alpha")
-    to_prop(lerp, "", MP.MP_BASE_COLOR)
+    # foam along the shore (SEA_FOAM): paler, rougher, not metallic
+    foam = custom(m, -500, 1250, SEA_FOAM, ["WP", "T", "H", "Foam"], unreal.CustomMaterialOutputType.CMOT_FLOAT1, "SeaFoam")
+    link(wp, "", foam, "WP")
+    link(t, "", foam, "T")
+    link(h, "", foam, "H")
+    link(sparam(m, "Foam", 1.0, y=1250), "", foam, "Foam")
+    fcol = vparam(m, "FoamColor", (0.62, 0.70, 0.76, 1), y=1350)
+    lerp_f = node(m, unreal.MaterialExpressionLinearInterpolate, -150, 450)
+    link(lerp, "", lerp_f, "A")
+    link(fcol, "", lerp_f, "B")
+    link(foam, "", lerp_f, "Alpha")
+    to_prop(lerp_f, "", MP.MP_BASE_COLOR)
+    # a faint glow so the foam reads under the moon, far from the torches
+    glow = node(m, unreal.MaterialExpressionMultiply, -150, 1350)
+    link(foam, "", glow, "A")
+    link(sparam(m, "FoamGlow", 0.6, y=1450), "", glow, "B")
+    glow_c = node(m, unreal.MaterialExpressionMultiply, 0, 1350)
+    link(glow, "", glow_c, "A")
+    link(fcol, "", glow_c, "B")
+    to_prop(glow_c, "", MP.MP_EMISSIVE_COLOR)
     n = custom(m, -500, 700, SEA_N, ["WP", "T", "Amp", "Ripple"], desc="SeaNormal")
     link(wp, "", n, "WP")
     link(t, "", n, "T")
     link(amp, "", n, "Amp")
     link(rip, "", n, "Ripple")
     to_prop(n, "", MP.MP_NORMAL)
-    to_prop(sparam(m, "Roughness", 0.08, y=900), "", MP.MP_ROUGHNESS)
-    to_prop(sparam(m, "Metallic", 0.25, y=1000), "", MP.MP_METALLIC)
+    rough = node(m, unreal.MaterialExpressionLinearInterpolate, -150, 900)
+    link(sparam(m, "Roughness", 0.08, y=900), "", rough, "A")
+    link(sparam(m, "FoamRoughness", 0.75, y=950), "", rough, "B")
+    link(foam, "", rough, "Alpha")
+    to_prop(rough, "", MP.MP_ROUGHNESS)
+    metal = node(m, unreal.MaterialExpressionLinearInterpolate, -150, 1000, const_b=0.0)
+    link(sparam(m, "Metallic", 0.25, y=1000), "", metal, "A")
+    link(foam, "", metal, "Alpha")
+    to_prop(metal, "", MP.MP_METALLIC)
     to_prop(sparam(m, "Specular", 0.9, y=1100), "", MP.MP_SPECULAR)
     finish(m)
 
