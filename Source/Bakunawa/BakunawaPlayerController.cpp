@@ -1,0 +1,214 @@
+#include "BakunawaPlayerController.h"
+#include "BakunawaGame.h"
+#include "Kid.h"
+#include "Engine/GameViewportClient.h"
+#include "EngineUtils.h"
+#include "Framework/Application/IInputProcessor.h"
+#include "Framework/Application/SlateApplication.h"
+#include "HAL/PlatformTime.h"
+#include "Misc/CommandLine.h"
+#include "InputCoreTypes.h"
+#include "UnrealClient.h"
+
+/** Sees every key / mouse event as Slate pumps it, before widgets and the viewport. */
+class FBakunawaInput : public IInputProcessor
+{
+public:
+	explicit FBakunawaInput(ABakunawaPlayerController* InPc) : Pc(InPc) {}
+
+	virtual void Tick(const float, FSlateApplication&, TSharedRef<ICursor>) override {}
+
+	virtual bool HandleKeyDownEvent(FSlateApplication&, const FKeyEvent& E) override
+	{
+		ABakunawaPlayerController* P = Pc.Get();
+		if (!P || E.IsRepeat())
+		{
+			return false;
+		}
+		const FKey K = E.GetKey();
+		if (K == EKeys::J || K == EKeys::K)
+		{
+			P->HitPresses.Add(FPlatformTime::Seconds());
+		}
+		else if (K == EKeys::Escape)
+		{
+			P->bWantRelease = true;
+		}
+		else if (K == EKeys::R)
+		{
+			P->bWantRestart = true;
+		}
+		else if (K == EKeys::LeftBracket)
+		{
+			P->OffsetSteps -= 1;
+		}
+		else if (K == EKeys::RightBracket)
+		{
+			P->OffsetSteps += 1;
+		}
+		return false;
+	}
+
+	virtual bool HandleMouseButtonDownEvent(FSlateApplication&, const FPointerEvent& E) override
+	{
+		ABakunawaPlayerController* P = Pc.Get();
+		if (!P || E.GetEffectingButton() != EKeys::LeftMouseButton)
+		{
+			return false;
+		}
+		if (P->IsMouseCaptured())
+		{
+			P->HitPresses.Add(FPlatformTime::Seconds());
+		}
+		else
+		{
+			P->bWantCapture = true;   // this click only takes the mouse back
+		}
+		return false;
+	}
+
+	virtual bool HandleMouseMoveEvent(FSlateApplication&, const FPointerEvent& E) override
+	{
+		ABakunawaPlayerController* P = Pc.Get();
+		if (P && P->IsMouseCaptured())
+		{
+			P->MouseDelta += E.GetCursorDelta();
+		}
+		return false;
+	}
+
+	virtual const TCHAR* GetDebugName() const override { return TEXT("BakunawaInput"); }
+
+private:
+	TWeakObjectPtr<ABakunawaPlayerController> Pc;
+};
+
+ABakunawaPlayerController::ABakunawaPlayerController()
+{
+	bShowMouseCursor = false;
+}
+
+ABakunawaGame* ABakunawaPlayerController::Game() const
+{
+	for (TActorIterator<ABakunawaGame> It(GetWorld()); It; ++It)
+	{
+		return *It;
+	}
+	return nullptr;
+}
+
+void ABakunawaPlayerController::BeginPlay()
+{
+	Super::BeginPlay();
+	if (FSlateApplication::IsInitialized())
+	{
+		Input = MakeShared<FBakunawaInput>(this);
+		FSlateApplication::Get().RegisterInputPreProcessor(Input);
+	}
+	const bool bSim = FString(FCommandLine::Get()).Contains(TEXT("-sim="));
+	if (!bSim)
+	{
+		CaptureMouse();
+	}
+}
+
+void ABakunawaPlayerController::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (Input.IsValid() && FSlateApplication::IsInitialized())
+	{
+		FSlateApplication::Get().UnregisterInputPreProcessor(Input);
+	}
+	Input.Reset();
+	Super::EndPlay(Reason);
+}
+
+bool ABakunawaPlayerController::IsMouseCaptured() const
+{
+	if (!bCaptured)
+	{
+		return false;
+	}
+	const UGameViewportClient* Gv = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
+	return !Gv || !Gv->Viewport || Gv->Viewport->HasMouseCapture();
+}
+
+void ABakunawaPlayerController::CaptureMouse()
+{
+	bCaptured = true;
+	SetShowMouseCursor(false);
+	FInputModeGameOnly Mode;
+	Mode.SetConsumeCaptureMouseDown(true);
+	SetInputMode(Mode);
+}
+
+void ABakunawaPlayerController::ReleaseMouse()
+{
+	bCaptured = false;
+	SetShowMouseCursor(true);
+	FInputModeGameAndUI Mode;
+	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	Mode.SetHideCursorDuringCapture(false);
+	SetInputMode(Mode);
+}
+
+void ABakunawaPlayerController::PlayerTick(float Dt)
+{
+	Super::PlayerTick(Dt);
+	ABakunawaGame* G = Game();
+	if (bWantRestart)
+	{
+		bWantRestart = false;
+		if (G)
+		{
+			G->Restart();
+			return;
+		}
+	}
+	if (bWantRelease)
+	{
+		bWantRelease = false;
+		ReleaseMouse();
+	}
+	if (bWantCapture)
+	{
+		bWantCapture = false;
+		if (!G || !G->bOver)
+		{
+			CaptureMouse();
+		}
+	}
+	if (!G || !G->Player)
+	{
+		HitPresses.Reset();
+		MouseDelta = FVector2D::ZeroVector;
+		return;
+	}
+	G->UserOffsetMs += 10.0f * OffsetSteps;
+	OffsetSteps = 0;
+	AKid* K = G->Player;
+	if (!K->bAuto)
+	{
+		// mouse look (Godot: 0.0025 rad per pixel; screen y grows downwards)
+		K->CamYaw -= MouseDelta.X * 0.0025f;
+		K->CamPitch = FMath::Clamp(K->CamPitch - MouseDelta.Y * 0.0025f, -1.1f, 0.35f);
+		const bool bFocus = IsMouseCaptured();
+		const float Right = bFocus ? (IsInputKeyDown(EKeys::D) || IsInputKeyDown(EKeys::Right) ? 1.0f : 0.0f) - (IsInputKeyDown(EKeys::A) || IsInputKeyDown(EKeys::Left) ? 1.0f : 0.0f) : 0.0f;
+		const float Fwd = bFocus ? (IsInputKeyDown(EKeys::W) || IsInputKeyDown(EKeys::Up) ? 1.0f : 0.0f) - (IsInputKeyDown(EKeys::S) || IsInputKeyDown(EKeys::Down) ? 1.0f : 0.0f) : 0.0f;
+		FVector2D Move(Right, Fwd);
+		if (Move.Size() > 1.0f)
+		{
+			Move.Normalize();
+		}
+		K->MoveInput = Move;
+		if (bFocus && WasInputKeyJustPressed(EKeys::SpaceBar))
+		{
+			K->bJumpPressed = true;
+		}
+		for (double Press : HitPresses)
+		{
+			K->TryHit(G->PlayerHitTime(Press));
+		}
+	}
+	HitPresses.Reset();
+	MouseDelta = FVector2D::ZeroVector;
+}

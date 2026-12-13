@@ -1,0 +1,314 @@
+// The whole match (port of the spike's main.gd): builds the village at runtime, runs the beat
+// clock, judges hits, wakes houses, drives villagers, bots, the serpent's attacks, the eclipse
+// look and the HUD feed. Spawned once by ABakunawaGameMode.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "BeatClock.h"
+#include "BakunawaGame.generated.h"
+
+DECLARE_LOG_CATEGORY_EXTERN(LogBakunawa, Log, All);
+
+class AKid;
+class ASerpent;
+class ABakunawaHUD;
+class USoundBase;
+class USoundAttenuation;
+class UStaticMeshComponent;
+class UMaterialInstanceDynamic;
+class UPointLightComponent;
+class UDirectionalLightComponent;
+class USkyLightComponent;
+class UExponentialHeightFogComponent;
+class UPostProcessComponent;
+class UProceduralMeshComponent;
+
+enum class EMatchState : uint8 { Warmup, Rise, Bite, Call, Spit, Lost };
+enum class EHouseState : uint8 { Sleep, Light, Awake };
+enum class EVillagerState : uint8 { Home, Walking, Banging, Fleeing };
+enum class EHazardKind : uint8 { Slam, Roar, Tongue };
+enum class EPlanType : uint8 { None, Pull, Torch, House, Idle };
+
+/** A billboard text in the world, drawn by the HUD (Godot Label3D). */
+struct FWorldLabel
+{
+	FString Text;
+	FVector PosG = FVector::ZeroVector;
+	FLinearColor Color = FLinearColor::White;
+	float Size = 96.0f;        // Godot font_size at pixel_size 0.01: world height = Size / 100 m
+	bool bThrough = false;     // drawn on top of everything (no_depth_test)
+	bool bVisible = true;
+	USceneComponent* Follow = nullptr;   // optional: position = Follow's location + PosG offset
+};
+
+struct FHouse
+{
+	int32 Id = 0;
+	FVector Pos = FVector::ZeroVector;
+	FVector Door = FVector::ZeroVector;
+	EHouseState State = EHouseState::Sleep;
+	float Progress = 0.0f;
+	float Need = 5.0f;
+	UMaterialInstanceDynamic* Win = nullptr;
+	UPointLightComponent* WinLight = nullptr;
+	int32 Zzz = -1;            // label index
+	UStaticMeshComponent* Mark = nullptr;
+	TArray<int32> Fam;         // villager indices
+	int32 LastBeat = -99;
+	AKid* LastKid = nullptr;
+};
+
+struct FVillager
+{
+	USceneComponent* Node = nullptr;
+	UStaticMeshComponent* Pot = nullptr;
+	int32 House = 0;
+	EVillagerState State = EVillagerState::Home;
+	FVector Pos = FVector::ZeroVector;
+	int32 Spot = -1;
+	bool bFrozen = false;
+	int32 Mark = -1;           // label index ("!")
+	float Hop = 0.0f;
+	float Tall = 1.5f;
+};
+
+struct FTorch
+{
+	FVector Pos = FVector::ZeroVector;
+	bool bLit = true;
+	UStaticMeshComponent* Flame = nullptr;
+	UPointLightComponent* Light = nullptr;
+	int32 Mark = -1;
+};
+
+struct FSpot
+{
+	FVector Pos = FVector::ZeroVector;
+	bool bTaken = false;
+};
+
+struct FHazard
+{
+	EHazardKind Kind = EHazardKind::Slam;
+	double T = 0.0;
+	FVector C = FVector::ZeroVector;
+	UStaticMeshComponent* Disc = nullptr;
+	UMaterialInstanceDynamic* Mat = nullptr;
+	FLinearColor Color = FLinearColor::White;
+	bool bDone = false;
+	UStaticMeshComponent* Tail = nullptr;
+	AKid* Kid = nullptr;
+	FVector Run = FVector::ZeroVector;
+};
+
+struct FPlan
+{
+	EPlanType Type = EPlanType::None;
+	int32 Ref = -1;            // house / torch index
+	AKid* RefKid = nullptr;    // swimmer to pull
+	FVector Pos = FVector::ZeroVector;
+};
+
+struct FPendingHit
+{
+	AKid* Kid = nullptr;
+	float Noise = 0.0f;
+};
+
+UCLASS()
+class ABakunawaGame : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ABakunawaGame();
+
+	virtual void BeginPlay() override;
+	virtual void Tick(float Dt) override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+
+	// ---- state (read by kids, the HUD and the controller)
+	double Clock = 0.0;
+	bool bOver = false;
+	float Eaten = 0.0f;
+	float CallMeter = 0.0f;
+	EMatchState State = EMatchState::Warmup;
+	double StateT = 0.0;
+	double SinceRise = 0.0;
+	float UserOffsetMs = 0.0f;
+	bool bCamFollow = false;
+	FString Sim;               // "", "none", "ok", "good"
+
+	UPROPERTY() TArray<TObjectPtr<AKid>> Kids;
+	UPROPERTY() TObjectPtr<AKid> Player;
+	UPROPERTY() TObjectPtr<ASerpent> Serpent;
+
+	TArray<FHouse> Houses;
+	TArray<FVillager> Villagers;
+	TArray<FTorch> Torches;
+	TArray<FSpot> Spots;
+	TArray<FWorldLabel> Labels;
+	FBeatClock Beat;
+
+	// ---- called by kids / the controller
+	/** The one button: pull a friend out, relight a torch, or bang your pot. */
+	void KidAction(AKid* Kid, double T);
+	/** Time of the player's press (seconds on Clock) from a real-time timestamp. */
+	double PlayerHitTime(double PressSeconds) const;
+	bool BotsShouldHit(AKid* Kid) const;
+	FVector BotTarget(const AKid* Kid) const;
+	TOptional<FVector> EscapePoint(const AKid* Kid) const;
+	void SplashAt(const FVector& PG);
+	void PlayPot(AKid* Kid, float Pitch);
+	void Banner(const FString& Text, const FLinearColor& Col, float Dur = 3.2f);
+	void Restart();
+
+	ABakunawaHUD* Hud() const;
+	int32 AwakeCount() const;
+	int32 BangingCount() const;
+	int32 FrozenCount() const;
+
+private:
+	// ---- BakunawaGame_World.cpp
+	void ParseArgs();
+	void BuildEnv();
+	void BuildWorld();
+	void BuildMoon();
+	void BuildBell();
+	void BuildHouses();
+	void MakeVillager(int32 HouseIdx, int32 I);
+	void BuildTorches();
+	void BuildSpots();
+	void LoadSounds();
+	void SpawnKids();
+	int32 AddLabel(const FString& Text, const FVector& PosG, const FLinearColor& Col, float Size = 96.0f, bool bThrough = false);
+	UProceduralMeshComponent* MakeSea();
+	UProceduralMeshComponent* Prism(const FVector& SizeG, const FVector& PosG, UMaterialInterface* Mat);
+
+	// ---- BakunawaGame.cpp
+	void UpdateBeat();
+	void OnBeat(int32 N);
+	void KidHit(AKid* Kid, double T);
+	void AddWake(FHouse& H, float Add, AKid* Kid);
+	void Wake(FHouse& H, AKid* Kid);
+	void HouseLabel(FHouse& H);
+	int32 FreeSpot(const FVector& From);
+	FHouse* HouseNear(const FVector& P);
+	bool AtBell(const AKid* Kid) const;
+	AKid* SwimmerNear(const AKid* Kid) const;
+	void Pull(AKid* Swimmer, AKid* Kid);
+	int32 UnlitTorchNear(const FVector& P) const;
+	void Relight(int32 TorchIdx, AKid* Kid);
+	void Douse(FTorch& T);
+	bool LitNear(const FVector& P) const;
+	void UpdateFrozen();
+	void ResolveBeats();
+	int32 DryKids() const;
+	void UpdateVillagers(float Dt);
+	void RunState(float Dt);
+	void StartCall();
+	void FinishCall();
+	void End(const FString& Title);
+	void UpdateHudFeed();
+	FString PlayerPrompt() const;
+	void SayOnce(const FString& Key, const FString& Text, const FLinearColor& Col, float Dur = 3.2f);
+	double Interval(double From, double To) const;
+	void SimLog();
+	void Automation();
+	void Capture(const FString& Name);
+
+	// ---- BakunawaGame_Bots.cpp
+	void PlanBots();
+	bool Claimed(EPlanType Type, int32 Ref, const AKid* RefKid, const AKid* Except) const;
+	FPlan ChoosePlan(AKid* K);
+	void BotQuickActions(float Dt);
+
+	// ---- BakunawaGame_Hazards.cpp
+	void Slam();
+	void Roar();
+	void Tongue();
+	void UpdateHazards(float Dt);
+	void SlamHit(FHazard& H);
+	void ScareHome(FHouse& House);
+	void Grab(AKid* K);
+	void RemoveHazard(int32 Index);
+	void ClearHazards();
+	UStaticMeshComponent* HazardDisc(float R, const FVector& PosG, UMaterialInstanceDynamic* Mat);
+
+	// ---- BakunawaGame_Look.cpp
+	void UpdateLook(float Dt);
+
+	// ---- sound
+	void Play2D(USoundBase* S, float VolumeDb = 0.0f, float Pitch = 1.0f);
+	void PlayAt(USoundBase* S, const FVector& PG, float VolumeDb = 0.0f, float UnitSize = 30.0f, float Pitch = 1.0f);
+
+	TMap<int32, TArray<FPendingHit>> Pending;
+	TArray<FHazard> Hazards;
+	double SlamTimer = 0.0;
+	double RoarTimer = 0.0;
+	double TongueTimer = 0.0;
+	int32 CallFirst = -1;
+	int32 CallMarks[4] = { 0, 0, 0, 0 };
+	TMap<TObjectPtr<AKid>, FPlan> Claims;
+	double PlanT = 0.0;
+	TMap<TObjectPtr<AKid>, float> ActCd;
+	double FreezeT = 0.0;
+	TSet<FString> Said;
+	bool bLate = false;
+
+	struct FStats { int32 Perfect = 0, Good = 0, Miss = 0, Woke = 0, Pulled = 0, Relit = 0, Calls = 0, MaxAwake = 0; float MaxEaten = 0.0f; } Stats;
+	struct FDbg { int32 Grabbed = 0, Sea = 0, Scared = 0, Doused = 0, Slams = 0, Roars = 0, Tongues = 0; } Dbg;
+
+	// ---- world bits
+	UPROPERTY() TObjectPtr<USoundBase> SDrum;
+	UPROPERTY() TObjectPtr<USoundBase> SPot;
+	UPROPERTY() TObjectPtr<USoundBase> SBell;
+	UPROPERTY() TObjectPtr<USoundBase> SRoar;
+	UPROPERTY() TObjectPtr<USoundBase> SSplash;
+	UPROPERTY() TObjectPtr<USoundBase> SMortar;
+	UPROPERTY() TObjectPtr<USoundBase> SGong;
+	UPROPERTY() TMap<int32, TObjectPtr<USoundAttenuation>> Attenuations;
+
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> DrumMesh;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Drummer;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Moon;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> MoonMat;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> SkyDome;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> SkyMat;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> SeaMat;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> StarMat;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> FlameMat;
+	UPROPERTY() TObjectPtr<UDirectionalLightComponent> MoonLight;
+	UPROPERTY() TObjectPtr<USkyLightComponent> SkyLight;
+	UPROPERTY() TObjectPtr<UExponentialHeightFogComponent> Fog;
+	UPROPERTY() TObjectPtr<UPostProcessComponent> Post;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> PaintMat;
+	UPROPERTY() TObjectPtr<UPointLightComponent> DrumLight;
+
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> MatWood;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> MatWall;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> MatRoof;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> MatPot;
+
+	struct FBell
+	{
+		FVector Pos = FVector::ZeroVector;
+		USceneComponent* Root = nullptr;
+		UStaticMeshComponent* Mesh = nullptr;
+		float Punch = 0.0f;
+	} Bell;
+
+	float DrumPunch = 0.0f;
+	float BeatFlash = 0.0f;
+	double LastTickReal = 0.0;    // FPlatformTime::Seconds() when Clock was last advanced
+
+	// automation
+	TArray<double> Shots;
+	FString ShotDir;
+	float Speed = 1.0f;
+	bool bCallShotB = false;
+	double CallShotBAt = -1.0;
+	double QuitAt = -1.0;
+	int32 LastSimLog = 0;
+};

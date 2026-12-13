@@ -1,0 +1,515 @@
+// Builds the village at runtime (main.gd: _build_env / _build_world / _build_* / _spawn_kids).
+#include "BakunawaGame.h"
+#include "BakunawaPlayerController.h"
+#include "Kid.h"
+#include "Shapes.h"
+#include "Tune.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/PostProcessComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/World.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "ProceduralMeshComponent.h"
+#include "Sound/SoundAttenuation.h"
+#include "Sound/SoundBase.h"
+#include "Kismet/GameplayStatics.h"
+
+template <class T>
+static T* AddComp(AActor* Owner, const FVector& LocU = FVector::ZeroVector)
+{
+	T* C = NewObject<T>(Owner);
+	C->SetupAttachment(Owner->GetRootComponent());
+	C->SetRelativeLocation(LocU);
+	C->RegisterComponent();
+	Owner->AddInstanceComponent(C);
+	return C;
+}
+
+static void NoLumenCard(UPrimitiveComponent* C)
+{
+	C->SetCastShadow(false);
+	C->bAffectDistanceFieldLighting = false;
+	C->bAffectDynamicIndirectLighting = false;
+	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+}
+
+void ABakunawaGame::ParseArgs()
+{
+	const TCHAR* Cmd = FCommandLine::Get();
+	FParse::Value(Cmd, TEXT("sim="), Sim);
+	FString ShotList;
+	if (FParse::Value(Cmd, TEXT("shots="), ShotList))
+	{
+		TArray<FString> Parts;
+		ShotList.ParseIntoArray(Parts, TEXT(","));
+		for (const FString& S : Parts)
+		{
+			Shots.Add(FCString::Atod(*S));
+		}
+	}
+	FParse::Value(Cmd, TEXT("shotdir="), ShotDir);
+	FParse::Value(Cmd, TEXT("speed="), Speed);
+	Speed = FMath::Clamp(Speed, 0.1f, 20.0f);
+	bCamFollow = FParse::Param(Cmd, TEXT("camfollow"));
+	if (!ShotDir.IsEmpty())
+	{
+		ShotDir = FPaths::ConvertRelativePathToFull(ShotDir);
+		IFileManager::Get().MakeDirectory(*ShotDir, true);
+	}
+}
+
+void ABakunawaGame::BuildEnv()
+{
+	// moonlight (direction from the moon to the village); colour/intensity driven by UpdateLook
+	MoonLight = AddComp<UDirectionalLightComponent>(this);
+	MoonLight->SetMobility(EComponentMobility::Movable);
+	MoonLight->SetWorldRotation((G2U(FVector::ZeroVector) - G2U(Tune::MOON_POS)).Rotation());
+	MoonLight->SetCastShadows(true);
+	MoonLight->SetVolumetricScatteringIntensity(1.5f);
+	MoonLight->SetAtmosphereSunLight(false);
+
+	// ambient: the sky dome captured live (it uses an IsSky material)
+	SkyLight = AddComp<USkyLightComponent>(this);
+	SkyLight->SetMobility(EComponentMobility::Movable);
+	SkyLight->SourceType = ESkyLightSourceType::SLS_CapturedScene;
+	SkyLight->bRealTimeCapture = true;
+	SkyLight->bLowerHemisphereIsBlack = false;
+	SkyLight->SetLowerHemisphereColor(FLinearColor(0.02f, 0.03f, 0.06f));
+	SkyLight->SetCastShadows(true);
+
+	Fog = AddComp<UExponentialHeightFogComponent>(this, FVector(0, 0, -200));
+	Fog->SetFogDensity(0.035f);
+	Fog->SetFogHeightFalloff(0.12f);
+	Fog->SetStartDistance(800.0f);
+	Fog->SetFogCutoffDistance(60000.0f);   // stars and the sky dome stay clear
+	Fog->SetVolumetricFog(true);
+	Fog->SetVolumetricFogScatteringDistribution(0.6f);
+	Fog->SetVolumetricFogExtinctionScale(0.6f);
+	Fog->SetVolumetricFogDistance(9000.0f);
+
+	// post: fixed exposure (no eye adaptation), bloom, painterly filter
+	Post = AddComp<UPostProcessComponent>(this);
+	Post->bUnbound = true;
+	FPostProcessSettings& S = Post->Settings;
+	S.bOverride_AutoExposureMethod = true;
+	S.AutoExposureMethod = EAutoExposureMethod::AEM_Manual;
+	S.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
+	S.AutoExposureApplyPhysicalCameraExposure = false;
+	S.bOverride_AutoExposureBias = true;
+	S.AutoExposureBias = 0.0f;
+	S.bOverride_BloomIntensity = true;
+	S.BloomIntensity = 0.9f;
+	S.bOverride_BloomThreshold = true;
+	S.BloomThreshold = 0.6f;
+	S.bOverride_VignetteIntensity = true;
+	S.VignetteIntensity = 0.55f;
+	S.bOverride_MotionBlurAmount = true;
+	S.MotionBlurAmount = 0.0f;
+	S.bOverride_FilmGrainIntensity = true;
+	S.FilmGrainIntensity = 0.0f;
+	if (UMaterialInterface* Pp = Shapes::Load(TEXT("/Game/Bakunawa/Materials/PP_Painterly.PP_Painterly")))
+	{
+		PaintMat = UMaterialInstanceDynamic::Create(Pp, this);
+		S.WeightedBlendables.Array.Add(FWeightedBlendable(1.0f, PaintMat));
+	}
+
+	// sky dome (900 m)
+	SkyMat = UMaterialInstanceDynamic::Create(Shapes::Load(TEXT("/Game/Bakunawa/Materials/M_Sky.M_Sky")), this);
+	SkyMat->SetVectorParameterValue(TEXT("GlowDir"), FLinearColor(G2U(Tune::MOON_POS).GetSafeNormal()));
+	SkyDome = Shapes::AddMesh(this, nullptr, Shapes::SphereMesh(), FVector::ZeroVector, FVector(1800.0), FRotator::ZeroRotator, SkyMat);
+	NoLumenCard(SkyDome);
+	SkyDome->bVisibleInRealTimeSkyCaptures = true;
+
+	// stars: 420 at 700 m (beyond the fog cutoff), same spread as the spike's 420 m shell
+	StarMat = Shapes::Unlit(this, FLinearColor(0.85f, 0.88f, 1.0f), 4.0f);
+	UInstancedStaticMeshComponent* Stars = AddComp<UInstancedStaticMeshComponent>(this);
+	Stars->SetStaticMesh(Shapes::SphereMesh());
+	Stars->SetMaterial(0, StarMat);
+	NoLumenCard(Stars);
+	for (int32 I = 0; I < 420; ++I)
+	{
+		const float Yaw = FMath::FRandRange(-PI, PI);
+		const float El = FMath::FRandRange(0.12f, 1.4f);
+		const FVector D(FMath::Sin(Yaw) * FMath::Cos(El), FMath::Sin(El), -FMath::Cos(Yaw) * FMath::Cos(El));
+		const float Sc = 2.0f * 0.7f * (700.0f / 420.0f) * FMath::FRandRange(0.5f, 1.3f);
+		Stars->AddInstance(FTransform(FRotator::ZeroRotator, G2U(D * 700.0), FVector(Sc)));
+	}
+}
+
+UProceduralMeshComponent* ABakunawaGame::MakeSea()
+{
+	// 800 x 800 m, 160 x 160 cells (the spike's PlaneMesh), both windings so it shows from above either way
+	constexpr int32 Cells = 160;
+	constexpr float Half = 40000.0f;
+	TArray<FVector> V;
+	TArray<int32> Tri;
+	TArray<FVector> Nrm;
+	TArray<FVector2D> Uv;
+	V.Reserve((Cells + 1) * (Cells + 1));
+	for (int32 J = 0; J <= Cells; ++J)
+	{
+		for (int32 I = 0; I <= Cells; ++I)
+		{
+			V.Add(FVector(-Half + 2.0f * Half * I / Cells, -Half + 2.0f * Half * J / Cells, 0.0f));
+			Nrm.Add(FVector::UpVector);
+			Uv.Add(FVector2D(float(I) / Cells, float(J) / Cells));
+		}
+	}
+	for (int32 J = 0; J < Cells; ++J)
+	{
+		for (int32 I = 0; I < Cells; ++I)
+		{
+			const int32 A = J * (Cells + 1) + I, B = A + 1, C = A + Cells + 1, D = C + 1;
+			Tri.Append({ A, B, C, B, D, C });
+			Tri.Append({ A, C, B, B, C, D });
+		}
+	}
+	UProceduralMeshComponent* Sea = AddComp<UProceduralMeshComponent>(this, G2U(FVector(0, Tune::SEA_Y, -120)));
+	Sea->CreateMeshSection_LinearColor(0, V, Tri, Nrm, Uv, {}, {}, false);
+	Sea->SetCastShadow(false);
+	Sea->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	return Sea;
+}
+
+UProceduralMeshComponent* ABakunawaGame::Prism(const FVector& SizeG, const FVector& PosG, UMaterialInterface* Mat)
+{
+	// Godot PrismMesh: triangle in x/y (apex on top), extruded along z. Flat-shaded, both windings.
+	const float W = SizeG.X * 0.5f, H = SizeG.Y * 0.5f, D = SizeG.Z * 0.5f;
+	auto P = [&](float X, float Y, float Z) { return G2U(FVector(X, Y, Z)); };
+	const FVector L0 = P(-W, -H, D), R0 = P(W, -H, D), T0 = P(0, H, D);
+	const FVector L1 = P(-W, -H, -D), R1 = P(W, -H, -D), T1 = P(0, H, -D);
+	TArray<FVector> V;
+	TArray<int32> Tri;
+	TArray<FVector> Nrm;
+	auto Face = [&](std::initializer_list<FVector> Pts, const FVector& Out)
+	{
+		const int32 Base = V.Num();
+		for (const FVector& Q : Pts)
+		{
+			V.Add(Q);
+			Nrm.Add(Out);
+		}
+		const int32 Count = int32(Pts.size());
+		for (int32 K = 1; K + 1 < Count; ++K)
+		{
+			Tri.Append({ Base, Base + K, Base + K + 1 });
+			Tri.Append({ Base, Base + K + 1, Base + K });
+		}
+	};
+	const FVector Center = P(0, 0, 0);
+	auto OutN = [&](const FVector& A, const FVector& B, const FVector& C)
+	{
+		FVector N = FVector::CrossProduct(B - A, C - A).GetSafeNormal();
+		if (FVector::DotProduct(N, (A + B + C) / 3.0 - Center) < 0.0)
+		{
+			N = -N;
+		}
+		return N;
+	};
+	Face({ L0, R0, T0 }, OutN(L0, R0, T0));
+	Face({ L1, T1, R1 }, OutN(L1, T1, R1));
+	Face({ L0, L1, R1, R0 }, OutN(L0, L1, R1));       // bottom
+	Face({ L0, T0, T1, L1 }, OutN(L0, T0, T1));       // left slope
+	Face({ R0, R1, T1, T0 }, OutN(R0, R1, T1));       // right slope
+	UProceduralMeshComponent* M = AddComp<UProceduralMeshComponent>(this, G2U(PosG));
+	M->CreateMeshSection_LinearColor(0, V, Tri, Nrm, {}, {}, {}, false);
+	M->SetMaterial(0, Mat);
+	M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	return M;
+}
+
+void ABakunawaGame::BuildWorld()
+{
+	MatWood = Shapes::Lit(this, FLinearColor(0.36f, 0.30f, 0.24f));
+	MatWall = Shapes::Lit(this, FLinearColor(0.46f, 0.45f, 0.43f));
+	MatRoof = Shapes::Lit(this, FLinearColor(0.30f, 0.29f, 0.27f));
+	MatPot = Shapes::Lit(this, FLinearColor(0.55f, 0.57f, 0.6f), 0.35f, 0.8f);
+	UMaterialInstanceDynamic* Ground = Shapes::Lit(this, FLinearColor(0.33f, 0.31f, 0.28f));
+	// land (top at y=0, from the shore z=0 back to z=36)
+	Shapes::Box(this, nullptr, FVector(84, 4, 36), FVector(0, -2, 18), Ground, true);
+	SeaMat = UMaterialInstanceDynamic::Create(Shapes::Load(TEXT("/Game/Bakunawa/Materials/M_Sea.M_Sea")), this);
+	MakeSea()->SetMaterial(0, SeaMat);
+	// docks: narrow walkway + wide platform at the end
+	for (float X : Tune::DOCK_XS)
+	{
+		Shapes::Box(this, nullptr, FVector(4.4, 0.4, 12.5), FVector(X, -0.2, -5.25), MatWood, true);
+		Shapes::Box(this, nullptr, FVector(10.0, 0.4, 8.0), FVector(X, -0.2, -15.5), MatWood, true);
+		for (float Z : { -6.5f, -1.0f })
+		{
+			for (float Sx : { -2.0f, 2.0f })
+			{
+				Shapes::Box(this, nullptr, FVector(0.3, 4.0, 0.3), FVector(X + Sx, -2.2, Z), MatWood);
+			}
+		}
+		for (float Z : { -12.0f, -19.0f })
+		{
+			for (float Sx : { -4.7f, 0.0f, 4.7f })
+			{
+				Shapes::Box(this, nullptr, FVector(0.3, 4.0, 0.3), FVector(X + Sx, -2.2, Z), MatWood);
+			}
+		}
+	}
+	// village drum + drummer (the beat comes from here)
+	DrumMesh = Shapes::Cyl(this, nullptr, 1.1f, 1.1f, 1.4f, FVector(0, 1.0, 9.5), Shapes::Lit(this, FLinearColor(0.5f, 0.36f, 0.22f)));
+	Shapes::Cyl(this, nullptr, 0.9f, 0.9f, 0.05f, FVector(0, 1.73, 9.5), Shapes::Lit(this, FLinearColor(0.75f, 0.68f, 0.55f)));
+	Drummer = Shapes::Cyl(this, nullptr, 0.4f, 0.4f, 1.7f, FVector(0, 0.85, 11.2), Shapes::Lit(this, FLinearColor(0.55f, 0.5f, 0.45f)));
+	AddLabel(TEXT("LOLO'S DRUM"), FVector(0, 3.0, 9.5), FLinearColor(1, 0.85f, 0.6f), 56);
+	// a warm lamp by the drum that pulses on every beat
+	DrumLight = AddComp<UPointLightComponent>(this, G2U(FVector(0, 3.2, 10.2)));
+	DrumLight->SetLightColor(FLinearColor(1.0f, 0.62f, 0.3f));
+	DrumLight->SetAttenuationRadius(900.0f);
+	DrumLight->SetCastShadows(false);
+}
+
+void ABakunawaGame::BuildMoon()
+{
+	MoonMat = UMaterialInstanceDynamic::Create(Shapes::Load(TEXT("/Game/Bakunawa/Materials/M_Moon.M_Moon")), this);
+	MoonMat->SetScalarParameterValue(TEXT("Radius"), Tune::MOON_R * 100.0f);
+	Moon = Shapes::AddMesh(this, nullptr, Shapes::SphereMesh(), G2U(Tune::MOON_POS), FVector(2.0f * Tune::MOON_R),
+		FRotator::ZeroRotator, MoonMat);
+	NoLumenCard(Moon);
+}
+
+void ABakunawaGame::BuildBell()
+{
+	Bell.Pos = Tune::BELL_POS;
+	Bell.Root = NewObject<USceneComponent>(this);
+	Bell.Root->SetupAttachment(RootComponent);
+	Bell.Root->SetRelativeLocation(G2U(Tune::BELL_POS));
+	Bell.Root->RegisterComponent();
+	AddInstanceComponent(Bell.Root);
+	for (float Sz : { -1.4f, 1.4f })
+	{
+		Shapes::Box(this, Bell.Root, FVector(0.3, 3.6, 0.3), FVector(0, 1.8, Sz), MatWood);
+	}
+	Shapes::Box(this, Bell.Root, FVector(0.3, 0.3, 3.2), FVector(0, 3.6, 0), MatWood);
+	Bell.Mesh = Shapes::Cyl(this, Bell.Root, 0.35f, 0.85f, 1.3f, FVector(0, 2.7, 0),
+		Shapes::Lit(this, FLinearColor(0.85f, 0.7f, 0.3f), 0.4f, 0.6f));
+	Shapes::Disc(this, Bell.Root, 2.6f, FVector(0, 0.03, 0), Shapes::Flat(this, FLinearColor(0.85f, 0.7f, 0.3f, 0.18f)));
+	AddLabel(TEXT("BELL"), Tune::BELL_POS + FVector(0, 4.3, 0), FLinearColor(1, 0.85f, 0.5f), 44);
+}
+
+int32 ABakunawaGame::AddLabel(const FString& Text, const FVector& PosG, const FLinearColor& Col, float Size, bool bThrough)
+{
+	FWorldLabel L;
+	L.Text = Text;
+	L.PosG = PosG;
+	L.Color = Col;
+	L.Size = Size;
+	L.bThrough = bThrough;
+	return Labels.Add(L);
+}
+
+void ABakunawaGame::BuildHouses()
+{
+	for (const FVector2D& Sp : Tune::HOUSE_SPOTS)
+	{
+		const float Hx = Sp.X, Hz = Sp.Y;
+		for (float Cx : { -2.2f, 2.2f })
+		{
+			for (float Cz : { -1.7f, 1.7f })
+			{
+				Shapes::Box(this, nullptr, FVector(0.3, 2.0, 0.3), FVector(Hx + Cx, 1.0, Hz + Cz), MatWood);
+			}
+		}
+		Shapes::Box(this, nullptr, FVector(5.0, 0.3, 4.0), FVector(Hx, 2.1, Hz), MatWood);
+		Shapes::Box(this, nullptr, FVector(4.6, 2.6, 3.6), FVector(Hx, 3.55, Hz), MatWall);
+		// invisible blocker: stops you (and the camera), bots walk through (ECC_Destructible)
+		UStaticMeshComponent* Hc = Shapes::Box(this, nullptr, FVector(5.0, 5.2, 4.0), FVector(Hx, 2.6, Hz), nullptr, true);
+		Hc->SetCollisionObjectType(ECC_Destructible);
+		Hc->SetHiddenInGame(true);
+		Hc->SetCastShadow(false);
+		Prism(FVector(5.8, 2.2, 4.6), FVector(Hx, 5.95, Hz), MatRoof);
+		// ladder + window face the sea
+		Shapes::Box(this, nullptr, FVector(0.9, 2.1, 0.15), FVector(Hx, 1.05, Hz - 2.2), MatWood);
+		FHouse H;
+		H.Id = Houses.Num();
+		H.Win = Shapes::Lit(this, FLinearColor(0.05f, 0.05f, 0.06f), 0.6f);
+		Shapes::Box(this, nullptr, FVector(1.4, 0.9, 0.1), FVector(Hx + 1.1, 3.7, Hz - 1.83), H.Win);
+		H.WinLight = AddComp<UPointLightComponent>(this, G2U(FVector(Hx + 1.1, 3.6, Hz - 2.6)));
+		H.WinLight->SetLightColor(FLinearColor(1.0f, 0.7f, 0.35f));
+		H.WinLight->SetAttenuationRadius(800.0f);
+		H.WinLight->SetCastShadows(false);
+		H.WinLight->SetVisibility(false);
+		H.Pos = FVector(Hx, 0, Hz);
+		H.Door = FVector(Hx, 0, Hz - 3.0);
+		H.Need = Tune::WAKE_NEED;
+		H.Mark = Shapes::Disc(this, nullptr, Tune::WAKE_R, H.Door + FVector(0, 0.04, 0), Shapes::Flat(this, FLinearColor(0.6f, 0.7f, 1.0f, 0.10f)));
+		H.Zzz = AddLabel(TEXT("Zzz"), FVector(Hx, 7.8, Hz), FLinearColor(0.75f, 0.85f, 1.0f), 110, true);
+		const int32 Hi = Houses.Add(H);
+		for (int32 I = 0; I < 2; ++I)
+		{
+			MakeVillager(Hi, I);
+		}
+		HouseLabel(Houses[Hi]);
+	}
+}
+
+void ABakunawaGame::MakeVillager(int32 HouseIdx, int32 I)
+{
+	FHouse& H = Houses[HouseIdx];
+	FVillager V;
+	V.House = HouseIdx;
+	V.Tall = I == 0 ? 1.5f : 1.15f;
+	const float R = I == 0 ? 0.32f : 0.26f;
+	V.Node = NewObject<USceneComponent>(this);
+	V.Node->SetupAttachment(RootComponent);
+	V.Node->RegisterComponent();
+	AddInstanceComponent(V.Node);
+	const FLinearColor C = I == 0 ? FLinearColor(0.62f, 0.55f, 0.45f) : FLinearColor(0.5f, 0.6f, 0.55f);
+	Shapes::AddMesh(this, V.Node, Shapes::SphereMesh(), G2U(FVector(0, V.Tall * 0.5f, 0)), FVector(2 * R, 2 * R, V.Tall),
+		FRotator::ZeroRotator, Shapes::Lit(this, C));
+	V.Pot = Shapes::Cyl(this, V.Node, 0.18f, 0.15f, 0.16f, FVector(0.3, V.Tall * 0.62f, -0.25), MatPot);
+	V.Pos = H.Door;
+	V.Node->SetWorldLocation(G2U(V.Pos));
+	V.Node->SetVisibility(false, true);
+	V.Mark = AddLabel(TEXT("!"), FVector(0, V.Tall + 0.6f, 0), FLinearColor(1.0f, 0.45f, 0.3f), 96);
+	Labels[V.Mark].Follow = V.Node;
+	Labels[V.Mark].bVisible = false;
+	const int32 Vi = Villagers.Add(V);
+	H.Fam.Add(Vi);
+}
+
+void ABakunawaGame::BuildTorches()
+{
+	FlameMat = Shapes::Unlit(this, FLinearColor(1.0f, 0.55f, 0.15f), 8.0f);
+	for (const FVector& Tp : Tune::TORCH_SPOTS)
+	{
+		Shapes::Cyl(this, nullptr, 0.08f, 0.1f, 2.2f, Tp + FVector(0, 1.1, 0), MatWood);
+		FTorch T;
+		T.Pos = Tp;
+		T.Flame = Shapes::Ball(this, nullptr, 0.22f, Tp + FVector(0, 2.35, 0), FlameMat);
+		T.Flame->SetCastShadow(false);
+		T.Light = AddComp<UPointLightComponent>(this, G2U(Tp + FVector(0, 2.5, 0)));
+		T.Light->SetLightColor(FLinearColor(1.0f, 0.62f, 0.3f));
+		T.Light->SetAttenuationRadius(Tune::TORCH_LIGHT_R * 100.0f);
+		T.Light->SetSourceRadius(15.0f);
+		T.Light->SetCastShadows(true);
+		T.Light->SetVolumetricScatteringIntensity(2.0f);
+		T.Mark = AddLabel(TEXT("TORCH OUT"), Tp + FVector(0, 3.3, 0), FLinearColor(1.0f, 0.4f, 0.3f), 54, true);
+		Labels[T.Mark].bVisible = false;
+		Torches.Add(T);
+	}
+}
+
+void ABakunawaGame::BuildSpots()
+{
+	// where awake families stand and bang: two rows along the shore
+	for (int32 Row = 0; Row < 2; ++Row)
+	{
+		const double Z = 4.6 + Row * 2.1;
+		for (double X = -38.0 + Row * 1.6; X <= 38.0; X += 3.2)
+		{
+			Spots.Add({ FVector(X, 0, Z), false });
+		}
+	}
+}
+
+void ABakunawaGame::LoadSounds()
+{
+	auto L = [](const TCHAR* Name) { return LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("/Game/Bakunawa/Audio/%s.%s"), Name, Name)); };
+	SDrum = L(TEXT("S_Drum"));
+	SPot = L(TEXT("S_Pot"));
+	SBell = L(TEXT("S_Bell"));
+	SRoar = L(TEXT("S_Roar"));
+	SSplash = L(TEXT("S_Splash"));
+	SMortar = L(TEXT("S_Mortar"));
+	SGong = L(TEXT("S_Gong"));
+}
+
+void ABakunawaGame::SpawnKids()
+{
+	FActorSpawnParameters P;
+	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	UWorld* W = GetWorld();
+
+	Player = W->SpawnActor<AKid>(G2U(FVector(0, 1.0, 4.0)), FRotator::ZeroRotator, P);
+	if (!Sim.IsEmpty())
+	{
+		Player->bAuto = true;
+		if (Sim == TEXT("good"))
+		{
+			Player->PHit = 0.92f;
+			Player->TimingSd = 0.045f;
+		}
+		else if (Sim == TEXT("ok"))
+		{
+			Player->PHit = 0.7f;
+			Player->TimingSd = 0.09f;
+			Player->React = 0.6f;
+		}
+		else
+		{
+			Player->PHit = 0.0f;
+		}
+	}
+	Player->Setup(this, true, TEXT("You"), FLinearColor(0.3f, 0.55f, 0.95f));
+	Player->SetGPos(FVector(0, 0.2, 4.0));
+	Player->SwimLimit = Tune::SWIM_AUTO;
+	Kids.Add(Player);
+	if (APlayerController* PC = W->GetFirstPlayerController())
+	{
+		PC->Possess(Player);
+	}
+
+	struct FBot { const TCHAR* Name; FLinearColor Color; float SlotX; };
+	const FBot Bots[] = {
+		{ TEXT("Ana"), FLinearColor(0.9f, 0.45f, 0.35f), -1.0f },
+		{ TEXT("Ben"), FLinearColor(0.45f, 0.8f, 0.45f), 1.0f },
+		{ TEXT("Caloy"), FLinearColor(0.85f, 0.75f, 0.35f), 0.0f } };
+	for (int32 I = 0; I < 3; ++I)
+	{
+		AKid* B = W->SpawnActor<AKid>(G2U(FVector(-4.0 + I * 4.0, 1.0, 6.0)), FRotator::ZeroRotator, P);
+		B->Setup(this, false, Bots[I].Name, Bots[I].Color);
+		B->Slot = FVector(Bots[I].SlotX, 0, 0);
+		B->React = FMath::FRandRange(0.3f, 0.7f);
+		B->SwimLimit = Tune::SWIM_AUTO;
+		B->SetGPos(FVector(-4.0 + I * 4.0, 0.2, 6.0));
+		Kids.Add(B);
+		const FLinearColor Tag = Bots[I].Color + (FLinearColor::White - Bots[I].Color) * 0.35f;
+		const int32 Li = AddLabel(Bots[I].Name, FVector(0, 1.35, 0), FLinearColor(Tag.R, Tag.G, Tag.B, 1.0f), 16);
+		Labels[Li].Follow = B->GetRootComponent();
+	}
+}
+
+// ------------------------------------------------------------------ sound
+
+void ABakunawaGame::Play2D(USoundBase* S, float VolumeDb, float Pitch)
+{
+	if (S)
+	{
+		UGameplayStatics::PlaySound2D(this, S, FMath::Pow(10.0f, VolumeDb / 20.0f), Pitch);
+	}
+}
+
+void ABakunawaGame::PlayAt(USoundBase* S, const FVector& PG, float VolumeDb, float UnitSize, float Pitch)
+{
+	if (!S)
+	{
+		return;
+	}
+	// Godot's inverse-distance falloff: full volume inside unit_size, then softly down
+	const int32 Key = FMath::RoundToInt(UnitSize);
+	TObjectPtr<USoundAttenuation>* Found = Attenuations.Find(Key);
+	USoundAttenuation* Att = Found ? Found->Get() : nullptr;
+	if (!Att)
+	{
+		Att = NewObject<USoundAttenuation>(this);
+		FSoundAttenuationSettings& A = Att->Attenuation;
+		A.bAttenuate = true;
+		A.bSpatialize = true;
+		A.AttenuationShape = EAttenuationShape::Sphere;
+		A.AttenuationShapeExtents = FVector(UnitSize * 100.0f, 0, 0);
+		A.FalloffDistance = UnitSize * 100.0f * 8.0f;
+		A.DistanceAlgorithm = EAttenuationDistanceModel::NaturalSound;
+		A.dBAttenuationAtMax = -24.0f;
+		Attenuations.Add(Key, Att);
+	}
+	UGameplayStatics::PlaySoundAtLocation(this, S, G2U(PG), FMath::Pow(10.0f, VolumeDb / 20.0f), Pitch, 0.0f, Att);
+}

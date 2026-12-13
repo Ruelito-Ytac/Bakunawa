@@ -1,0 +1,56 @@
+# Runs Bakunawa from the editor binary (no packaging needed).
+#   Tools/run.ps1                              play in a 1600x900 window
+#   Tools/run.ps1 -Sim good                    headless balance run (no window, fixed 60 fps steps, as fast as it goes)
+#   Tools/run.ps1 -Sim good -Shots "20,45"     rendered run that saves screenshots to Saved/Shots
+#   Tools/run.ps1 -Tests                       automation tests (Bakunawa.*), prints TEST COMPLETE. EXIT CODE: 0
+#   Tools/run.ps1 -MakeAssets                  (re)creates the script-made materials, map and sounds
+param(
+    [string]$Sim = "",
+    [string]$Shots = "",
+    [string]$ShotDir = "",
+    [double]$Speed = 1.0,
+    [switch]$CamFollow,
+    [switch]$Tests,
+    [string]$Filter = "Bakunawa",
+    [switch]$MakeAssets,
+    [int]$ResX = 1600,
+    [int]$ResY = 900
+)
+$UE = "D:\Epic Games\UE_5.9\Engine\Binaries\Win64"
+$Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$Proj = Join-Path $Root "Bakunawa.uproject"
+New-Item -ItemType Directory -Force (Join-Path $Root "Saved") | Out-Null
+
+if ($MakeAssets) {
+    $log = Join-Path $Root "Saved\make_assets.log"
+    & "$UE\UnrealEditor-Cmd.exe" (Join-Path $Root "BakunawaAssets.uproject") -run=pythonscript `
+        "-script=$Root\Tools\make_assets.py" -AllowCommandletRendering -unattended -nop4 -nosplash -stdout *> $log
+    Select-String -Path $log -Pattern '\[make_assets\]|LogPython: Error' | ForEach-Object { $_.Line }
+    exit $LASTEXITCODE
+}
+
+if ($Tests) {
+    $log = Join-Path $Root "Saved\tests.log"
+    & "$UE\UnrealEditor-Cmd.exe" $Proj "-ExecCmds=Automation RunTests $Filter; Quit" -unattended -nopause -nosplash `
+        -NullRHI -nop4 -stdout -log *> $log
+    Select-String -Path $log -Pattern 'Test Completed|TEST COMPLETE|Result=\{|Error:.*Automation' | ForEach-Object { $_.Line }
+    exit $LASTEXITCODE
+}
+
+$a = @($Proj, "-game", "-log", "-nosplash", "-stdout", "-FullStdOutLogOutput")
+if ($Sim -ne "") { $a += "-sim=$Sim" }
+if ($Speed -ne 1.0) { $a += "-speed=$Speed" }
+if ($CamFollow) { $a += "-camfollow" }
+if ($Shots -ne "") {
+    if ($ShotDir -eq "") { $ShotDir = Join-Path $Root "Saved\Shots" }
+    $a += "-shots=$Shots"; $a += "-shotdir=$ShotDir"
+}
+if ($Sim -ne "" -and $Shots -eq "") {
+    # balance run: no rendering, fixed 1/60 s steps as fast as the CPU allows
+    $a += @("-nullrhi", "-benchmark", "-fps=60", "-nosound", "-unattended")
+} else {
+    $a += @("-windowed", "-ResX=$ResX", "-ResY=$ResY")
+}
+$log = Join-Path $Root ("Saved\run_" + ($(if ($Sim) { $Sim } else { "play" })) + ".log")
+& "$UE\UnrealEditor.exe" @a *> $log
+Select-String -Path $log -Pattern 'LogBakunawa' | ForEach-Object { $_.Line -replace '^.*LogBakunawa: (Display: )?', '' }

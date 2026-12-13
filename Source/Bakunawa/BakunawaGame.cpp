@@ -1,0 +1,982 @@
+#include "BakunawaGame.h"
+#include "BakunawaHUD.h"
+#include "BakunawaPlayerController.h"
+#include "Kid.h"
+#include "Serpent.h"
+#include "Shapes.h"
+#include "Tune.h"
+#include "VillageGeo.h"
+#include "Components/PointLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/World.h"
+#include "HAL/PlatformTime.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/ConfigCacheIni.h"
+#include "UnrealClient.h"
+
+DEFINE_LOG_CATEGORY(LogBakunawa);
+
+static const FLinearColor WHITE(1, 1, 1);
+
+static float AudioLatencySeconds()
+{
+	// Sound reaches the speakers about one mixer buffer queue after it is started.
+	int32 Frames = 1024, Buffers = 1, Rate = 48000;
+	const TCHAR* Sec = TEXT("/Script/WindowsTargetPlatform.WindowsTargetSettings");
+	GConfig->GetInt(Sec, TEXT("AudioCallbackBufferFrameSize"), Frames, GEngineIni);
+	GConfig->GetInt(Sec, TEXT("AudioNumBuffersToEnqueue"), Buffers, GEngineIni);
+	GConfig->GetInt(Sec, TEXT("AudioSampleRate"), Rate, GEngineIni);
+	return float(Frames) * float(FMath::Max(1, Buffers)) / float(FMath::Max(8000, Rate));
+}
+
+ABakunawaGame::ABakunawaGame()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickGroup = TG_PrePhysics;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+}
+
+void ABakunawaGame::BeginPlay()
+{
+	Super::BeginPlay();
+	ParseArgs();
+	BuildEnv();
+	BuildWorld();
+	BuildMoon();
+	BuildBell();
+	BuildHouses();
+	BuildTorches();
+	BuildSpots();
+	LoadSounds();
+	FActorSpawnParameters P;
+	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	Serpent = GetWorld()->SpawnActor<ASerpent>(FVector::ZeroVector, FRotator::ZeroRotator, P);
+	Serpent->Setup(Tune::MOON_POS);
+	SpawnKids();
+	if (Speed != 1.0f)
+	{
+		UGameplayStatics::SetGlobalTimeDilation(this, Speed);
+	}
+	LastTickReal = FPlatformTime::Seconds();
+	Banner(TEXT("WASD move · Mouse look · Space jump · CLICK / J = bang your pot ON THE DRUM BEAT"), WHITE, 6.0f);
+}
+
+void ABakunawaGame::EndPlay(const EEndPlayReason::Type Reason)
+{
+	Super::EndPlay(Reason);
+}
+
+ABakunawaHUD* ABakunawaGame::Hud() const
+{
+	APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	return PC ? Cast<ABakunawaHUD>(PC->GetHUD()) : nullptr;
+}
+
+void ABakunawaGame::Restart()
+{
+	UGameplayStatics::SetGlobalTimeDilation(this, 1.0f);
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)));
+}
+
+// ------------------------------------------------------------------ beat clock
+
+double ABakunawaGame::PlayerHitTime(double PressSeconds) const
+{
+	// Clock was last advanced at LastTickReal; the press happened (PressSeconds - LastTickReal) later.
+	const double Since = (PressSeconds - LastTickReal) * Speed;
+	static const float Latency = AudioLatencySeconds();
+	return Clock + Since - Latency - UserOffsetMs / 1000.0;
+}
+
+void ABakunawaGame::UpdateBeat()
+{
+	while (Clock >= Beat.BeatTime(Beat.NextN))
+	{
+		const int32 N = Beat.NextN;
+		Beat.NextN += 1;
+		OnBeat(N);
+	}
+	const double Last = Beat.BeatTime(Beat.NextN - 1);
+	if (ABakunawaHUD* H = Hud())
+	{
+		H->BeatProgress = FMath::Clamp(float((Clock - Last) / Beat.Period), 0.0f, 1.0f);
+	}
+}
+
+void ABakunawaGame::OnBeat(int32 N)
+{
+	const bool bAccent = N % 4 == 0;
+	Play2D(SDrum, State == EMatchState::Call ? 3.0f : (bAccent ? 0.0f : -4.0f));
+	ABakunawaHUD* H = Hud();
+	if (H)
+	{
+		H->BeatFlash = 1.0f;
+		H->bAccent = bAccent || State == EMatchState::Call;
+	}
+	BeatFlash = 1.0f;
+	DrumPunch = 1.0f;
+	Pending.FindOrAdd(N);
+	// the awake village bangs along
+	int32 Banging = 0;
+	for (FVillager& V : Villagers)
+	{
+		if (V.State == EVillagerState::Banging && !V.bFrozen)
+		{
+			V.Hop = 1.0f;
+			Banging += 1;
+		}
+	}
+	if (Banging > 0)
+	{
+		Play2D(SPot, -22.0f + 16.0f * FMath::Min(1.0f, Banging / 16.0f), FMath::FRandRange(0.8f, 1.15f));
+	}
+	for (AKid* K : Kids)
+	{
+		K->OnBeat(Beat.BeatTime(Beat.NextN));
+	}
+	if (State == EMatchState::Call && H)
+	{
+		H->CallIndex = FMath::Clamp(N + 1 - CallFirst, -1, 3);
+	}
+}
+
+// ------------------------------------------------------------------ actions
+
+void ABakunawaGame::KidAction(AKid* Kid, double T)
+{
+	if (bOver || Kid->SwimT >= 0.0f)
+	{
+		return;
+	}
+	if (AKid* Sw = SwimmerNear(Kid))
+	{
+		Pull(Sw, Kid);
+		return;
+	}
+	const int32 Tc = UnlitTorchNear(Kid->GPos());
+	if (Tc >= 0)
+	{
+		Relight(Tc, Kid);
+		return;
+	}
+	KidHit(Kid, T);
+}
+
+void ABakunawaGame::KidHit(AKid* Kid, double T)
+{
+	const FJudge J = JudgeHit(Beat, T);
+	const int32 N = J.Beat;
+	const bool bAtBell = AtBell(Kid);
+	if (bAtBell)
+	{
+		PlayAt(SBell, Tune::BELL_POS + FVector(0, 2, 0), 0.0f, 18.0f);
+		Bell.Punch = 1.0f;
+	}
+	else
+	{
+		Kid->PlayPot();
+	}
+	if (Kid == Player)
+	{
+		if (J.Quality <= 0.0f) Stats.Miss += 1;
+		else if (J.Quality >= 1.0f) Stats.Perfect += 1;
+		else Stats.Good += 1;
+		if (!Kid->bAuto)
+		{
+			if (ABakunawaHUD* H = Hud())
+			{
+				H->Judge(FString::Printf(TEXT("%s  %+d ms"), *J.Word, int32(J.Offset * 1000.0)), J.Color);
+			}
+		}
+	}
+	if (J.Quality <= 0.0f)
+	{
+		Kid->LockUntil = Clock + Beat.Period * 0.5;
+		return;
+	}
+	TArray<FPendingHit>& Hits = Pending.FindOrAdd(N);
+	for (const FPendingHit& Ph : Hits)
+	{
+		if (Ph.Kid == Kid)
+		{
+			return;
+		}
+	}
+	Hits.Add({ Kid, (bAtBell ? Tune::BELL_STRENGTH : Tune::POT_STRENGTH) * J.Quality });
+	// waking: bang at a sleeping house's door (once the eclipse has started)
+	FHouse* House = State != EMatchState::Warmup ? HouseNear(Kid->GPos()) : nullptr;
+	if (House)
+	{
+		float Add = J.Quality;
+		if (House->LastBeat == N && House->LastKid != Kid)
+		{
+			Add += 0.5f;   // SABAY at the door wakes faster
+		}
+		House->LastBeat = N;
+		House->LastKid = Kid;
+		AddWake(*House, Add, Kid);
+	}
+	if (bAtBell)
+	{
+		for (FHouse& H : Houses)
+		{
+			if (H.State != EHouseState::Awake && FVector::Dist(H.Pos, Tune::BELL_POS) < Tune::BELL_WAKE_R)
+			{
+				AddWake(H, Tune::BELL_WAKE * J.Quality, Kid);
+			}
+		}
+	}
+}
+
+void ABakunawaGame::AddWake(FHouse& H, float Add, AKid* Kid)
+{
+	if (H.State == EHouseState::Awake)
+	{
+		return;
+	}
+	H.Progress += Add;
+	if (H.Progress >= H.Need)
+	{
+		Wake(H, Kid);
+	}
+	else
+	{
+		HouseLabel(H);
+	}
+}
+
+void ABakunawaGame::Wake(FHouse& H, AKid* Kid)
+{
+	H.State = EHouseState::Awake;
+	H.Progress = 0.0f;
+	const FLinearColor Warm(1.0f, 0.75f, 0.35f);
+	Shapes::SetColor(H.Win, Warm);
+	Shapes::SetEmissive(H.Win, Warm, 3.0f);
+	if (H.WinLight)
+	{
+		H.WinLight->SetVisibility(true);
+	}
+	for (int32 Vi : H.Fam)
+	{
+		FVillager& V = Villagers[Vi];
+		V.State = EVillagerState::Walking;
+		V.Pos = H.Door + FVector(FMath::FRandRange(-0.8f, 0.8f), 0, FMath::FRandRange(-0.5f, 0.5f));
+		V.Node->SetVisibility(true, true);
+		V.Spot = FreeSpot(H.Door);
+	}
+	HouseLabel(H);
+	if (Kid == Player)
+	{
+		Stats.Woke += 1;
+		if (ABakunawaHUD* Hd = Hud())
+		{
+			Hd->Pop(TEXT("GISING!  +2 villagers"), FLinearColor(0.7f, 1.0f, 0.6f));
+		}
+	}
+}
+
+void ABakunawaGame::HouseLabel(FHouse& H)
+{
+	FWorldLabel& Z = Labels[H.Zzz];
+	if (H.State == EHouseState::Awake)
+	{
+		Z.bVisible = false;
+		H.Mark->SetVisibility(false);
+		return;
+	}
+	Z.bVisible = true;
+	H.Mark->SetVisibility(true);
+	Z.Color = H.State == EHouseState::Sleep ? FLinearColor(0.75f, 0.85f, 1.0f) : FLinearColor(1.0f, 0.65f, 0.35f);
+	Z.Text = H.Progress > 0.0f ? FString::Printf(TEXT("Zzz  %d/%d"), int32(H.Progress), int32(H.Need)) : FString(TEXT("Zzz"));
+}
+
+int32 ABakunawaGame::FreeSpot(const FVector& From)
+{
+	int32 Best = -1;
+	double Bd = TNumericLimits<double>::Max();
+	for (int32 I = 0; I < Spots.Num(); ++I)
+	{
+		if (Spots[I].bTaken)
+		{
+			continue;
+		}
+		const double D = FVector::Dist(Spots[I].Pos, From);
+		if (D < Bd)
+		{
+			Bd = D;
+			Best = I;
+		}
+	}
+	if (Best >= 0)
+	{
+		Spots[Best].bTaken = true;
+	}
+	return Best;
+}
+
+FHouse* ABakunawaGame::HouseNear(const FVector& P)
+{
+	FHouse* Best = nullptr;
+	float Bd = Tune::WAKE_R;
+	for (FHouse& H : Houses)
+	{
+		if (H.State == EHouseState::Awake)
+		{
+			continue;
+		}
+		const float D = FlatDist(P, H.Door);
+		if (D < Bd)
+		{
+			Bd = D;
+			Best = &H;
+		}
+	}
+	return Best;
+}
+
+bool ABakunawaGame::AtBell(const AKid* Kid) const
+{
+	const float D = FlatDist(Kid->GPos(), Tune::BELL_POS);
+	if (D > 2.6f)
+	{
+		return false;
+	}
+	for (const AKid* Other : Kids)
+	{
+		if (Other != Kid && Other->SwimT < 0.0f && FlatDist(Other->GPos(), Tune::BELL_POS) < D)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+AKid* ABakunawaGame::SwimmerNear(const AKid* Kid) const
+{
+	for (AKid* K : Kids)
+	{
+		if (K != Kid && K->SwimT >= 0.0f && FlatDist(K->GPos(), Kid->GPos()) < Tune::PULL_R)
+		{
+			return K;
+		}
+	}
+	return nullptr;
+}
+
+void ABakunawaGame::Pull(AKid* Sw, AKid* Kid)
+{
+	Sw->PullOut();
+	ABakunawaHUD* H = Hud();
+	if (Kid == Player)
+	{
+		Stats.Pulled += 1;
+		if (H) H->Pop(FString::Printf(TEXT("You pulled %s out!"), *Sw->KidName), FLinearColor(0.6f, 0.9f, 1.0f));
+	}
+	else if (Sw == Player)
+	{
+		if (H) H->Pop(FString::Printf(TEXT("%s pulled you out!"), *Kid->KidName), FLinearColor(0.6f, 0.9f, 1.0f));
+	}
+}
+
+int32 ABakunawaGame::UnlitTorchNear(const FVector& P) const
+{
+	for (int32 I = 0; I < Torches.Num(); ++I)
+	{
+		if (!Torches[I].bLit && FlatDist(P, Torches[I].Pos) < Tune::TORCH_USE_R)
+		{
+			return I;
+		}
+	}
+	return -1;
+}
+
+void ABakunawaGame::Relight(int32 TorchIdx, AKid* Kid)
+{
+	FTorch& T = Torches[TorchIdx];
+	T.bLit = true;
+	T.Flame->SetVisibility(true);
+	T.Light->SetVisibility(true);
+	Labels[T.Mark].bVisible = false;
+	UpdateFrozen();
+	if (Kid == Player)
+	{
+		Stats.Relit += 1;
+		if (ABakunawaHUD* H = Hud()) H->Pop(TEXT("Torch relit!"), FLinearColor(1.0f, 0.8f, 0.4f));
+	}
+}
+
+void ABakunawaGame::Douse(FTorch& T)
+{
+	T.bLit = false;
+	T.Flame->SetVisibility(false);
+	T.Light->SetVisibility(false);
+	Labels[T.Mark].bVisible = true;
+}
+
+bool ABakunawaGame::LitNear(const FVector& P) const
+{
+	for (const FTorch& T : Torches)
+	{
+		if (T.bLit && FlatDist(P, T.Pos) < Tune::TORCH_LIGHT_R)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void ABakunawaGame::UpdateFrozen()
+{
+	for (FVillager& V : Villagers)
+	{
+		V.bFrozen = V.State == EVillagerState::Banging && !LitNear(V.Pos);
+		Labels[V.Mark].bVisible = V.bFrozen;
+	}
+}
+
+// ------------------------------------------------------------------ noise
+
+int32 ABakunawaGame::BangingCount() const
+{
+	int32 C = 0;
+	for (const FVillager& V : Villagers)
+	{
+		C += (V.State == EVillagerState::Banging && !V.bFrozen) ? 1 : 0;
+	}
+	return C;
+}
+
+int32 ABakunawaGame::AwakeCount() const
+{
+	int32 C = 0;
+	for (const FVillager& V : Villagers)
+	{
+		C += (V.State == EVillagerState::Banging || V.State == EVillagerState::Walking) ? 1 : 0;
+	}
+	return C;
+}
+
+int32 ABakunawaGame::FrozenCount() const
+{
+	int32 C = 0;
+	for (const FVillager& V : Villagers)
+	{
+		C += V.bFrozen ? 1 : 0;
+	}
+	return C;
+}
+
+void ABakunawaGame::ResolveBeats()
+{
+	TArray<int32> Keys;
+	Pending.GetKeys(Keys);
+	Keys.Sort();
+	ABakunawaHUD* Hd = Hud();
+	for (int32 N : Keys)
+	{
+		if (Clock < Beat.BeatTime(N) + Tune::GOOD_WIN + 0.02)
+		{
+			continue;
+		}
+		TArray<FPendingHit> Hits = Pending.FindAndRemoveChecked(N);
+		const int32 Count = Hits.Num();
+		float KidTotal = 0.0f;
+		bool bWithYou = false;
+		for (const FPendingHit& H : Hits)
+		{
+			KidTotal += H.Noise;
+			bWithYou |= H.Kid == Player;
+		}
+		const float KidPart = KidTotal * SabayMult(Count);
+		const float Village = BangingCount() * Tune::VILLAGER_NOISE;
+		const float Noise = KidPart + Village;
+		if (State == EMatchState::Bite)
+		{
+			Eaten = FMath::Max(0.0f, Eaten - Noise * float(Tune::K_PUSH));
+			CallMeter = FMath::Min(1.0f, CallMeter + (KidPart * float(Tune::KID_CALL_SHARE) + Village) * float(Tune::K_CALL));
+			Serpent->Flinch = FMath::Min(1.0f, Serpent->Flinch + Noise * float(Tune::K_PUSH) * 20.0f);
+		}
+		if (State == EMatchState::Call && N >= CallFirst && N < CallFirst + 4)
+		{
+			const int32 Need = FMath::Min(Tune::CALL_NEED_KIDS, DryKids());
+			const bool bTogether = bWithYou && Count >= Need;
+			CallMarks[N - CallFirst] = bTogether ? 1 : -1;
+			if (Hd)
+			{
+				FMemory::Memcpy(Hd->CallMarks, CallMarks, sizeof(CallMarks));
+			}
+			Serpent->Flinch = bTogether ? 1.0f : 0.0f;
+			if (N == CallFirst + 3)
+			{
+				FinishCall();
+			}
+		}
+		if (Count >= 2 && Hd)
+		{
+			Hd->Sabay(Count, bWithYou);
+		}
+	}
+}
+
+int32 ABakunawaGame::DryKids() const
+{
+	int32 C = 0;
+	for (const AKid* K : Kids)
+	{
+		C += K->SwimT < 0.0f ? 1 : 0;
+	}
+	return C;
+}
+
+bool ABakunawaGame::BotsShouldHit(AKid* Kid) const
+{
+	if (bOver)
+	{
+		return false;
+	}
+	if (State == EMatchState::Call || State == EMatchState::Warmup)
+	{
+		return true;
+	}
+	const FPlan* Plan = Claims.Find(Kid);
+	if (!Plan)
+	{
+		return true;
+	}
+	return Plan->Type == EPlanType::House || Plan->Type == EPlanType::Idle;
+}
+
+// ------------------------------------------------------------------ helpers
+
+void ABakunawaGame::Banner(const FString& Text, const FLinearColor& Col, float Dur)
+{
+	if (ABakunawaHUD* H = Hud())
+	{
+		H->Banner(Text, Col, Dur);
+	}
+}
+
+void ABakunawaGame::SplashAt(const FVector& PG)
+{
+	Dbg.Sea += 1;
+	PlayAt(SSplash, PG, 2.0f);
+}
+
+void ABakunawaGame::PlayPot(AKid* Kid, float Pitch)
+{
+	if (Kid->bPlayer)
+	{
+		Play2D(SPot, -2.0f, Pitch);
+	}
+	else
+	{
+		PlayAt(SPot, Kid->GPos() + FVector(0, 1, 0), -5.0f, 12.0f, Pitch);
+	}
+}
+
+void ABakunawaGame::SayOnce(const FString& Key, const FString& Text, const FLinearColor& Col, float Dur)
+{
+	if (!Said.Contains(Key))
+	{
+		Said.Add(Key);
+		Banner(Text, Col, Dur);
+	}
+}
+
+double ABakunawaGame::Interval(double From, double To) const
+{
+	return FMath::Lerp(From, To, FMath::Clamp(SinceRise / 150.0, 0.0, 1.0)) * FMath::FRandRange(0.85, 1.15);
+}
+
+// ------------------------------------------------------------------ main loop
+
+void ABakunawaGame::Tick(float Dt)
+{
+	Super::Tick(Dt);
+	LastTickReal = FPlatformTime::Seconds();
+	Clock += Dt;
+	StateT += Dt;
+	UpdateBeat();
+	ResolveBeats();
+	UpdateHazards(Dt);
+	PlanT -= Dt;
+	if (PlanT <= 0.0)
+	{
+		PlanT = 0.5;
+		PlanBots();
+	}
+	BotQuickActions(Dt);
+	FreezeT -= Dt;
+	if (FreezeT <= 0.0)
+	{
+		FreezeT = 0.25;
+		UpdateFrozen();
+	}
+	UpdateVillagers(Dt);
+	RunState(Dt);
+	UpdateLook(Dt);
+	UpdateHudFeed();
+	Automation();
+	if (!Sim.IsEmpty() && int32(Clock / 15.0) != int32((Clock - Dt) / 15.0))
+	{
+		SimLog();
+	}
+}
+
+void ABakunawaGame::SimLog()
+{
+	int32 Lit = 0;
+	for (const FTorch& T : Torches)
+	{
+		Lit += T.bLit ? 1 : 0;
+	}
+	int32 Sw = 0;
+	for (const AKid* K : Kids)
+	{
+		Sw += K->SwimT >= 0.0f ? 1 : 0;
+	}
+	static const TCHAR* Names[] = { TEXT("WARMUP"), TEXT("RISE"), TEXT("BITE"), TEXT("CALL"), TEXT("SPIT"), TEXT("LOST") };
+	UE_LOG(LogBakunawa, Display, TEXT("t=%3d %-6s moon_eaten=%.2f ibalik=%.2f awake=%2d banging=%2d frozen=%d torches=%d swimming=%d"),
+		int32(Clock), Names[uint8(State)], Eaten, CallMeter, AwakeCount(), BangingCount(), FrozenCount(), Lit, Sw);
+}
+
+void ABakunawaGame::UpdateVillagers(float Dt)
+{
+	for (FVillager& V : Villagers)
+	{
+		const FHouse& H = Houses[V.House];
+		switch (V.State)
+		{
+		case EVillagerState::Walking:
+		{
+			const FVector Target = V.Spot >= 0 ? Spots[V.Spot].Pos : H.Door + FVector(0, 0, -3);
+			V.Pos = FMath::VInterpConstantTo(V.Pos, Target, Dt, 4.5f);
+			if (FVector::Dist(V.Pos, Target) < 0.05)
+			{
+				V.State = EVillagerState::Banging;
+			}
+			break;
+		}
+		case EVillagerState::Fleeing:
+			V.Pos = FMath::VInterpConstantTo(V.Pos, H.Door, Dt, 7.0f);
+			if (FVector::Dist(V.Pos, H.Door) < 0.05)
+			{
+				V.State = EVillagerState::Home;
+				V.Node->SetVisibility(false, true);
+			}
+			break;
+		default:
+			break;
+		}
+		V.Hop = MoveToward(V.Hop, 0.0f, Dt * 5.0f);
+		V.Node->SetWorldLocation(G2U(V.Pos + FVector(0, 0.35 * V.Hop, 0)));
+		if (V.State == EVillagerState::Banging)
+		{
+			V.Node->SetWorldRotation(FRotator(0, 0, 0));
+			V.Pot->SetRelativeRotation(FRotator(FMath::RadiansToDegrees(-0.7f * V.Hop), 0, 0));
+		}
+		else if (V.State == EVillagerState::Walking || V.State == EVillagerState::Fleeing)
+		{
+			const FVector Dest = (V.State == EVillagerState::Walking && V.Spot >= 0) ? Spots[V.Spot].Pos : H.Door;
+			const FVector To = Dest - V.Pos;
+			if (To.Size() > 0.1)
+			{
+				V.Node->SetWorldRotation(FRotator(0, GYawToUYaw(FMath::Atan2(-To.X, -To.Z)), 0));
+			}
+		}
+	}
+}
+
+void ABakunawaGame::RunState(float Dt)
+{
+	ABakunawaHUD* Hd = Hud();
+	switch (State)
+	{
+	case EMatchState::Warmup:
+		if (StateT > 6.0)
+		{
+			SayOnce(TEXT("w1"), TEXT("The village is asleep. Find houses with Zzz and bang ON THE BEAT at the door to wake them!"),
+				FLinearColor(1, 0.9f, 0.6f), 5.0f);
+		}
+		if (StateT >= Tune::WARMUP_TIME)
+		{
+			State = EMatchState::Rise;
+			StateT = 0.0;
+			Banner(TEXT("The Bakunawa rises! Wake the village, fill IBALIK, then lead THE CALL!"), FLinearColor(1.0f, 0.75f, 0.4f), 4.5f);
+		}
+		break;
+	case EMatchState::Rise:
+	{
+		const float U = FMath::Clamp(float(StateT / Tune::RISE_TIME), 0.0f, 1.0f);
+		Serpent->Rise = U * U * (3.0f - 2.0f * U);
+		Serpent->Presence = FMath::Min(1.0f, Serpent->Presence + Dt);
+		if (StateT >= Tune::RISE_TIME)
+		{
+			State = EMatchState::Bite;
+			StateT = 0.0;
+			SlamTimer = 6.0;
+			RoarTimer = 14.0;
+			TongueTimer = 20.0;
+		}
+		break;
+	}
+	case EMatchState::Bite:
+		SinceRise += Dt;
+		Eaten = FMath::Min(1.0f, Eaten + float((Tune::BITE_BASE + Tune::BITE_RAMP * SinceRise) * Dt));
+		Serpent->Jaw = 0.45f + 0.35f * FMath::Sin(Clock * 2.2);
+		if (!bLate && SinceRise >= Tune::LATE_AT)
+		{
+			bLate = true;
+			Beat.SetBpm(Tune::BPM_LATE);
+			Banner(TEXT("The moon turns red... the drum speeds up!"), FLinearColor(1.0f, 0.5f, 0.4f));
+		}
+		SlamTimer -= Dt;
+		RoarTimer -= Dt;
+		TongueTimer -= Dt;
+		if (SlamTimer <= 0.0)
+		{
+			Slam();
+			SlamTimer = Interval(8.0, 5.0);
+		}
+		if (RoarTimer <= 0.0)
+		{
+			Roar();
+			RoarTimer = Interval(16.0, 12.0);
+		}
+		if (TongueTimer <= 0.0)
+		{
+			Tongue();
+			TongueTimer = Interval(13.0, 9.0);
+		}
+		if (CallMeter >= 1.0f)
+		{
+			StartCall();
+		}
+		break;
+	case EMatchState::Call:
+		Serpent->Jaw = 0.9f;
+		break;
+	case EMatchState::Spit:
+		Eaten = FMath::Max(0.0f, Eaten - Dt * 0.6f);
+		Serpent->Jaw = 1.0f;
+		Serpent->Rise = FMath::Max(0.0f, 1.0f - FMath::Max(0.0f, float(StateT) - 1.5f) / 3.0f);
+		Serpent->Presence = FMath::Max(0.0f, 1.0f - FMath::Max(0.0f, float(StateT) - 2.5f) / 2.0f);
+		if (StateT > 5.0)
+		{
+			End(TEXT("THE MOON IS SAVED!"));
+		}
+		break;
+	case EMatchState::Lost:
+		Serpent->Jaw = 0.0f;
+		Serpent->Rise = FMath::Max(0.0f, 1.0f - float(StateT) / 4.0f);
+		if (StateT > 4.5)
+		{
+			End(TEXT("THE LAST MOON IS GONE"));
+		}
+		break;
+	}
+
+	if (!bOver && (State == EMatchState::Bite || State == EMatchState::Call) && Eaten >= 1.0f)
+	{
+		State = EMatchState::Lost;
+		StateT = 0.0;
+		if (Hd) Hd->bCallActive = false;
+		ClearHazards();
+		Banner(TEXT("The Bakunawa swallowed the last moon..."), FLinearColor(1.0f, 0.4f, 0.4f));
+	}
+	Stats.MaxEaten = FMath::Max(Stats.MaxEaten, Eaten);
+	Stats.MaxAwake = FMath::Max(Stats.MaxAwake, AwakeCount());
+}
+
+void ABakunawaGame::StartCall()
+{
+	State = EMatchState::Call;
+	StateT = 0.0;
+	Stats.Calls += 1;
+	ClearHazards();
+	for (AKid* K : Kids)
+	{
+		if (K->SwimT >= 0.0f)
+		{
+			K->PullOut();
+		}
+	}
+	CallFirst = Beat.NextN + 1;
+	FMemory::Memzero(CallMarks, sizeof(CallMarks));
+	if (ABakunawaHUD* H = Hud())
+	{
+		FMemory::Memzero(H->CallMarks, sizeof(H->CallMarks));
+		H->CallIndex = -1;
+		H->bCallActive = true;
+	}
+	if (!ShotDir.IsEmpty())
+	{
+		Capture(TEXT("shot_call_a.png"));
+		CallShotBAt = Clock + Beat.Period * 3.2;
+	}
+	PlayAt(SGong, FVector(0, 6, -30), 4.0f, 40.0f);
+	Banner(TEXT("THE CALL! YOU lead: hit the next 4 beats with your friends:  I-BA-LIK  ANG  BU-WAN!"), FLinearColor(1.0f, 0.85f, 0.4f), 4.0f);
+}
+
+void ABakunawaGame::FinishCall()
+{
+	int32 Ok = 0;
+	for (int32 M : CallMarks)
+	{
+		Ok += M == 1 ? 1 : 0;
+	}
+	if (ABakunawaHUD* H = Hud())
+	{
+		H->bCallActive = false;
+	}
+	if (Ok >= 3)
+	{
+		State = EMatchState::Spit;
+		StateT = 0.0;
+		Banner(TEXT("IBALIK ANG BUWAN! The Bakunawa spits out the moon!"), FLinearColor(1.0f, 0.9f, 0.5f), 5.0f);
+	}
+	else
+	{
+		State = EMatchState::Bite;
+		StateT = 0.0;
+		CallMeter = Tune::CALL_FAIL_KEEP;
+		Banner(FString::Printf(TEXT("Not together enough (%d/4)! Make more noise and try THE CALL again!"), Ok), FLinearColor(1.0f, 0.6f, 0.4f), 4.0f);
+	}
+}
+
+void ABakunawaGame::End(const FString& Title)
+{
+	if (bOver)
+	{
+		return;
+	}
+	bOver = true;
+	const int32 Mins = int32(SinceRise) / 60;
+	const int32 Secs = int32(SinceRise) % 60;
+	if (ABakunawaHUD* H = Hud())
+	{
+		H->Prompt.Empty();
+		H->ShowEnd(Title, FString::Printf(
+			TEXT("Eclipse lasted %d:%02d  ·  village awake at most %d / %d\nYou woke houses %d× · pulled friends out %d× · relit torches %d×\nYour hits: %d perfect · %d good · %d miss  ·  THE CALL tried %d×\n\nR = play again   ·   Esc = free the mouse"),
+			Mins, Secs, Stats.MaxAwake, Villagers.Num(), Stats.Woke, Stats.Pulled, Stats.Relit, Stats.Perfect, Stats.Good, Stats.Miss, Stats.Calls));
+	}
+	if (ABakunawaPlayerController* PC = Cast<ABakunawaPlayerController>(GetWorld()->GetFirstPlayerController()))
+	{
+		PC->ReleaseMouse();
+	}
+	if (!Sim.IsEmpty())
+	{
+		UE_LOG(LogBakunawa, Display, TEXT("SIM RESULT sim=%s %s time=%d:%02d max_eaten=%.2f max_awake=%d calls=%d dbg={ \"grabbed\": %d, \"sea\": %d, \"scared\": %d, \"doused\": %d, \"slams\": %d, \"roars\": %d, \"tongues\": %d }"),
+			*Sim, *Title, Mins, Secs, Stats.MaxEaten, Stats.MaxAwake, Stats.Calls,
+			Dbg.Grabbed, Dbg.Sea, Dbg.Scared, Dbg.Doused, Dbg.Slams, Dbg.Roars, Dbg.Tongues);
+		if (!ShotDir.IsEmpty())
+		{
+			Shots.Empty();
+			Shots.Add(Clock + 1.0);   // shot_end
+		}
+		QuitAt = Clock + (ShotDir.IsEmpty() ? 0.0 : 1.5);
+	}
+}
+
+void ABakunawaGame::UpdateHudFeed()
+{
+	ABakunawaHUD* H = Hud();
+	if (!H)
+	{
+		return;
+	}
+	H->Eaten = Eaten;
+	H->CallMeter = CallMeter;
+	const int32 Frozen = FrozenCount();
+	FString Lines = FString::Printf(TEXT("Village awake: %d / %d"), AwakeCount(), Villagers.Num());
+	if (Frozen > 0)
+	{
+		Lines += FString::Printf(TEXT("   ·   %d frozen in the dark!"), Frozen);
+	}
+	if (State == EMatchState::Bite || State == EMatchState::Call)
+	{
+		Lines += FString::Printf(TEXT("\nEclipse %d:%02d"), int32(SinceRise) / 60, int32(SinceRise) % 60);
+	}
+	H->Info = Lines;
+	H->Corner = FString::Printf(TEXT("Timing offset %+d ms  ( [ / ] )\nEsc = free mouse · R = restart"), int32(UserOffsetMs));
+	H->Prompt = PlayerPrompt();
+}
+
+FString ABakunawaGame::PlayerPrompt() const
+{
+	if (bOver)
+	{
+		return FString();
+	}
+	if (Player->SwimT >= 0.0f)
+	{
+		return FString::Printf(TEXT("In the water! Swim to the edge to climb out — or a friend pulls you out (auto in %d s)"),
+			int32(FMath::CeilToFloat(Player->SwimLimit - Player->SwimT)));
+	}
+	if (State == EMatchState::Call)
+	{
+		return TEXT("THE CALL — hit all 4 beats together with everyone!");
+	}
+	if (const AKid* Sw = SwimmerNear(Player))
+	{
+		return FString::Printf(TEXT("CLICK: pull %s out of the water!"), *Sw->KidName);
+	}
+	if (UnlitTorchNear(Player->GPos()) >= 0)
+	{
+		return TEXT("CLICK: relight the torch");
+	}
+	if (const FHouse* H = const_cast<ABakunawaGame*>(this)->HouseNear(Player->GPos()))
+	{
+		return FString::Printf(TEXT("Bang ON the beat to wake this house  (%d/%d)"), int32(H->Progress), int32(H->Need));
+	}
+	if (AtBell(Player))
+	{
+		return TEXT("The BELL: loud, and it slowly wakes nearby houses");
+	}
+	for (const FHouse& Hh : Houses)
+	{
+		if (Hh.State != EHouseState::Awake)
+		{
+			return TEXT("Find houses with Zzz · bang your pot on the beat at the door");
+		}
+	}
+	return TEXT("Everyone is awake! Bang with the village · keep the torches lit");
+}
+
+// ------------------------------------------------------------------ debug automation
+
+void ABakunawaGame::Automation()
+{
+	if (CallShotBAt >= 0.0 && Clock >= CallShotBAt)
+	{
+		CallShotBAt = -1.0;
+		Capture(TEXT("shot_call_b.png"));
+	}
+	if (Shots.Num() > 0 && Clock >= Shots[0])
+	{
+		const double T = Shots[0];
+		Shots.RemoveAt(0);
+		Capture(bOver ? FString(TEXT("shot_end.png")) : FString::Printf(TEXT("shot_%03d.png"), int32(T)));
+		if (Shots.Num() == 0 && !Sim.IsEmpty() && QuitAt < 0.0)
+		{
+			QuitAt = Clock + 0.5;
+		}
+	}
+	if (QuitAt >= 0.0 && Clock >= QuitAt)
+	{
+		QuitAt = -1.0;
+		FPlatformMisc::RequestExit(false, TEXT("Bakunawa sim done"));
+	}
+}
+
+void ABakunawaGame::Capture(const FString& Name)
+{
+	if (ShotDir.IsEmpty())
+	{
+		return;
+	}
+	const FString Path = FPaths::Combine(ShotDir, Name);
+	FScreenshotRequest::RequestScreenshot(Path, true, false);
+	UE_LOG(LogBakunawa, Display, TEXT("saved %s"), *Path);
+}

@@ -27,6 +27,8 @@ static FVector DirU(const FVector& G) { return G2U(G) / 100.0; }
 AKid::AKid()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	AutoPossessAI = EAutoPossessAI::Disabled;
+	AutoPossessPlayer = EAutoReceiveInput::Disabled;
 	GetCapsuleComponent()->InitCapsuleSize(Tune::KID_RADIUS * 100.0f, HALF_H);
 	bUseControllerRotationYaw = false;
 	bUseControllerRotationPitch = false;
