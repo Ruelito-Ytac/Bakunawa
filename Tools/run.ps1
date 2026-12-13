@@ -3,6 +3,7 @@
 #   Tools/run.ps1 -Sim good                    headless balance run (no window, fixed 60 fps steps, as fast as it goes)
 #   Tools/run.ps1 -Sim good -Shots "20,45"     rendered run that saves screenshots to Saved/Shots
 #       -View "0,6,-6,180,-20"                 ...through a fixed camera (Godot x,y,z metres, Unreal yaw/pitch; yaw 0 = sea)
+#       -Extra "-fxgallery"                    extra game arguments (-fxgallery: every effect plays every 2 s by the drum)
 #   Tools/run.ps1 -Tests                       automation tests (Bakunawa.*), prints TEST COMPLETE. EXIT CODE: 0
 #   Tools/run.ps1 -MakeAssets                  (re)creates the script-made materials, map and sounds
 #   Tools/run.ps1 -FabAssets                   (re)makes the cook label + material flags for the Fab assets in Look.h
@@ -13,6 +14,7 @@ param(
     [double]$Speed = 1.0,
     [switch]$CamFollow,
     [string]$View = "",
+    [string]$Extra = "",
     [switch]$Tests,
     [string]$Filter = "Bakunawa",
     [switch]$MakeAssets,
@@ -47,6 +49,7 @@ if ($Sim -ne "") { $a += "-sim=$Sim" }
 if ($Speed -ne 1.0) { $a += "-speed=$Speed" }
 if ($CamFollow) { $a += "-camfollow" }
 if ($View -ne "") { $a += "-shotview=$View" }
+if ($Extra -ne "") { $a += ($Extra -split " ") }
 if ($Shots -ne "") {
     if ($ShotDir -eq "") { $ShotDir = Join-Path $Root "Saved\Shots" }
     $a += "-shots=$Shots"; $a += "-shotdir=$ShotDir"

@@ -1,5 +1,6 @@
 // The serpent's attacks (main.gd: _slam / _roar / _tongue / _update_hazards and friends).
 #include "BakunawaGame.h"
+#include "Look.h"
 #include "BakunawaHUD.h"
 #include "Kid.h"
 #include "Serpent.h"
@@ -244,6 +245,7 @@ void ABakunawaGame::SlamHit(FHazard& H)
 {
 	PlayAt(SSplash, H.C, 6.0f);
 	PlayAt(SMortar, H.C, 8.0f);
+	Fx(Look::FxShockwave, H.C + FVector(0, 0.05, 0), Tune::SLAM_R / 2.0f);
 	for (AKid* K : Kids)
 	{
 		if (K->SwimT >= 0.0f)

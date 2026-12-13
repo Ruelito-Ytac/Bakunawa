@@ -67,6 +67,7 @@ void ABakunawaGame::ParseArgs()
 	}
 	Speed = FMath::Clamp(Speed, 0.1f, 20.0f);
 	bCamFollow = FParse::Param(Cmd, TEXT("camfollow"));
+	bFxGallery = FParse::Param(Cmd, TEXT("fxgallery"));
 	if (!ShotDir.IsEmpty())
 	{
 		ShotDir = FPaths::ConvertRelativePathToFull(ShotDir);

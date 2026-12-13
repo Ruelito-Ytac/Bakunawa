@@ -1,6 +1,7 @@
 #include "BakunawaGame.h"
 #include "BakunawaHUD.h"
 #include "BakunawaPlayerController.h"
+#include "Look.h"
 #include "Kid.h"
 #include "Serpent.h"
 #include "Mannequin.h"
@@ -54,6 +55,7 @@ void ABakunawaGame::BeginPlay()
 	BuildTorches();
 	BuildSpots();
 	LoadSounds();
+	PreloadFx();
 	FActorSpawnParameters P;
 	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	Serpent = GetWorld()->SpawnActor<ASerpent>(FVector::ZeroVector, FRotator::ZeroRotator, P);
@@ -275,6 +277,7 @@ void ABakunawaGame::Wake(FHouse& H, AKid* Kid)
 {
 	H.State = EHouseState::Awake;
 	H.Progress = 0.0f;
+	Fx(Look::FxLevelUp, H.Door);
 	const FLinearColor Warm(1.0f, 0.75f, 0.35f);
 	Shapes::SetColor(H.Win, Warm);
 	Shapes::SetEmissive(H.Win, Warm, 1.0f);   // warm, not blown to white
@@ -541,6 +544,14 @@ void ABakunawaGame::ResolveBeats()
 		{
 			Hd->Sabay(Count, bWithYou);
 		}
+		if (Count >= 2 && bWithYou)
+		{
+			// your SABAY: music notes rise from every kid who hit with you (bots-only beats stay quiet: hazards must read)
+			for (const FPendingHit& H : Hits)
+			{
+				Fx(Look::FxNotes, H.Kid->GPos() + FVector(0, 1.2, 0), 0.75f);
+			}
+		}
 	}
 }
 
@@ -631,6 +642,7 @@ void ABakunawaGame::Tick(float Dt)
 	StateT += Dt;
 	UpdateBeat();
 	ResolveBeats();
+	FxGallery();
 	UpdateHazards(Dt);
 	PlanT -= Dt;
 	if (PlanT <= 0.0)
@@ -888,6 +900,10 @@ void ABakunawaGame::FinishCall()
 	if (Ok >= 3)
 	{
 		State = EMatchState::Spit;
+		for (AKid* K : Kids)
+		{
+			Fx(Look::FxLevelUp, K->GPos());
+		}
 		StateT = 0.0;
 		Banner(TEXT("IBALIK ANG BUWAN! The Bakunawa spits out the moon!"), FLinearColor(1.0f, 0.9f, 0.5f), 5.0f);
 	}

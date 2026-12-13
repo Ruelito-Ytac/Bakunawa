@@ -184,6 +184,13 @@ private:
 	void BuildLand();
 	/** Rock clusters along the shore line (no collision). */
 	void BuildShore();
+	/** Spawns a Niagara system (a Look.h path) at a Godot-space point; it cleans itself up. */
+	void Fx(const TCHAR* Path, const FVector& PosG, float Scale = 1.0f);
+	void PreloadFx();
+	/** -fxgallery: plays every effect in a row in front of the beach, every 2 s (screenshot checks). */
+	void FxGallery();
+	bool bFxGallery = false;
+	double FxGalleryT = 0.0;
 	/** Grass, plants, trees, boats and props from Dressing::Layout (one instanced component per kind). */
 	void BuildDressing();
 	/** One instanced, collision-free mesh component (set dressing). */
