@@ -1,0 +1,88 @@
+// Bakunawa: every tuning number from the Godot spike (main.gd / kid.gd), copied verbatim.
+// Game logic runs in the spike's space: metres, +Y up, -Z towards the sea (Godot).
+// G2U() converts to Unreal space (cm, +Z up, +X towards the sea) only when placing things.
+#pragma once
+
+#include "CoreMinimal.h"
+
+namespace Tune
+{
+	// beat
+	constexpr double BPM = 96.0;
+	constexpr double BPM_LATE = 108.0;
+	constexpr double LATE_AT = 110.0;          // seconds after the rise when the drum speeds up
+	constexpr double PERFECT_WIN = 0.07;
+	constexpr double GOOD_WIN = 0.14;
+	constexpr double FIRST_BEAT_T = 3.0;       // clock time of beat 0
+
+	// match flow
+	constexpr double WARMUP_TIME = 8.0;
+	constexpr double RISE_TIME = 3.0;
+	constexpr double BITE_BASE = 0.018;        // moon eaten per second at the rise...
+	constexpr double BITE_RAMP = 0.0001;       // ...plus this much more per second after it
+	constexpr double K_PUSH = 0.001;           // moon pushed back per unit of noise
+	constexpr double K_CALL = 0.00065;         // IBALIK filled per unit of noise
+	constexpr double KID_CALL_SHARE = 0.4;     // kids alone fill IBALIK slowly: you need the village
+	constexpr float MULT[5] = { 0.0f, 1.0f, 1.7f, 2.4f, 3.2f };  // SABAY multiplier by kids on one beat
+	constexpr float POT_STRENGTH = 1.0f;
+	constexpr float BELL_STRENGTH = 2.2f;
+	constexpr float BELL_WAKE = 0.35f;         // each bell hit nudges every sleeping house within BELL_WAKE_R
+	constexpr float BELL_WAKE_R = 16.0f;
+	constexpr float VILLAGER_NOISE = 0.35f;    // per family member banging (not frozen), per beat
+	constexpr float WAKE_NEED = 5.0f;
+	constexpr float LIGHT_SLEEP_NEED = 2.0f;   // a family scared back home wakes faster
+	constexpr float WAKE_R = 3.8f;
+	constexpr float TORCH_LIGHT_R = 11.0f;
+	constexpr float TORCH_USE_R = 2.6f;
+	constexpr float PULL_R = 3.4f;
+	constexpr float SWIM_AUTO = 7.0f;
+	constexpr double SLAM_TELE = 1.8;
+	constexpr float SLAM_R = 5.5f;
+	constexpr double ROAR_TELE = 1.3;
+	constexpr float ROAR_DARK_R = 13.5f;
+	constexpr double TONGUE_TRACK = 1.4;
+	constexpr double TONGUE_LOCK = 0.7;
+	constexpr float TONGUE_R = 2.2f;
+	constexpr int32 CALL_NEED_KIDS = 2;
+	constexpr float CALL_FAIL_KEEP = 0.6f;
+
+	// world layout (Godot space)
+	constexpr float SEA_Y = -1.2f;
+	constexpr float DOCK_XS[3] = { -24.0f, 0.0f, 24.0f };
+	inline const FVector MOON_POS(0.0, 30.0, -160.0);
+	constexpr float MOON_R = 14.0f;
+	inline const FVector BELL_POS(5.5, 0.0, 8.0);
+	inline const FVector2D HOUSE_SPOTS[12] = {
+		{ -34, 11 }, { -22, 12 }, { -10, 14 }, { 10, 14 }, { 22, 12 }, { 34, 11 },
+		{ -30, 24 }, { -17, 27 }, { -5, 30 }, { 8, 27 }, { 20, 30 }, { 32, 24 } };
+	inline const FVector TORCH_SPOTS[9] = {
+		{ -33, 0, 2.5 }, { -20, 0, 2.5 }, { -7, 0, 2.5 }, { 7, 0, 2.5 }, { 20, 0, 2.5 }, { 33, 0, 2.5 },
+		{ -16, 0, 19.5 }, { 16, 0, 19.5 }, { 0, 0, 22.5 } };
+
+	// kid (kid.gd)
+	constexpr float GRAVITY = 20.0f;
+	constexpr float JUMP = 7.0f;
+	constexpr float SPEED = 6.0f;
+	constexpr float SWIM_SPEED = 2.2f;
+	constexpr float SELF_CLIMB = 3.0f;         // at the edge you climb out by yourself after this long
+	constexpr float KID_RADIUS = 0.4f;
+	constexpr float KID_HEIGHT = 1.6f;
+}
+
+/** Godot space (m, Y up, -Z = sea) -> Unreal space (cm, Z up, +X = sea). */
+inline FVector G2U(const FVector& G) { return FVector(-G.Z, G.X, G.Y) * 100.0; }
+
+/** Unreal space -> Godot space. */
+inline FVector U2G(const FVector& U) { return FVector(U.Y, U.Z, -U.X) / 100.0; }
+
+/** Godot yaw (rotation.y, radians, 0 = facing -Z) -> Unreal yaw in degrees (0 = facing +X). */
+inline double GYawToUYaw(double GodotYaw) { return -FMath::RadiansToDegrees(GodotYaw); }
+
+/** Godot's move_toward for floats. */
+inline float MoveToward(float From, float To, float Delta)
+{
+	return FMath::Abs(To - From) <= Delta ? To : From + FMath::Sign(To - From) * Delta;
+}
+
+/** Distance on the ground plane (Godot x/z). */
+inline float FlatDist(const FVector& A, const FVector& B) { return FVector2D(A.X - B.X, A.Z - B.Z).Size(); }

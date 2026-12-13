@@ -1,0 +1,90 @@
+// Automation tests for the pure logic core. Run: Tools/run.ps1 -Tests Bakunawa
+#include "Misc/AutomationTest.h"
+#include "BeatClock.h"
+#include "Tune.h"
+#include "VillageGeo.h"
+
+#if WITH_AUTOMATION_TESTS
+
+static constexpr EAutomationTestFlags BakunawaTestFlags =
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter;
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaSmokeTest, "Bakunawa.Smoke.True", BakunawaTestFlags)
+bool FBakunawaSmokeTest::RunTest(const FString&)
+{
+	return TestTrue(TEXT("true is true"), true);
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaSpaceTest, "Bakunawa.Logic.Space", BakunawaTestFlags)
+bool FBakunawaSpaceTest::RunTest(const FString&)
+{
+	TestEqual(TEXT("G2U maps Godot (x,y,z) to UE (-z,x,y)*100"), G2U(FVector(1, 2, -3)), FVector(300, 100, 200));
+	const FVector G(4.5, -1.2, 17.25);
+	TestTrue(TEXT("U2G round-trips"), U2G(G2U(G)).Equals(G, 1e-9));
+	// facing the sea (Godot -Z, yaw 0) is UE yaw 0; facing Godot +X (yaw -90 deg) is UE yaw +90
+	TestEqual(TEXT("yaw 0"), GYawToUYaw(0.0), 0.0);
+	TestTrue(TEXT("yaw towards +X"), FMath::IsNearlyEqual(GYawToUYaw(FMath::Atan2(-1.0, 0.0)), 90.0, 1e-6));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaJudgeTest, "Bakunawa.Logic.Judge", BakunawaTestFlags)
+bool FBakunawaJudgeTest::RunTest(const FString&)
+{
+	FBeatClock C;
+	const double B5 = C.BeatTime(5);
+	TestTrue(TEXT("beat 0 at 3 s, 96 BPM"), FMath::IsNearlyEqual(B5, 3.0 + 5.0 * 0.625, 1e-9));
+
+	FJudge P = JudgeHit(C, B5 + 0.05);
+	TestEqual(TEXT("+50 ms is PERFECT"), P.Word, FString(TEXT("PERFECT")));
+	TestEqual(TEXT("PERFECT quality"), P.Quality, 1.0f);
+	TestEqual(TEXT("judged against beat 5"), P.Beat, 5);
+
+	FJudge G = JudgeHit(C, B5 + 0.10);
+	TestEqual(TEXT("+100 ms is GOOD"), G.Word, FString(TEXT("GOOD")));
+	TestEqual(TEXT("GOOD quality"), G.Quality, 0.7f);
+
+	FJudge M = JudgeHit(C, B5 - 0.15);
+	TestEqual(TEXT("-150 ms is MISS"), M.Word, FString(TEXT("MISS")));
+	TestEqual(TEXT("MISS quality"), M.Quality, 0.0f);
+	TestTrue(TEXT("early hits have a negative offset"), M.Offset < 0.0);
+
+	// the same press time judges the same whatever the frame rate: judging uses timestamps only
+	TestEqual(TEXT("edge of PERFECT"), JudgeHit(C, B5 + 0.07).Word, FString(TEXT("PERFECT")));
+	TestEqual(TEXT("edge of GOOD"), JudgeHit(C, B5 - 0.14).Word, FString(TEXT("GOOD")));
+
+	C.NextN = 10;
+	const double B10 = C.BeatTime(10);
+	C.SetBpm(108.0);
+	TestTrue(TEXT("tempo change keeps the next beat's time"), FMath::IsNearlyEqual(C.BeatTime(10), B10, 1e-9));
+	TestTrue(TEXT("108 BPM period after it"), FMath::IsNearlyEqual(C.BeatTime(11) - C.BeatTime(10), 60.0 / 108.0, 1e-9));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaSabayTest, "Bakunawa.Logic.Sabay", BakunawaTestFlags)
+bool FBakunawaSabayTest::RunTest(const FString&)
+{
+	TestEqual(TEXT("1 kid"), SabayMult(1), 1.0f);
+	TestEqual(TEXT("2 kids"), SabayMult(2), 1.7f);
+	TestEqual(TEXT("3 kids"), SabayMult(3), 2.4f);
+	TestEqual(TEXT("4 kids"), SabayMult(4), 3.2f);
+	TestEqual(TEXT("capped at 4"), SabayMult(5), 3.2f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaGeoTest, "Bakunawa.Logic.Geo", BakunawaTestFlags)
+bool FBakunawaGeoTest::RunTest(const FString&)
+{
+	const FVector A = VillageGeo::ClimbPoint(FVector(0, -1.2, -15));
+	TestTrue(TEXT("swimmer by dock 0's platform climbs onto it"),
+		A.Z >= -19.0 && A.Z <= -12.0 && A.X >= -4.4 && A.X <= 4.4);
+	TestTrue(TEXT("swimmer off the shore climbs onto the shore"),
+		VillageGeo::ClimbPoint(FVector(30, -1.2, -3)).Equals(FVector(30, 0.3, 1), 1e-6));
+	TestEqual(TEXT("dock of x=20"), VillageGeo::DockOf(20.0f), 24.0f);
+	TestTrue(TEXT("shore -> dock platform goes to the walkway head first"),
+		VillageGeo::Waypoint(FVector(10, 0, 5), FVector(24, 0, -15)).Equals(FVector(24, 0, 2.5), 1e-6));
+	TestTrue(TEXT("platform side -> shore goes back to the walkway"),
+		VillageGeo::Waypoint(FVector(28, 0, -15), FVector(10, 0, 5)).Equals(FVector(24, 0, -11), 1e-6));
+	return true;
+}
+
+#endif
