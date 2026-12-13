@@ -16,6 +16,7 @@ class ABakunawaHUD;
 class USoundBase;
 class USoundAttenuation;
 class UStaticMeshComponent;
+class USkeletalMeshComponent;
 class UMaterialInstanceDynamic;
 class UPointLightComponent;
 class UDirectionalLightComponent;
@@ -62,7 +63,10 @@ struct FHouse
 struct FVillager
 {
 	USceneComponent* Node = nullptr;
+	USkeletalMeshComponent* Skel = nullptr;   // mannequin (idle / jog clips, no anim blueprint)
 	UStaticMeshComponent* Pot = nullptr;
+	int32 Anim = -1;                          // clip playing: 0 idle, 1 jog
+	float AnimRate = 0.0f;
 	int32 House = 0;
 	EVillagerState State = EVillagerState::Home;
 	FVector Pos = FVector::ZeroVector;

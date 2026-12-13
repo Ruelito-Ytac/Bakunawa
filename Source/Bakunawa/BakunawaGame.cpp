@@ -3,10 +3,12 @@
 #include "BakunawaPlayerController.h"
 #include "Kid.h"
 #include "Serpent.h"
+#include "Mannequin.h"
 #include "Shapes.h"
 #include "Tune.h"
 #include "VillageGeo.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "HAL/PlatformTime.h"
@@ -672,6 +674,22 @@ void ABakunawaGame::UpdateVillagers(float Dt)
 		}
 		V.Hop = MoveToward(V.Hop, 0.0f, Dt * 5.0f);
 		V.Node->SetWorldLocation(G2U(V.Pos + FVector(0, 0.35 * V.Hop, 0)));
+		if (V.Skel && V.Node->IsVisible())
+		{
+			// jog clip while moving (sped up to the villager's speed so the feet don't slide), idle otherwise
+			const bool bMoving = V.State == EVillagerState::Walking || V.State == EVillagerState::Fleeing;
+			const float Rate = bMoving
+				? (V.State == EVillagerState::Fleeing ? 700.0f : 450.0f) / (Mannequin::JOG_CM_S * V.Skel->GetRelativeScale3D().X)
+				: 1.0f;
+			if (V.Anim != int32(bMoving) || !FMath::IsNearlyEqual(V.AnimRate, Rate))
+			{
+				V.Skel->PlayAnimation(bMoving ? Mannequin::Jog() : Mannequin::Idle(), true);
+				V.Skel->SetPlayRate(Rate);
+				V.Anim = int32(bMoving);
+				V.AnimRate = Rate;
+			}
+			V.Pot->SetWorldLocation(V.Skel->GetSocketLocation(TEXT("hand_l")) + FVector(0, 0, -8.0f));
+		}
 		if (V.State == EVillagerState::Banging)
 		{
 			V.Node->SetWorldRotation(FRotator(0, 0, 0));

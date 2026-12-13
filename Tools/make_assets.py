@@ -94,6 +94,7 @@ def world_pos(m, x, y, exclude_offsets=False):
 # ---------------------------------------------------------------- M_Lit
 def make_lit():
     m = new_material("M_Lit")
+    m.set_editor_property("used_with_skeletal_mesh", True)   # the mannequins are painted with it
     col = vparam(m, "Color", (0.5, 0.5, 0.5, 1))
     rough = sparam(m, "Roughness", 0.85, y=150)
     metal = sparam(m, "Metallic", 0.0, y=250)
@@ -142,6 +143,7 @@ def make_translucent():
 # ---------------------------------------------------------------- M_Unlit
 def make_unlit():
     m = new_material("M_Unlit")
+    m.set_editor_property("used_with_instanced_static_meshes", True)   # the star field is instanced
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     col = vparam(m, "Color", (1, 1, 1, 1))
     k = sparam(m, "Strength", 1.0, y=200)

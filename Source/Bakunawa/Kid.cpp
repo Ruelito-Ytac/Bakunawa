@@ -1,5 +1,7 @@
 #include "Kid.h"
 #include "BakunawaGame.h"
+#include "Mannequin.h"
+#include "Animation/AnimInstance.h"
 #include "Shapes.h"
 #include "Tune.h"
 #include "VillageGeo.h"
@@ -13,6 +15,7 @@
 static constexpr float HALF_H = Tune::KID_HEIGHT * 50.0f;   // capsule half height, cm
 static constexpr float WALK_FRICTION = 8.0f;
 static constexpr float WALK_BRAKING = 4000.0f;
+static constexpr float KID_LOOK_M = 1.65f;    // mannequin height for a kid (capsule 1.6 m); slimmer than the spike's graybox, so not smaller
 
 /** Godot Basis(UP, Yaw) * (X, 0, Z). */
 static FVector RotY(const FVector& V, float Yaw)
@@ -33,8 +36,6 @@ AKid::AKid()
 	bUseControllerRotationYaw = false;
 	bUseControllerRotationPitch = false;
 	bUseControllerRotationRoll = false;
-	GetMesh()->SetVisibility(false);
-	GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
 	UCharacterMovementComponent* M = GetCharacterMovement();
 	M->MaxWalkSpeed = Tune::SPEED * 100.0f;
@@ -53,6 +54,10 @@ AKid::AKid()
 	Body = CreateDefaultSubobject<USceneComponent>(TEXT("Body"));
 	Body->SetupAttachment(GetCapsuleComponent());
 	Body->SetRelativeLocation(FVector(0, 0, -HALF_H));
+	// the mannequin turns with Body (BodyYaw), feet on the capsule bottom
+	GetMesh()->SetupAttachment(Body);
+	GetMesh()->SetRelativeLocation(FVector::ZeroVector);
+	GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 }
 
 void AKid::Setup(ABakunawaGame* InGame, bool bInPlayer, const FString& InName, const FLinearColor& InColor)
@@ -62,12 +67,17 @@ void AKid::Setup(ABakunawaGame* InGame, bool bInPlayer, const FString& InName, c
 	KidName = InName;
 	Color = InColor;
 
-	UMaterialInstanceDynamic* Mat = Shapes::Lit(this, Color, 0.8f);
-	// graybox kid: body, head, a nose pointing where it faces, and the pot
-	Shapes::Cyl(this, Body, 0.38f, 0.38f, 0.95f, FVector(0, 0.62, 0), Mat);
-	Shapes::Ball(this, Body, 0.32f, FVector(0, 1.32, 0), Mat);
-	Shapes::Box(this, Body, FVector(0.22, 0.14, 0.3), FVector(0, 1.35, -0.42), Mat);
-	Pot = Shapes::Cyl(this, Body, 0.24f, 0.2f, 0.22f, FVector(0.38, 0.95, -0.35),
+	// UE mannequin in the kid's colour (Ana is Quinn), animated by ABP_Unarmed from the movement
+	USkeletalMeshComponent* Sk = GetMesh();
+	Mannequin::Dress(Sk, InName == TEXT("Ana"), KID_LOOK_M);
+	Sk->SetAnimInstanceClass(Mannequin::AnimClass());
+	if (UAnimInstance* A = Sk->GetAnimInstance())
+	{
+		A->RootMotionMode = ERootMotionMode::IgnoreRootMotion;   // the bang punch must not step the kid forward
+	}
+	Mannequin::Tint(Sk, this, Color);
+	// the pot hangs from the left hand (placed every tick), the right hand bangs it
+	Pot = Shapes::Cyl(this, Body, 0.17f, 0.14f, 0.16f, FVector(0.3, 0.8, -0.2),
 		Shapes::Lit(this, FLinearColor(0.55f, 0.57f, 0.6f), 0.35f, 0.8f));
 
 	if (bPlayer)
@@ -128,6 +138,10 @@ void AKid::TryHit(double TJudged)
 		return;
 	}
 	Punch = 1.0f;
+	if (UAnimInstance* A = GetMesh()->GetAnimInstance())
+	{
+		A->PlaySlotAnimationAsDynamicMontage(Mannequin::Bang(), TEXT("DefaultSlot"), 0.05f, 0.15f, 1.8f);
+	}
 	Game->KidAction(this, TJudged);
 }
 
@@ -200,7 +214,7 @@ void AKid::Tick(float Dt)
 		return;
 	}
 	Punch = MoveToward(Punch, 0.0f, Dt * 6.0f);
-	Pot->SetRelativeLocation(G2U(FVector(0.38, 0.95 + 0.18 * Punch, -0.35)));
+	Pot->SetWorldLocation(GetMesh()->GetSocketLocation(TEXT("hand_l")) + FVector(0, 0, -10.0f + 6.0f * Punch));
 	Pot->SetRelativeRotation(FRotator(FMath::RadiansToDegrees(-0.6f * Punch), 0, 0));
 	while (Planned.Num() > 0 && Game->Clock >= Planned[0])
 	{

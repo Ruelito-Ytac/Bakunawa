@@ -2,12 +2,14 @@
 #include "BakunawaGame.h"
 #include "BakunawaPlayerController.h"
 #include "Kid.h"
+#include "Mannequin.h"
 #include "Shapes.h"
 #include "Tune.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/PostProcessComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -369,9 +371,15 @@ void ABakunawaGame::MakeVillager(int32 HouseIdx, int32 I)
 	V.Node->RegisterComponent();
 	AddInstanceComponent(V.Node);
 	const FLinearColor C = I == 0 ? FLinearColor(0.62f, 0.55f, 0.45f) : FLinearColor(0.5f, 0.6f, 0.55f);
-	Shapes::AddMesh(this, V.Node, Shapes::SphereMesh(), G2U(FVector(0, V.Tall * 0.5f, 0)), FVector(2 * R, 2 * R, V.Tall),
-		FRotator::ZeroRotator, Shapes::Lit(this, C));
-	V.Pot = Shapes::Cyl(this, V.Node, 0.18f, 0.15f, 0.16f, FVector(0.3, V.Tall * 0.62f, -0.25), MatPot);
+	// UE mannequin: grown-up and child of each house, Manny / Quinn alternating between houses
+	V.Skel = NewObject<USkeletalMeshComponent>(this);
+	V.Skel->SetupAttachment(V.Node);
+	Mannequin::Dress(V.Skel, (HouseIdx + I) % 2 == 1, I == 0 ? 1.8f : 1.3f);   // grown-up / child (V.Tall keeps the spike's label heights)
+	V.Skel->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+	V.Skel->RegisterComponent();
+	AddInstanceComponent(V.Skel);
+	Mannequin::Tint(V.Skel, this, C);
+	V.Pot = Shapes::Cyl(this, V.Node, 0.13f * R / 0.26f, 0.11f * R / 0.26f, 0.12f * R / 0.26f, FVector(0.3, V.Tall * 0.5f, -0.25), MatPot);
 	V.Pos = H.Door;
 	V.Node->SetWorldLocation(G2U(V.Pos));
 	V.Node->SetVisibility(false, true);
