@@ -44,3 +44,17 @@ SIM RESULT sim=none THE LAST MOON IS GONE time=1:38 max_eaten=1.00 max_awake=24 
 SIM RESULT sim=none THE LAST MOON IS GONE time=1:48 max_eaten=1.00 max_awake=24 calls=0 dbg={ "grabbed": 4, "sea": 4, "scared": 19, "doused": 16, "slams": 15, "roars": 7, "tongues": 8 }
 SIM RESULT sim=none THE LAST MOON IS GONE time=1:47 max_eaten=1.00 max_awake=24 calls=0 dbg={ "grabbed": 5, "sea": 5, "scared": 23, "doused": 10, "slams": 14, "roars": 7, "tongues": 8 }
 ```
+
+## Unreal port, first check (2026-12-13, commit after 720b2ad)
+
+`Tools/run.ps1 -Sim <skill>` (headless, fixed 60 fps steps, ~15 s per run). Passes the bands above:
+
+| sim | Unreal | Godot |
+|---|---|---|
+| good | 5 / 5 saved, 1:50–1:58, max_eaten 0.37–0.57, calls 1, slams 15–17 / roars 7–8 / tongues 8–9 | 5 / 5 saved, 1:48–2:02 |
+| ok | 8 / 20 saved (lost runs 2:06–2:34) | 10 / 20 saved (lost runs 2:14–2:30) |
+| none | 5 / 5 lost, 1:32–1:47, calls 0 | 5 / 5 lost, 1:35–1:48 |
+
+`ok` also skips THE CALL now and then in both (Godot 1 / 20, Unreal 2 / 20).
+Only visible difference: in 2 of 15 Unreal runs one more kid ended up in the sea than the serpent grabbed
+(a slam knock carried a kid off a dock edge); Godot's 15 runs never did. Inside the ± 3 band.

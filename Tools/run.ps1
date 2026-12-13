@@ -51,6 +51,10 @@ if ($Sim -ne "" -and $Shots -eq "") {
 } else {
     $a += @("-windowed", "-ResX=$ResX", "-ResY=$ResY")
 }
-$log = Join-Path $Root ("Saved\run_" + ($(if ($Sim) { $Sim } else { "play" })) + ".log")
-& "$UE\UnrealEditor.exe" @a *> $log
-Select-String -Path $log -Pattern 'LogBakunawa' | ForEach-Object { $_.Line -replace '^.*LogBakunawa: (Display: )?', '' }
+# UnrealEditor.exe is a windowed program, so PowerShell would not wait for it: start it and wait.
+# Each run writes its own log (Saved\run_<sim|play>_<time>.log), so several sims can run at once.
+$log = Join-Path $Root ("Saved\run_" + ($(if ($Sim) { $Sim } else { "play" })) + "_" + (Get-Date -Format "HHmmss_fff") + ".log")
+$a += "-abslog=$log"
+$p = Start-Process "$UE\UnrealEditor.exe" -ArgumentList ($a | ForEach-Object { if ($_ -match ' ') { "`"$_`"" } else { $_ } }) -PassThru -Wait
+Select-String -Path $log -Pattern 'LogBakunawa|Fatal error|Assertion failed' | ForEach-Object { $_.Line -replace '^.*LogBakunawa: (Display: )?', '' }
+exit $p.ExitCode
