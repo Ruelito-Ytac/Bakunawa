@@ -8,6 +8,7 @@
 #include "Mannequin.h"
 #include "Shapes.h"
 #include "VillageGeo.h"
+#include "Shore.h"
 #include "Tune.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -248,6 +249,7 @@ void ABakunawaGame::BuildWorld()
 	// land (top at y=0, from the shore z=0 back to z=36)
 	Shapes::Box(this, nullptr, FVector(84, 4, 36), FVector(0, -2, 18), GroundMat, true);
 	BuildLand();
+	BuildBank();
 	SeaMat = UMaterialInstanceDynamic::Create(Shapes::Load(TEXT("/Game/Bakunawa/Materials/M_Sea.M_Sea")), this);
 	MakeSea()->SetMaterial(0, SeaMat);
 	// docks: narrow walkway + wide platform at the end, weathered planks across the walkway
@@ -333,6 +335,54 @@ void ABakunawaGame::BuildLand()
 		C->SetHiddenInGame(true);
 		C->SetCastShadow(false);
 	}
+}
+
+void ABakunawaGame::BuildBank()
+{
+	// The sand bank (Shore.h) from the land's top edge into the sea, so the land's vertical face never shows. Section 0
+	// is the dry part: solid (swimmers can't swim into sand), too steep to stand on (a kid stepping off the edge slides
+	// into the water as they fell in before), ignored by the camera. Section 1 is under water, no collision.
+	constexpr float X0 = -200.0f, X1 = 200.0f, Step = 0.5f;
+	const int32 Cols = FMath::RoundToInt((X1 - X0) / Step) + 1;
+	UProceduralMeshComponent* Bank = AddComp<UProceduralMeshComponent>(this);
+	TArray<FVector2D> P;
+	for (int32 Sec = 0; Sec < 2; ++Sec)
+	{
+		const int32 From = Sec == 0 ? 0 : Shore::DryPoints - 1;
+		TArray<FVector> V, Nrm;
+		TArray<int32> Tri;
+		int32 Rows = 0;
+		for (int32 C = 0; C < Cols; ++C)
+		{
+			const float X = X0 + C * Step;
+			Shore::BankProfile(X, P);
+			const int32 To = Sec == 0 ? Shore::DryPoints - 1 : P.Num() - 1;
+			Rows = To - From + 1;
+			for (int32 I = From; I <= To; ++I)
+			{
+				const FVector2D D = P[FMath::Min(I + 1, P.Num() - 1)] - P[FMath::Max(I - 1, 0)];
+				const FVector2D N = FVector2D(D.Y, -D.X).GetSafeNormal();   // (z, y): out to sea and up
+				V.Add(G2U(FVector(X, P[I].Y, P[I].X)));
+				Nrm.Add(FVector(-N.X, 0.0, N.Y));
+			}
+		}
+		for (int32 C = 0; C + 1 < Cols; ++C)
+		{
+			for (int32 R = 0; R + 1 < Rows; ++R)
+			{
+				const int32 A = C * Rows + R, B = A + 1, Cc = A + Rows, Dd = Cc + 1;
+				Tri.Append({ A, B, Cc, B, Dd, Cc });
+				Tri.Append({ A, Cc, B, B, Cc, Dd });
+			}
+		}
+		Bank->CreateMeshSection_LinearColor(Sec, V, Tri, Nrm, {}, {}, {}, Sec == 0);
+		Bank->SetMaterial(Sec, GroundMat);
+	}
+	Bank->SetCollisionProfileName(TEXT("BlockAll"));
+	Bank->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	Bank->SetWalkableSlopeOverride(FWalkableSlopeOverride(WalkableSlope_Unwalkable, 0.0f));
+	Bank->SetCastShadow(false);
+	Bank->SetCanEverAffectNavigation(false);
 }
 
 void ABakunawaGame::BuildShore()

@@ -14,6 +14,9 @@ namespace VillageGeo
 	/** Next point to walk to from From towards Target, routing along the narrow dock walkways. */
 	FVector Waypoint(const FVector& From, const FVector& Target);
 
+	/** A swimmer close enough to climb out by themselves: near a dock climb point, or held at the sand bank. */
+	bool AtEdge(const FVector& SwimmerG);
+
 	/** The visible plank walkway of the dock at X: centre and size (Godot metres, top at y=0). */
 	void DockWalkway(float X, FVector& OutCentre, FVector& OutSize);
 }

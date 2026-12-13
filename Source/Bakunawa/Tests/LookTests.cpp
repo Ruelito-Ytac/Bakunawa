@@ -6,6 +6,7 @@
 #include "Dressing.h"
 #include "Tune.h"
 #include "VillageGeo.h"
+#include "Shore.h"
 
 #if WITH_AUTOMATION_TESTS
 
@@ -127,6 +128,74 @@ bool FBakunawaLookDockMeetsShore::RunTest(const FString&)
 		VillageGeo::DockWalkway(X, C, S);
 		TestTrue(TEXT("walkway ends at the shore (z <= 0)"), C.Z + S.Z * 0.5 <= 0.001);
 		TestTrue(TEXT("walkway still reaches the platform (z -11.5)"), C.Z - S.Z * 0.5 <= -11.499);
+	}
+	return true;
+}
+
+// The land must never show its vertical face: a bank from the land's top edge to under the water. Above the water it
+// is steeper than a kid can stand on (they slide in, as they fell in before), apart from a small rounded lip.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLookBankProfile, "Bakunawa.Look.BankProfile", LookTestFlags)
+bool FBakunawaLookBankProfile::RunTest(const FString&)
+{
+	for (float X = -200.0f; X <= 200.0f; X += 0.7f)
+	{
+		TArray<FVector2D> P;
+		Shore::BankProfile(X, P);
+		if (!TestTrue(TEXT("has points past the dry ones"), P.Num() > Shore::DryPoints))
+		{
+			return false;
+		}
+		TestTrue(TEXT("starts at the land's top edge"), P[0].Equals(FVector2D(0, 0), 1e-4));
+		TestTrue(TEXT("ends well under the water"), P.Last().Y < Tune::SEA_Y - 1.2);
+		TestTrue(TEXT("the dry points reach the water"), P[Shore::DryPoints - 1].Y <= Tune::SEA_Y);
+		for (int32 I = 1; I < P.Num(); ++I)
+		{
+			TestTrue(TEXT("goes out and down"), P[I].X < P[I - 1].X && P[I].Y < P[I - 1].Y);
+			const bool bDry = I >= 2 && P[I - 1].Y > Tune::SEA_Y;
+			if (bDry)
+			{
+				const double Deg = FMath::RadiansToDegrees(FMath::Atan2(P[I - 1].Y - P[I].Y, P[I - 1].X - P[I].X));
+				TestTrue(FString::Printf(TEXT("steeper than walkable at x %.1f (%.0f deg)"), X, Deg), Deg > 46.0);
+			}
+		}
+		// the walkable sand lip past the old straight edge: nearly flat, out 0.1 .. 0.7 m, none in front of a dock
+		const double LipDeg = FMath::RadiansToDegrees(FMath::Atan2(-P[1].Y, -P[1].X));
+		TestTrue(TEXT("lip is walkable"), LipDeg < 10.0);
+		float DockDist = 1e9f;
+		for (float D : Tune::DOCK_XS)
+		{
+			DockDist = FMath::Min(DockDist, FMath::Abs(X - D));
+		}
+		const bool bReach = DockDist < 2.6f ? P[1].X > -0.02 : DockDist < 4.1f ? P[1].X >= -0.7 : P[1].X <= -0.1 && P[1].X >= -0.7;
+		TestTrue(TEXT("lip reach"), bReach);
+		const float W = Shore::Waterline(X);
+		TestTrue(TEXT("waterline on the bank"), W < P[1].X && W > P.Last().X);
+	}
+	return true;
+}
+
+// Swimmers are held off the bank by its collision; they must still count as at the edge (and climb out after
+// SELF_CLIMB, as at the old wall), while a kid flung 4.5 m out has to swim in first.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLogicSwimEdge, "Bakunawa.Logic.SwimEdge", LookTestFlags)
+bool FBakunawaLogicSwimEdge::RunTest(const FString&)
+{
+	for (float X = -40.0f; X <= 40.0f; X += 0.9f)
+	{
+		const float Held = Shore::Waterline(X) - Tune::KID_RADIUS - 0.25f;
+		TestTrue(FString::Printf(TEXT("held at the bank at x %.1f is at the edge"), X), VillageGeo::AtEdge(FVector(X, Tune::SEA_Y - 1.0f, Held)));
+		bool bByDock = false;
+		for (float D : Tune::DOCK_XS)
+		{
+			bByDock |= FMath::Abs(X - D) < 3.6f;   // beside a walkway, 4.5 m out is next to the planks
+		}
+		if (!bByDock)
+		{
+			TestFalse(TEXT("4.5 m out is not"), VillageGeo::AtEdge(FVector(X, Tune::SEA_Y - 1.0f, -4.5f)));
+		}
+	}
+	for (float D : Tune::DOCK_XS)
+	{
+		TestTrue(TEXT("beside a walkway is at the edge"), VillageGeo::AtEdge(FVector(D + 2.6f, Tune::SEA_Y - 1.0f, -6.0f)));
 	}
 	return true;
 }

@@ -387,7 +387,7 @@ float side = smoothstep(37.5, 40.5, ax + (n2 - 0.5) * 6.0);
 float patch = smoothstep(0.60, 0.72, n2 * 0.55 + n1 * 0.45);
 float grass = saturate((max(max(back, side), patch) - 0.5) * 2.5 + 0.5 + (lG - lD) * 1.2);   // painted edges
 float sandW = saturate((sand - 0.5) * 3.0 + 0.5 + (lS - lD) * 0.8);
-float wet = top ? 1.0 - smoothstep(0.2, 1.1, d + (n2 - 0.5) * 0.6) : 1.0;
+float wet = 1.0 - smoothstep(-0.95, -0.35, WP.z / 100.0 + (n2 - 0.5) * 0.25);   // the sand bank near the water
 """
 
 GROUND_COLOR = GROUND_MASKS + r"""

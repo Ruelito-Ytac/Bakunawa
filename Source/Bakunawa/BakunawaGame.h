@@ -184,6 +184,7 @@ private:
 	void BuildLand();
 	/** Rock clusters along the shore line (no collision). */
 	void BuildShore();
+	void BuildBank();
 	/** Spawns a Niagara system (a Look.h path) at a Godot-space point; it cleans itself up. */
 	void Fx(const TCHAR* Path, const FVector& PosG, float Scale = 1.0f, float Life = 2.5f);
 	/** Stops effects whose life is up (BakunawaGame_Fx.cpp). */

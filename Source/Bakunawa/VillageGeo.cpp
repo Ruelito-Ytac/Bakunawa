@@ -1,5 +1,6 @@
 #include "VillageGeo.h"
 #include "Tune.h"
+#include "Shore.h"
 
 namespace VillageGeo
 {
@@ -85,4 +86,15 @@ void VillageGeo::DockWalkway(float X, FVector& OutCentre, FVector& OutSize)
 	// from the platform (z -11.5) to the shore (z 0): on the land its top would share the ground's plane and flicker
 	OutSize = FVector(4.4, 0.4, 11.5);
 	OutCentre = FVector(X, -0.2, -5.75);
+}
+
+bool VillageGeo::AtEdge(const FVector& P)
+{
+	const FVector C = ClimbPoint(P);
+	if (FVector2D(C.X - P.X, C.Z - P.Z).Size() < 1.6)
+	{
+		return true;
+	}
+	// the bank's collision holds swimmers about a body radius past its waterline
+	return FMath::Abs(P.X) <= 41.5 && P.Z >= Shore::Waterline(P.X) - 0.7;
 }
