@@ -21,9 +21,9 @@ Add this to every prompt: *stylized hand-painted game asset, chunky simple shape
 
 | File name | Replaces (graybox) | Target size (m) | Faces +X = | Poly budget | Tripo prompt |
 |---|---|---|---|---|---|
-| `SM_Kid` | kid: cylinder body + ball head + nose | 1.65 tall | the kid's face | 8–15k | Filipino village kid, about 10 years old, barefoot, shorts and loose shirt, holding a clay cooking pot under one arm and a wooden ladle in the other hand, A-pose |
-| `SM_Villager` | adult villager capsule | 1.5 tall | face | 6–12k | Filipino fishing-village adult in sleepwear (loose shirt, sarong), sleepy, holding a small clay pot and ladle, A-pose |
-| `SM_VillagerChild` | small villager capsule | 1.15 tall | face | 5–10k | small Filipino child in pajamas holding a tiny clay pot, sleepy, A-pose |
+| `SM_Kid` | kid: UE mannequin (Manny; Quinn for Ana), tinted | 1.65 tall | the kid's face | 8–15k | Filipino village kid, about 10 years old, barefoot, shorts and loose shirt, holding a clay cooking pot under one arm and a wooden ladle in the other hand, A-pose |
+| `SM_Villager` | grown-up villager: UE mannequin | 1.8 tall | face | 6–12k | Filipino fishing-village adult in sleepwear (loose shirt, sarong), sleepy, holding a small clay pot and ladle, A-pose |
+| `SM_VillagerChild` | child villager: UE mannequin | 1.3 tall | face | 5–10k | small Filipino child in pajamas holding a tiny clay pot, sleepy, A-pose |
 | `SM_Hut` | stilts, floor, walls, roof prism | 5 wide × 4 deep, roof peak 7 high | the door (sea side) | 10–20k | Filipino bahay kubo nipa hut on bamboo stilts, woven bamboo walls, thick thatched nipa roof, small ladder to the door, one window beside the door |
 | `SM_SerpentHead` | skull box + brow + eyes | 12 wide × 6 high × 20 long | the snout | 15–30k | Bakunawa sea serpent dragon head, Philippine myth, long snout, fish-like gills, glowing pale eyes, mouth closed, separate lower jaw not attached |
 | `SM_SerpentJaw` | jaw box + mouth | 10 wide × 2 high × 18 long, pivot at the hinge (back end) | the chin | 5–10k | lower jaw of a sea serpent dragon, rows of teeth, red mouth inside |
@@ -41,5 +41,8 @@ Docks and the shore stay as wood-material boxes unless there is time; a `SM_Dock
 ## Notes for the devlog
 
 - Keep the Tripo prompt and a screenshot of each result: the devlog has to show where the 3D came from.
-- Kids and villagers are static in v1 (the graybox bobs and leans in code). If Tripo auto-rigging is used,
-  a walk and a bang-the-pot clip would be the first animations worth adding.
+- Kids and villagers are the UE5 mannequins for now (2026-12-13), animated by the template's ABP_Unarmed
+  (kids: idle / walk / jog / jump from their movement, a punch as the pot bang) and idle / jog clips (villagers).
+  A Tripo character that is rigged (Tripo auto-rig) and retargeted to the mannequin skeleton (`SK_Mannequin`,
+  IK Retargeter in the editor) keeps all of these animations: export it as a **Skeletal Mesh** (`SKM_Kid`, ...)
+  instead of a static one. Unrigged models still work as static meshes, but lose the animation.
