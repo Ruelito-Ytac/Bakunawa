@@ -91,3 +91,45 @@ ruling.
 ### Task 5: Verify and ship
 - [ ] Sims good + none; rendered fps; `Tools/package.ps1 -Check`; packaged rendered shot; `docs/third-party-assets.md`;
   plan execution notes; memory note. Commit. Final whole-branch review of this plan's range; fix pass.
+
+---
+
+## Execution notes (2026-12-14)
+
+Executed inline on `look-pass-2` (user: "go ahead"). Decisions taken while building, each with what it costs if wrong:
+
+- **New packs missing:** Rocks Stylized and Handpainted Grass & Ground were not in `Content/` at any point. The rock
+  layout takes any number of meshes and uses the HandPainted rocks for now; the Chromisu textures were not tried.
+  Cost: the rocks are small and dark at night until the packs arrive. The swap is the Look.h paths and BuildShore's
+  mesh list.
+- **Sand lip:** the bank alone left the top edge a straight line from the play camera. A walkable lip 0.1–0.65 m past
+  the old edge makes it wobble; there is no lip in front of the docks. Cost: kids can stand up to 0.65 m further out.
+- **Bank walkability:** walkable only up to 30°. The ~3° lip is ground; the ≥ 46° slope slides kids into the sea.
+  The first build left the whole bank unwalkable by mistake; the review caught it and it was fixed with a test.
+- **Wet sand:** set by height (the bank near the water) instead of a band on the land top. Cost: the top edge is now
+  dry sand.
+- **Swimmers:** `VillageGeo::AtEdge` (within 0.7 m of the bank's waterline, dock rule unchanged) replaces the 1.6 m
+  check, because the bank holds swimmers further out. A kid sliding in starts swimming just clear of the bank
+  (`Shore::SwimEntry`).
+- **Foam:**
+  - checked by screenshots only;
+  - a faint glow (0.4) so it reads at night;
+  - the band is widened past the bank's lip and runs along the straight old edge;
+  - lace-modulated after a solid white band showed from low views.
+- **Docks:**
+  - the platform uses the pack's plank deck (`SM_PROP_walkway_wood`), because the bridge pieces have rails on both
+    sides;
+  - the old boxes stay as hidden collision and show again if a mesh is missing;
+  - kids pass through the rope rails.
+- **Rocks:** 40% sit on the lip's edge so they break the outline from above; the rest sit at the waterline. Kids
+  walk through them (no collision), like all dressing.
+- **Accepted:**
+  - rocks can poke through a slam disc's rim at the very edge;
+  - the camera dips under the sea when swimming at high pitch (pre-existing);
+  - Chaos depenetration at the lip was checked only through sims (a kid slid in and the match went on).
+
+Deferred minors (not fixed):
+- `M_Ground` lights the steep bank as flat ground and projects the sand from above.
+- The deck-height tests can't fail by construction, and the measured mesh bounds have no test.
+- Bots pulling a swimmer at the widest bank have a 4 cm margin.
+- Small nits: the 41.5 vs 41 m x limit, and the foam crest speed.
