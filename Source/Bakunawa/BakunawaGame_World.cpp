@@ -264,7 +264,16 @@ void ABakunawaGame::BuildWorld()
 	// village drum + drummer (the beat comes from here)
 	DrumMesh = Shapes::Cyl(this, nullptr, 1.1f, 1.1f, 1.4f, FVector(0, 1.0, 9.5), Shapes::Lit(this, FLinearColor(0.5f, 0.36f, 0.22f)));
 	Shapes::Cyl(this, nullptr, 0.9f, 0.9f, 0.05f, FVector(0, 1.73, 9.5), Shapes::Lit(this, FLinearColor(0.75f, 0.68f, 0.55f)));
-	Drummer = Shapes::Cyl(this, nullptr, 0.4f, 0.4f, 1.7f, FVector(0, 0.85, 11.2), Shapes::Lit(this, FLinearColor(0.55f, 0.5f, 0.45f)));
+	// Lolo the drummer: a grown-up mannequin behind the drum, facing it and the sea; OnBeat plays the punch
+	Drummer = NewObject<USkeletalMeshComponent>(this);
+	Drummer->SetupAttachment(RootComponent);
+	Mannequin::Dress(Drummer, false, 1.75f);
+	Drummer->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+	Drummer->RegisterComponent();
+	AddInstanceComponent(Drummer);
+	Drummer->SetWorldLocation(G2U(FVector(0, 0, 11.2)));
+	Mannequin::Tint(Drummer, this, FLinearColor(0.55f, 0.5f, 0.45f));
+	Drummer->PlayAnimation(Mannequin::Idle(), true);
 	AddLabel(TEXT("LOLO'S DRUM"), FVector(0, 3.0, 9.5), FLinearColor(1, 0.85f, 0.6f), 56);
 	// a warm lamp by the drum that pulses on every beat
 	DrumLight = AddComp<UPointLightComponent>(this, G2U(FVector(0, 3.2, 10.2)));
@@ -315,26 +324,55 @@ int32 ABakunawaGame::AddLabel(const FString& Text, const FVector& PosG, const FL
 
 void ABakunawaGame::BuildHouses()
 {
+	// Proportions checked against the 1.65 m mannequin kids (2026-12-13): slim posts, thin floor, a real doorway and
+	// ladder. Floor top stays at 2.25 m (bots and villagers walk under it), walls 2.6 m, roof peak 7.05 m.
+	UMaterialInstanceDynamic* MatDoor = Shapes::Lit(this, FLinearColor(0.10f, 0.07f, 0.05f));
+	constexpr float FLOOR_TOP = 2.25f, FLOOR_T = 0.16f;
+	constexpr float DOOR_X = -1.0f, DOOR_W = 0.9f, DOOR_H = 1.85f;   // door left of centre, window right of it
 	for (const FVector2D& Sp : Tune::HOUSE_SPOTS)
 	{
 		const float Hx = Sp.X, Hz = Sp.Y;
-		for (float Cx : { -2.2f, 2.2f })
+		const float PostH = FLOOR_TOP - FLOOR_T;
+		for (float Cx : { -2.3f, 0.0f, 2.3f })
 		{
-			for (float Cz : { -1.7f, 1.7f })
+			for (float Cz : { -1.8f, 1.8f })
 			{
-				Shapes::Box(this, nullptr, FVector(0.3, 2.0, 0.3), FVector(Hx + Cx, 1.0, Hz + Cz), MatWood);
+				Shapes::Box(this, nullptr, FVector(0.16, PostH, 0.16), FVector(Hx + Cx, PostH * 0.5f, Hz + Cz), MatWood);
 			}
 		}
-		Shapes::Box(this, nullptr, FVector(5.0, 0.3, 4.0), FVector(Hx, 2.1, Hz), MatWood);
+		Shapes::Box(this, nullptr, FVector(5.0, FLOOR_T, 4.0), FVector(Hx, FLOOR_TOP - FLOOR_T * 0.5f, Hz), MatWood);
 		Shapes::Box(this, nullptr, FVector(4.6, 2.6, 3.6), FVector(Hx, 3.55, Hz), MatWall);
+		// doorway on the sea-facing wall (front face at Hz - 1.8): dark door, wood jambs and lintel
+		const float DoorY = FLOOR_TOP + DOOR_H * 0.5f;
+		Shapes::Box(this, nullptr, FVector(DOOR_W, DOOR_H, 0.06), FVector(Hx + DOOR_X, DoorY, Hz - 1.82), MatDoor);
+		for (float Jx : { -1.0f, 1.0f })
+		{
+			Shapes::Box(this, nullptr, FVector(0.1, DOOR_H + 0.1, 0.1), FVector(Hx + DOOR_X + Jx * (DOOR_W * 0.5f + 0.05f), DoorY + 0.05f, Hz - 1.84), MatWood);
+		}
+		Shapes::Box(this, nullptr, FVector(DOOR_W + 0.3, 0.1, 0.1), FVector(Hx + DOOR_X, FLOOR_TOP + DOOR_H + 0.05f, Hz - 1.84), MatWood);
+		// ladder: two rails leaning from the ground up to the floor edge (Hz - 2.0), five rungs
+		{
+			const float Run = 0.8f;
+			const float Len = FMath::Sqrt(FLOOR_TOP * FLOOR_TOP + Run * Run);
+			const float Lean = FMath::RadiansToDegrees(FMath::Atan2(Run, FLOOR_TOP));   // +pitch tips the top toward the house
+			for (float Rx : { -0.35f, 0.35f })
+			{
+				Shapes::AddMesh(this, nullptr, Shapes::CubeMesh(), G2U(FVector(Hx + DOOR_X + Rx, FLOOR_TOP * 0.5f, Hz - 2.0f - Run * 0.5f)),
+					FVector(0.08, 0.08, Len), FRotator(Lean, 0, 0), MatWood);
+			}
+			for (int32 K = 1; K <= 5; ++K)
+			{
+				const float T = K / 6.0f;
+				Shapes::Box(this, nullptr, FVector(0.76, 0.06, 0.08), FVector(Hx + DOOR_X, FLOOR_TOP * T, Hz - 2.0f - Run * (1.0f - T)), MatWood);
+			}
+		}
 		// invisible blocker: stops you (and the camera), bots walk through (ECC_Destructible)
 		UStaticMeshComponent* Hc = Shapes::Box(this, nullptr, FVector(5.0, 5.2, 4.0), FVector(Hx, 2.6, Hz), nullptr, true);
 		Hc->SetCollisionObjectType(ECC_Destructible);
 		Hc->SetHiddenInGame(true);
 		Hc->SetCastShadow(false);
 		Prism(FVector(5.8, 2.2, 4.6), FVector(Hx, 5.95, Hz), MatRoof);
-		// ladder + window face the sea
-		Shapes::Box(this, nullptr, FVector(0.9, 2.1, 0.15), FVector(Hx, 1.05, Hz - 2.2), MatWood);
+		// window faces the sea
 		FHouse H;
 		H.Id = Houses.Num();
 		H.Win = Shapes::Lit(this, FLinearColor(0.05f, 0.05f, 0.06f), 0.6f);

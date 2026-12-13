@@ -97,7 +97,6 @@ void ABakunawaGame::UpdateLook(float Dt)
 	DrumPunch *= FMath::Exp(-9.75f * Dt);
 	DrumMesh->SetWorldScale3D(FVector(2.2 * (1.0 + 0.08 * DrumPunch), 2.2 * (1.0 + 0.08 * DrumPunch), 1.4 * (1.0 + 0.15 * DrumPunch)));
 	DrumLight->SetIntensity(Look::DRUM_CD + Look::DRUM_BEAT_CD * BeatFlash);
-	Drummer->SetWorldLocation(G2U(FVector(0, 0.85 + 0.15 * BeatFlash, 11.2)));
 	Bell.Punch = MoveToward(Bell.Punch, 0.0f, Dt * 5.0f);
 	Bell.Mesh->SetRelativeRotation(FRotator(0, 0, -FMath::RadiansToDegrees(0.35f * Bell.Punch * FMath::Sin(Clock * 20.0))));
 }

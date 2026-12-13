@@ -275,7 +275,7 @@ private:
 	UPROPERTY() TMap<int32, TObjectPtr<USoundAttenuation>> Attenuations;
 
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> DrumMesh;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> Drummer;
+	UPROPERTY() TObjectPtr<USkeletalMeshComponent> Drummer;   // Lolo: mannequin, one punch per beat
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Moon;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> MoonMat;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> SkyDome;

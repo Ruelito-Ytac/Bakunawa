@@ -119,6 +119,11 @@ void ABakunawaGame::OnBeat(int32 N)
 	}
 	BeatFlash = 1.0f;
 	DrumPunch = 1.0f;
+	if (Drummer)
+	{
+		Drummer->PlayAnimation(Mannequin::Bang(), false);   // Lolo hits the drum on the beat
+		Drummer->SetPlayRate(1.8f);
+	}
 	Pending.FindOrAdd(N);
 	// the awake village bangs along
 	int32 Banging = 0;
