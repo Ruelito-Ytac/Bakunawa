@@ -42,6 +42,7 @@ namespace Shapes
 	{
 		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(TranslucentMaster(), Outer);
 		M->SetVectorParameterValue(TEXT("Color"), C);
+		M->SetScalarParameterValue(TEXT("Strength"), 0.35f);   // unlit: keep ground marks below the moonlit scene's brightness
 		return M;
 	}
 

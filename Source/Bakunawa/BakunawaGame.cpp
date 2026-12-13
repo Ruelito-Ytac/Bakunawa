@@ -253,7 +253,7 @@ void ABakunawaGame::Wake(FHouse& H, AKid* Kid)
 	H.Progress = 0.0f;
 	const FLinearColor Warm(1.0f, 0.75f, 0.35f);
 	Shapes::SetColor(H.Win, Warm);
-	Shapes::SetEmissive(H.Win, Warm, 3.0f);
+	Shapes::SetEmissive(H.Win, Warm, 1.0f);   // warm, not blown to white
 	if (H.WinLight)
 	{
 		H.WinLight->SetVisibility(true);

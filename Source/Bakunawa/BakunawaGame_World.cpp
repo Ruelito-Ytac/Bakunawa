@@ -44,7 +44,7 @@ void ABakunawaGame::ParseArgs()
 	const TCHAR* Cmd = FCommandLine::Get();
 	FParse::Value(Cmd, TEXT("sim="), Sim);
 	FString ShotList;
-	if (FParse::Value(Cmd, TEXT("shots="), ShotList))
+	if (FParse::Value(Cmd, TEXT("shots="), ShotList, false))   // false: keep the commas
 	{
 		TArray<FString> Parts;
 		ShotList.ParseIntoArray(Parts, TEXT(","));
@@ -231,8 +231,8 @@ UProceduralMeshComponent* ABakunawaGame::Prism(const FVector& SizeG, const FVect
 void ABakunawaGame::BuildWorld()
 {
 	MatWood = Shapes::Lit(this, FLinearColor(0.36f, 0.30f, 0.24f));
-	MatWall = Shapes::Lit(this, FLinearColor(0.46f, 0.45f, 0.43f));
-	MatRoof = Shapes::Lit(this, FLinearColor(0.30f, 0.29f, 0.27f));
+	MatWall = Shapes::Lit(this, FLinearColor(0.40f, 0.33f, 0.24f));   // woven bamboo
+	MatRoof = Shapes::Lit(this, FLinearColor(0.24f, 0.19f, 0.13f));   // nipa thatch
 	MatPot = Shapes::Lit(this, FLinearColor(0.55f, 0.57f, 0.6f), 0.35f, 0.8f);
 	UMaterialInstanceDynamic* Ground = Shapes::Lit(this, FLinearColor(0.33f, 0.31f, 0.28f));
 	// land (top at y=0, from the shore z=0 back to z=36)
@@ -266,6 +266,7 @@ void ABakunawaGame::BuildWorld()
 	AddLabel(TEXT("LOLO'S DRUM"), FVector(0, 3.0, 9.5), FLinearColor(1, 0.85f, 0.6f), 56);
 	// a warm lamp by the drum that pulses on every beat
 	DrumLight = AddComp<UPointLightComponent>(this, G2U(FVector(0, 3.2, 10.2)));
+	DrumLight->SetIntensityUnits(ELightUnits::Candelas);   // runtime-made lights default to unitless
 	DrumLight->SetLightColor(FLinearColor(1.0f, 0.62f, 0.3f));
 	DrumLight->SetAttenuationRadius(900.0f);
 	DrumLight->SetCastShadows(false);
@@ -336,7 +337,8 @@ void ABakunawaGame::BuildHouses()
 		H.Id = Houses.Num();
 		H.Win = Shapes::Lit(this, FLinearColor(0.05f, 0.05f, 0.06f), 0.6f);
 		Shapes::Box(this, nullptr, FVector(1.4, 0.9, 0.1), FVector(Hx + 1.1, 3.7, Hz - 1.83), H.Win);
-		H.WinLight = AddComp<UPointLightComponent>(this, G2U(FVector(Hx + 1.1, 3.6, Hz - 2.6)));
+		H.WinLight = AddComp<UPointLightComponent>(this, G2U(FVector(Hx + 1.1, 3.0, Hz - 4.2)));   // 2 m out: spills on the ground, does not blow out its own wall
+		H.WinLight->SetIntensityUnits(ELightUnits::Candelas);   // runtime-made lights default to unitless
 		H.WinLight->SetLightColor(FLinearColor(1.0f, 0.7f, 0.35f));
 		H.WinLight->SetAttenuationRadius(800.0f);
 		H.WinLight->SetCastShadows(false);
@@ -382,7 +384,7 @@ void ABakunawaGame::MakeVillager(int32 HouseIdx, int32 I)
 
 void ABakunawaGame::BuildTorches()
 {
-	FlameMat = Shapes::Unlit(this, FLinearColor(1.0f, 0.55f, 0.15f), 8.0f);
+	FlameMat = Shapes::Unlit(this, FLinearColor(1.0f, 0.55f, 0.15f), 2.5f);
 	for (const FVector& Tp : Tune::TORCH_SPOTS)
 	{
 		Shapes::Cyl(this, nullptr, 0.08f, 0.1f, 2.2f, Tp + FVector(0, 1.1, 0), MatWood);
@@ -391,6 +393,7 @@ void ABakunawaGame::BuildTorches()
 		T.Flame = Shapes::Ball(this, nullptr, 0.22f, Tp + FVector(0, 2.35, 0), FlameMat);
 		T.Flame->SetCastShadow(false);
 		T.Light = AddComp<UPointLightComponent>(this, G2U(Tp + FVector(0, 2.5, 0)));
+		T.Light->SetIntensityUnits(ELightUnits::Candelas);   // runtime-made lights default to unitless
 		T.Light->SetLightColor(FLinearColor(1.0f, 0.62f, 0.3f));
 		T.Light->SetAttenuationRadius(Tune::TORCH_LIGHT_R * 100.0f);
 		T.Light->SetSourceRadius(15.0f);

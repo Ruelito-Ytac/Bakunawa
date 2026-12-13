@@ -19,9 +19,9 @@ namespace Look
 	// light levels (calibrated against screenshots; manual exposure, bias 0)
 	constexpr float MOON_LUX_FULL = 1.4f;      // spike energy 0.55
 	constexpr float MOON_LUX_EATEN = 0.4f;     // spike energy 0.15
-	constexpr float SKY_LIGHT = 1.0f;
-	constexpr float TORCH_CD = 40.0f;          // at the spike's energy 1.5
-	constexpr float WINDOW_CD = 18.0f;
+	constexpr float SKY_LIGHT = 6.0f;           // lifts shadows to deep blue (the sky dome itself is very dark)
+	constexpr float TORCH_CD = 22.0f;          // at the spike's energy 1.5; small warm pools, the sleeping village stays moonlit
+	constexpr float WINDOW_CD = 10.0f;
 	constexpr float DRUM_CD = 6.0f;
 	constexpr float DRUM_BEAT_CD = 26.0f;
 	constexpr float PAINT = 0.8f;
