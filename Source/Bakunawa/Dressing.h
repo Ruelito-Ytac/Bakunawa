@@ -1,0 +1,43 @@
+// Set dressing from the Fab packs: grass, plants, trees, boats and fishing-village props. Pure layout (no engine
+// objects) so it can be tested; ABakunawaGame::BuildDressing turns it into one instanced mesh per kind, no collision.
+// Positions are Godot space (metres, Y up, -Z = sea). Nothing may sit on a gameplay read (IsClear).
+#pragma once
+
+#include "CoreMinimal.h"
+
+namespace Dressing
+{
+	enum EKind : int32
+	{
+		GrassTall, GrassA, GrassB, Leafy, Fern, Plant, Bush1, Bush2, Flowers1, Flowers2,
+		Tree1, Tree2, Tree4, Broadleaf1, Broadleaf2,
+		Rowboat, Paddle, Basket1, Basket2, Basket3, Fish, Bucket, Crate, Barrel, Sack, BigPot, Firepit, Woodpile, Log, Coconut,
+		Count
+	};
+
+	struct FKindInfo
+	{
+		const TCHAR* Path = nullptr;   // a Look.h path
+		float SizeM = 1.0f;            // target size: height if bByHeight, else the longest horizontal side
+		bool bByHeight = true;
+		float Radius = 0.3f;           // keep-out radius at Scale 1 (metres)
+		bool bShadow = true;
+	};
+
+	struct FDressItem
+	{
+		int32 Kind = 0;
+		FVector PosG = FVector::ZeroVector;   // bottom centre; Y = 0 on the ground
+		float YawDeg = 0.0f;
+		float Scale = 1.0f;                   // multiplier on the kind's SizeM
+	};
+
+	const FKindInfo& Info(int32 Kind);
+
+	/** Fixed-seed layout: the same village every run. */
+	TArray<FDressItem> Layout();
+
+	/** True when a thing of RadiusM at PosG covers no gameplay spot (door discs, houses, torches, bell, drum, docks,
+	 *  the villagers' banging rows, the kids' start). */
+	bool IsClear(const FVector& PosG, float RadiusM);
+}

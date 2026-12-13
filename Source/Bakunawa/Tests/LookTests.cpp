@@ -1,6 +1,8 @@
 // Automation tests for the look: pack assets, dressing layout. Run: Tools/run.ps1 -Tests -Filter Bakunawa.Look
 #include "Misc/AutomationTest.h"
 #include "Look.h"
+#include "Dressing.h"
+#include "Tune.h"
 
 #if WITH_AUTOMATION_TESTS
 
@@ -16,6 +18,53 @@ bool FBakunawaLookAssetsLoad::RunTest(const FString&)
 	{
 		TestNotNull(FString::Printf(TEXT("loads %s"), Path), LoadObject<UObject>(nullptr, Path));
 	}
+	return true;
+}
+
+// Set dressing must never sit on a gameplay read: house door discs, torches, the bell, the drum, the docks' walkways,
+// the villagers' banging rows on the beach.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLookDressingClear, "Bakunawa.Look.DressingClear", LookTestFlags)
+bool FBakunawaLookDressingClear::RunTest(const FString&)
+{
+	// the keep-out rule itself
+	for (const FVector2D& H : Tune::HOUSE_SPOTS)
+	{
+		TestFalse(TEXT("a house door disc is not clear"), Dressing::IsClear(FVector(H.X, 0, H.Y - 3.0), 0.5f));
+		TestFalse(TEXT("inside a house is not clear"), Dressing::IsClear(FVector(H.X + 1.5, 0, H.Y + 1.0), 0.5f));
+	}
+	for (const FVector& T : Tune::TORCH_SPOTS)
+	{
+		TestFalse(TEXT("a torch is not clear"), Dressing::IsClear(T + FVector(1.5, 0, 0), 0.5f));
+	}
+	TestFalse(TEXT("the bell is not clear"), Dressing::IsClear(Tune::BELL_POS + FVector(1.0, 0, 1.0), 0.5f));
+	TestFalse(TEXT("the drum is not clear"), Dressing::IsClear(FVector(0, 0, 10.0), 0.5f));
+	TestFalse(TEXT("a banging row is not clear"), Dressing::IsClear(FVector(12.0, 0, 5.5), 0.5f));
+	for (float D : Tune::DOCK_XS)
+	{
+		TestFalse(TEXT("a dock walkway is not clear"), Dressing::IsClear(FVector(D + 1.0, 0, -4.0), 0.5f));
+		TestFalse(TEXT("a dock head is not clear"), Dressing::IsClear(FVector(D, 0, 1.5), 0.5f));
+	}
+	TestTrue(TEXT("behind the village is clear"), Dressing::IsClear(FVector(0, 0, 34.0), 0.5f));
+	TestTrue(TEXT("past the side wall is clear"), Dressing::IsClear(FVector(50.0, 0, 20.0), 2.0f));
+
+	// the layout keeps to it
+	const TArray<Dressing::FDressItem> Items = Dressing::Layout();
+	TestTrue(TEXT("the village is dressed (> 300 items)"), Items.Num() > 300);
+	int32 Kinds[Dressing::Count] = {};
+	for (const Dressing::FDressItem& It : Items)
+	{
+		++Kinds[It.Kind];
+		const float R = FMath::Max(0.3f, Dressing::Info(It.Kind).Radius * It.Scale);
+		if (!Dressing::IsClear(It.PosG, R))
+		{
+			AddError(FString::Printf(TEXT("kind %d at (%.1f, %.1f) r %.2f sits on a gameplay spot"), It.Kind, It.PosG.X, It.PosG.Z, R));
+		}
+	}
+	for (int32 K = 0; K < Dressing::Count; ++K)
+	{
+		TestTrue(FString::Printf(TEXT("kind %d is used"), K), Kinds[K] > 0);
+	}
+	TestEqual(TEXT("same layout every run"), Dressing::Layout().Num(), Items.Num());
 	return true;
 }
 

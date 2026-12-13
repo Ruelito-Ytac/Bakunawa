@@ -184,6 +184,8 @@ private:
 	void BuildLand();
 	/** Rock clusters along the shore line (no collision). */
 	void BuildShore();
+	/** Grass, plants, trees, boats and props from Dressing::Layout (one instanced component per kind). */
+	void BuildDressing();
 	/** One instanced, collision-free mesh component (set dressing). */
 	UInstancedStaticMeshComponent* AddInstanced(UStaticMesh* Mesh);
 	void BuildMoon();
@@ -316,6 +318,10 @@ private:
 	float DrumPunch = 0.0f;
 	float BeatFlash = 0.0f;
 	double LastTickReal = 0.0;    // FPlatformTime::Seconds() when Clock was last advanced
+	// rendered runs: real frame times since the last report ("fps avg=.. low=.." line every 15 s)
+	int32 FpsN = 0;
+	double FpsSum = 0.0;
+	double FpsWorst = 0.0;
 
 	// automation
 	TArray<double> Shots;

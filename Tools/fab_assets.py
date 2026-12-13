@@ -7,7 +7,7 @@ Reads every TEXT("/Game/...") path in Source/Bakunawa/Look.h and
      (Config/DefaultGame.ini lets labels under /Game/Bakunawa pull their assets into the cook),
   2. sets the usage flags their materials need (cooked builds draw the default material where a flag is
      missing): instanced static meshes for every listed static mesh.
-Re-running replaces the label.
+Re-running updates the label.
 """
 import os
 import re
@@ -58,9 +58,9 @@ def set_flags(assets):
 
 
 def make_label(assets):
-    if eal.does_asset_exist(LABEL):
-        eal.delete_asset(LABEL)
-    label = tools.create_asset("PAL_Fab", ROOT, unreal.PrimaryAssetLabel, unreal.DataAssetFactory())
+    # update in place (deleting a label the asset registry knows can fail unattended)
+    label = unreal.load_asset(LABEL) if eal.does_asset_exist(LABEL) else \
+        tools.create_asset("PAL_Fab", ROOT, unreal.PrimaryAssetLabel, unreal.DataAssetFactory())
     label.set_editor_property("explicit_assets", assets)
     rules = label.get_editor_property("rules")
     rules.set_editor_property("cook_rule", unreal.PrimaryAssetCookRule.ALWAYS_COOK)

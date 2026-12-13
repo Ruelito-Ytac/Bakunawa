@@ -7,10 +7,10 @@ Fab (fab.com) under the Fab Standard License, downloaded into the user's library
 
 | Pack (Fab listing) | Author | Folder | Used for |
 |---|---|---|---|
-| Lowpoly Handpainted Environment | Yevheniia Yaremko | `Content/HandPaintedEnvironment` | ground dirt + grass textures, shore rocks |
-| FANTASTIC - Village Pack | Tidal Flask Studios | `Content/Fantastic_Village_Pack` | beach sand texture |
+| Lowpoly Handpainted Environment | Yevheniia Yaremko | `Content/HandPaintedEnvironment` | ground dirt + grass textures, shore rocks, grass tufts, ferns, plants, flowers, trees, logs |
+| FANTASTIC - Village Pack | Tidal Flask Studios | `Content/Fantastic_Village_Pack` | beach sand + dock plank textures, tall grass, leafy plant, rowboats + paddles, baskets, fish, buckets, crates, barrels, sacks, coconuts, cooking pot, fire pit, woodpile |
 | [18] Free Spells Niagara | UrtanoVFX | `Content/Free_Spells` | — |
-| FREE Stylized Forest Sample | StyleHex Studio | `Content/StyleHex_Studio` | ground noise |
+| FREE Stylized Forest Sample | StyleHex Studio | `Content/StyleHex_Studio` | ground noise, bushes, broadleaf trees |
 | Game Animation Sample (Epic) | Epic Games | not downloaded | not used |
 
 Engine content (Epic, free to use in Unreal projects): UE5 mannequins and template animations

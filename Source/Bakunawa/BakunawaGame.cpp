@@ -619,7 +619,14 @@ double ABakunawaGame::Interval(double From, double To) const
 void ABakunawaGame::Tick(float Dt)
 {
 	Super::Tick(Dt);
+	const double RealDt = FPlatformTime::Seconds() - LastTickReal;
 	LastTickReal = FPlatformTime::Seconds();
+	if (RealDt > 0.0 && RealDt < 1.0)
+	{
+		++FpsN;
+		FpsSum += RealDt;
+		FpsWorst = FMath::Max(FpsWorst, RealDt);
+	}
 	Clock += Dt;
 	StateT += Dt;
 	UpdateBeat();
@@ -664,6 +671,13 @@ void ABakunawaGame::SimLog()
 	static const TCHAR* Names[] = { TEXT("WARMUP"), TEXT("RISE"), TEXT("BITE"), TEXT("CALL"), TEXT("SPIT"), TEXT("LOST") };
 	UE_LOG(LogBakunawa, Display, TEXT("t=%3d %-6s moon_eaten=%.2f ibalik=%.2f awake=%2d banging=%2d frozen=%d torches=%d swimming=%d"),
 		int32(Clock), Names[uint8(State)], Eaten, CallMeter, AwakeCount(), BangingCount(), FrozenCount(), Lit, Sw);
+	if (FApp::CanEverRender() && FpsN > 0)
+	{
+		UE_LOG(LogBakunawa, Display, TEXT("fps avg=%.0f low=%.0f"), FpsN / FpsSum, 1.0 / FpsWorst);
+	}
+	FpsN = 0;
+	FpsSum = 0.0;
+	FpsWorst = 0.0;
 }
 
 void ABakunawaGame::UpdateVillagers(float Dt)

@@ -1,6 +1,7 @@
 // Builds the village at runtime (main.gd: _build_env / _build_world / _build_* / _spawn_kids).
 #include "BakunawaGame.h"
 #include "BakunawaPlayerController.h"
+#include "Dressing.h"
 #include "Kid.h"
 #include "Look.h"
 #include "Mannequin.h"
@@ -268,6 +269,7 @@ void ABakunawaGame::BuildWorld()
 		}
 	}
 	BuildShore();
+	BuildDressing();
 	// village drum + drummer (the beat comes from here)
 	DrumMesh = Shapes::Cyl(this, nullptr, 1.1f, 1.1f, 1.4f, FVector(0, 1.0, 9.5), Shapes::Lit(this, FLinearColor(0.5f, 0.36f, 0.22f)));
 	Shapes::Cyl(this, nullptr, 0.9f, 0.9f, 0.05f, FVector(0, 1.73, 9.5), Shapes::Lit(this, FLinearColor(0.75f, 0.68f, 0.55f)));
@@ -365,6 +367,37 @@ void ABakunawaGame::BuildShore()
 			X += Width * 0.6f;
 		}
 		X += R.FRandRange(2.5f, 7.0f);
+	}
+}
+
+void ABakunawaGame::BuildDressing()
+{
+	UInstancedStaticMeshComponent* Ism[Dressing::Count] = {};
+	UStaticMesh* Meshes[Dressing::Count] = {};
+	for (const Dressing::FDressItem& It : Dressing::Layout())
+	{
+		const Dressing::FKindInfo& K = Dressing::Info(It.Kind);
+		if (!Ism[It.Kind])
+		{
+			Meshes[It.Kind] = Look::Get<UStaticMesh>(K.Path);
+			if (!Meshes[It.Kind])
+			{
+				continue;
+			}
+			Ism[It.Kind] = AddInstanced(Meshes[It.Kind]);
+			Ism[It.Kind]->SetCastShadow(K.bShadow);
+			if (!K.bShadow)
+			{
+				Ism[It.Kind]->SetCullDistances(5000, 7000);   // grass and flowers fade out past ~60 m
+			}
+		}
+		// scale the mesh to the kind's size in metres (packs are authored at different scales), bottom on the ground
+		const FBoxSphereBounds B = Meshes[It.Kind]->GetBounds();
+		const float Ref = K.bByHeight ? 2.0f * float(B.BoxExtent.Z) : 2.0f * float(FMath::Max(B.BoxExtent.X, B.BoxExtent.Y));
+		const float S = K.SizeM * It.Scale * 100.0f / FMath::Max(1.0f, Ref);
+		FVector P = G2U(It.PosG);
+		P.Z -= float(B.Origin.Z - B.BoxExtent.Z) * S;
+		Ism[It.Kind]->AddInstance(FTransform(FRotator(0, It.YawDeg, 0), P, FVector(S)), true);
 	}
 }
 
