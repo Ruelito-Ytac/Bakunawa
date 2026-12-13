@@ -9,3 +9,10 @@ Build/
 *.code-workspace
 Plugins/*/Binaries/
 Plugins/*/Intermediate/
+# Fab packs (2.6 GB, licensed, kept out of git; see docs/third-party-assets.md)
+Content/Fantastic_Village_Pack/
+Content/Free_Spells/
+Content/HandPaintedEnvironment/
+Content/StyleHex_Studio/
+Content/__ExternalActors__/
+Content/__ExternalObjects__/

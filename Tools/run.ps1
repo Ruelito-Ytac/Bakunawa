@@ -4,6 +4,7 @@
 #   Tools/run.ps1 -Sim good -Shots "20,45"     rendered run that saves screenshots to Saved/Shots
 #   Tools/run.ps1 -Tests                       automation tests (Bakunawa.*), prints TEST COMPLETE. EXIT CODE: 0
 #   Tools/run.ps1 -MakeAssets                  (re)creates the script-made materials, map and sounds
+#   Tools/run.ps1 -FabAssets                   (re)makes the cook label + material flags for the Fab assets in Look.h
 param(
     [string]$Sim = "",
     [string]$Shots = "",
@@ -13,6 +14,7 @@ param(
     [switch]$Tests,
     [string]$Filter = "Bakunawa",
     [switch]$MakeAssets,
+    [switch]$FabAssets,
     [int]$ResX = 1600,
     [int]$ResY = 900
 )
@@ -21,11 +23,12 @@ $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $Proj = Join-Path $Root "Bakunawa.uproject"
 New-Item -ItemType Directory -Force (Join-Path $Root "Saved") | Out-Null
 
-if ($MakeAssets) {
-    $log = Join-Path $Root "Saved\make_assets.log"
+if ($MakeAssets -or $FabAssets) {
+    $name = $(if ($MakeAssets) { "make_assets" } else { "fab_assets" })
+    $log = Join-Path $Root "Saved\$name.log"
     & "$UE\UnrealEditor-Cmd.exe" (Join-Path $Root "BakunawaAssets.uproject") -run=pythonscript `
-        "-script=$Root\Tools\make_assets.py" -AllowCommandletRendering -unattended -nop4 -nosplash -stdout *> $log
-    Select-String -Path $log -Pattern '\[make_assets\]|LogPython: Error' | ForEach-Object { $_.Line }
+        "-script=$Root\Tools\$name.py" -AllowCommandletRendering -unattended -nop4 -nosplash -stdout *> $log
+    Select-String -Path $log -Pattern "\[$name\]|LogPython: Error" | ForEach-Object { $_.Line }
     exit $LASTEXITCODE
 }
 
