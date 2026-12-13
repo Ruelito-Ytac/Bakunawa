@@ -10,6 +10,12 @@
 
 **Spec:** `docs/design.md`
 
+## Status (2026-12-13)
+
+- Done: Tasks 1-7 and 9 (compiles with VS 2022 Build Tools, cl.exe 14.44.35230; 5 tests pass; sims match the spike, see docs/sim-reference.md; look pass 1 from screenshots; Build/Bakunawa-Win64.zip 324 MB, checked from an unzipped copy, headless and rendered).
+- Task 10: docs/tripo-assets.md written; the MeshTable code (model or graybox fallback) is not written yet.
+- Not done: Task 8 painted HUD (HUD is the spike's layout in Roboto), final whole-branch review.
+
 ## Global Constraints
 
 - Engine `D:\Epic Games\UE_5.9`; project `D:\Development\Bakunawa\Bakunawa.uproject`; everything bulky (DDC/Zen data, builds) on D:, never C:.
