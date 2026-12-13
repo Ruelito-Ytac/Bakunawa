@@ -9,6 +9,7 @@
 #include "Shapes.h"
 #include "VillageGeo.h"
 #include "Shore.h"
+#include "DockLayout.h"
 #include "Tune.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -252,26 +253,34 @@ void ABakunawaGame::BuildWorld()
 	BuildBank();
 	SeaMat = UMaterialInstanceDynamic::Create(Shapes::Load(TEXT("/Game/Bakunawa/Materials/M_Sea.M_Sea")), this);
 	MakeSea()->SetMaterial(0, SeaMat);
-	// docks: narrow walkway + wide platform at the end, weathered planks across the walkway
+	// docks: the walkway + platform boxes stay as their collision, hidden; the pack's bridge pieces, plank decks and
+	// posts dress them (DockLayout)
 	PlankMat = UMaterialInstanceDynamic::Create(Shapes::Load(TEXT("/Game/Bakunawa/Materials/M_Planks.M_Planks")), this);
+	UInstancedStaticMeshComponent* DockIsm[DockLayout::Count] = {};
+	const TCHAR* DockMesh[DockLayout::Count] = { Look::DockBridge, Look::DockDeck, Look::DockPiling, Look::DockMooring };
+	for (int32 K = 0; K < DockLayout::Count; ++K)
+	{
+		if (UStaticMesh* Mesh = Look::Get<UStaticMesh>(DockMesh[K]))
+		{
+			DockIsm[K] = AddInstanced(Mesh);
+		}
+	}
 	for (float X : Tune::DOCK_XS)
 	{
 		FVector WalkC, WalkS;
 		VillageGeo::DockWalkway(X, WalkC, WalkS);
-		Shapes::Box(this, nullptr, WalkS, WalkC, PlankMat, true);
-		Shapes::Box(this, nullptr, FVector(10.0, 0.4, 8.0), FVector(X, -0.2, -15.5), PlankMat, true);
-		for (float Z : { -6.5f, -1.0f })
+		const bool bDressed = DockIsm[DockLayout::Bridge] && DockIsm[DockLayout::Deck];
+		for (UStaticMeshComponent* C : { Shapes::Box(this, nullptr, WalkS, WalkC, PlankMat, true),
+			Shapes::Box(this, nullptr, FVector(10.0, 0.4, 8.0), FVector(X, -0.2, -15.5), PlankMat, true) })
 		{
-			for (float Sx : { -2.0f, 2.0f })
-			{
-				Shapes::Box(this, nullptr, FVector(0.3, 4.0, 0.3), FVector(X + Sx, -2.2, Z), PlankMat);
-			}
+			C->SetHiddenInGame(bDressed);   // fall back to the plain plank boxes if the pack is missing
+			C->SetCastShadow(!bDressed);
 		}
-		for (float Z : { -12.0f, -19.0f })
+		for (const DockLayout::FPiece& P : DockLayout::Pieces(X))
 		{
-			for (float Sx : { -4.7f, 0.0f, 4.7f })
+			if (DockIsm[P.Kind])
 			{
-				Shapes::Box(this, nullptr, FVector(0.3, 4.0, 0.3), FVector(X + Sx, -2.2, Z), PlankMat);
+				DockIsm[P.Kind]->AddInstance(FTransform(FRotator(0.0f, P.YawDeg, 0.0f), G2U(P.PosG), P.Scale), true);
 			}
 		}
 	}

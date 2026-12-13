@@ -7,6 +7,7 @@
 #include "Tune.h"
 #include "VillageGeo.h"
 #include "Shore.h"
+#include "DockLayout.h"
 
 #if WITH_AUTOMATION_TESTS
 
@@ -196,6 +197,80 @@ bool FBakunawaLogicSwimEdge::RunTest(const FString&)
 	for (float D : Tune::DOCK_XS)
 	{
 		TestTrue(TEXT("beside a walkway is at the edge"), VillageGeo::AtEdge(FVector(D + 2.6f, Tune::SEA_Y - 1.0f, -6.0f)));
+	}
+	return true;
+}
+
+// The docks are dressed with the pack's bridge pieces, plank deck and posts: the planks must cover exactly where kids
+// walk (no gaps, no floating or sunken feet), the posts stay under/at the docks and stand in the water.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLookDockPieces, "Bakunawa.Look.DockPieces", LookTestFlags)
+bool FBakunawaLookDockPieces::RunTest(const FString&)
+{
+	using namespace DockLayout;
+	for (float D : Tune::DOCK_XS)
+	{
+		const TArray<FPiece> Ps = Pieces(D);
+		auto Covered = [&](int32 Kind, double X, double Z)
+		{
+			for (const FPiece& P : Ps)
+			{
+				FVector Mn, Mx;
+				Bounds(P, Mn, Mx);
+				if (P.Kind == Kind && X >= Mn.X && X <= Mx.X && Z >= Mn.Z && Z <= Mx.Z)
+				{
+					return true;
+				}
+			}
+			return false;
+		};
+		for (double Z = -0.05; Z >= -11.45; Z -= 0.1)
+		{
+			for (double X = D - 2.15; X <= D + 2.15; X += 0.43)
+			{
+				TestTrue(FString::Printf(TEXT("walkway planks at (%.2f, %.2f)"), X, Z), Covered(Bridge, X, Z));
+			}
+		}
+		for (double Z = -11.55; Z >= -19.45; Z -= 0.2)
+		{
+			for (double X = D - 4.95; X <= D + 4.95; X += 0.45)
+			{
+				TestTrue(FString::Printf(TEXT("platform planks at (%.2f, %.2f)"), X, Z), Covered(Deck, X, Z));
+			}
+		}
+		int32 Moorings = 0, Pilings = 0;
+		for (const FPiece& P : Ps)
+		{
+			FVector Mn, Mx;
+			Bounds(P, Mn, Mx);
+			const FVector C = (Mn + Mx) * 0.5;
+			const bool bInWalk = FMath::Abs(C.X - D) <= 2.2 + 0.3 && C.Z <= 0.3 && C.Z >= -11.5 - 0.3;
+			const bool bInPlat = FMath::Abs(C.X - D) <= 5.0 + 0.3 && C.Z <= -11.5 + 0.3 && C.Z >= -19.5 - 0.3;
+			switch (P.Kind)
+			{
+			case Bridge:
+				TestTrue(TEXT("bridge planks at walk height"), FMath::Abs(DeckTop(P)) <= 0.08);
+				TestTrue(TEXT("bridge no wider than the walkway"), Mn.X >= D - 2.3 && Mx.X <= D + 2.3);
+				break;
+			case Deck:
+				TestTrue(TEXT("platform planks at walk height"), FMath::Abs(DeckTop(P)) <= 0.08);
+				TestTrue(TEXT("platform deck inside its footprint"), Mn.X >= D - 5.3 && Mx.X <= D + 5.3 && Mn.Z >= -19.8 && Mx.Z <= -11.2);
+				break;
+			case Piling:
+				++Pilings;
+				TestTrue(TEXT("piling under the dock"), bInWalk || bInPlat);
+				TestTrue(TEXT("piling stands in the water"), Mn.Y < Tune::SEA_Y - 0.8);
+				TestTrue(TEXT("piling stays under the planks"), Mx.Y <= 0.0);
+				break;
+			case Mooring:
+				++Moorings;
+				TestTrue(TEXT("mooring post at a platform corner"), FMath::Abs(FMath::Abs(C.X - D) - 4.75) < 0.6 && (FMath::Abs(C.Z + 11.75) < 0.6 || FMath::Abs(C.Z + 19.25) < 0.6));
+				TestTrue(TEXT("mooring post rises 0.6-1.0 m above the deck"), Mx.Y >= 0.6 && Mx.Y <= 1.0);
+				TestTrue(TEXT("mooring post stands in the water"), Mn.Y < Tune::SEA_Y);
+				break;
+			}
+		}
+		TestEqual(TEXT("four mooring posts"), Moorings, 4);
+		TestTrue(TEXT("pilings under walkway and platform"), Pilings >= 8);
 	}
 	return true;
 }

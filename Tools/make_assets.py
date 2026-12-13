@@ -220,7 +220,7 @@ float s = WP.x / 100.0;
 float side = 1.0 - smoothstep(195.0, 200.0, abs(gx));            // the land (and its bank) ends at x +-200
 float lace = 0.5 + 0.5 * sin(gx * 3.1 + sin(s * 2.3 + T * 1.1) * 1.7) * sin(s * 4.7 - gx * 1.3 - T * 0.9);
 // the edge: thick where the water laps the bank, thicker as a swell recedes
-float edge = (1.0 - smoothstep(1.6, 3.2 + 0.35 * H, s + 0.25 * sin(gx * 0.8 + T * 0.7))) * lerp(0.55, 1.0, lace);
+float edge = (1.0 - smoothstep(1.6, 3.2 + 0.35 * H, s + 0.25 * sin(gx * 0.8 + T * 0.7))) * lerp(0.1, 0.8, lace * lace);
 // small waves rolling in: wobbly crest lines, broken into lengths, only near the shore
 float p = s * 0.55 + T * 0.42 + 0.12 * sin(gx * 0.9 + T * 0.3) + 0.06 * sin(gx * 2.3);
 float c = frac(p);
@@ -277,7 +277,7 @@ def make_sea():
     # a faint glow so the foam reads under the moon, far from the torches
     glow = node(m, unreal.MaterialExpressionMultiply, -150, 1350)
     link(foam, "", glow, "A")
-    link(sparam(m, "FoamGlow", 0.6, y=1450), "", glow, "B")
+    link(sparam(m, "FoamGlow", 0.4, y=1450), "", glow, "B")
     glow_c = node(m, unreal.MaterialExpressionMultiply, 0, 1350)
     link(glow, "", glow_c, "A")
     link(fcol, "", glow_c, "B")
