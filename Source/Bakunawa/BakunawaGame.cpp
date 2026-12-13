@@ -13,6 +13,8 @@
 #include "Engine/World.h"
 #include "HAL/PlatformTime.h"
 #include "Kismet/GameplayStatics.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/FileHelper.h"
@@ -57,6 +59,21 @@ void ABakunawaGame::BeginPlay()
 	Serpent = GetWorld()->SpawnActor<ASerpent>(FVector::ZeroVector, FRotator::ZeroRotator, P);
 	Serpent->Setup(Tune::MOON_POS);
 	SpawnKids();
+	if (!ShotView.IsEmpty())
+	{
+		TArray<FString> V;
+		ShotView.ParseIntoArray(V, TEXT(","));
+		if (V.Num() == 5)
+		{
+			const FVector PosG(FCString::Atod(*V[0]), FCString::Atod(*V[1]), FCString::Atod(*V[2]));
+			ACameraActor* Cam = GetWorld()->SpawnActor<ACameraActor>(G2U(PosG), FRotator(FCString::Atod(*V[4]), FCString::Atod(*V[3]), 0.0), P);
+			Cam->GetCameraComponent()->SetFieldOfView(90.0f);
+			if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
+			{
+				PC->SetViewTarget(Cam);
+			}
+		}
+	}
 	if (Speed != 1.0f)
 	{
 		UGameplayStatics::SetGlobalTimeDilation(this, Speed);

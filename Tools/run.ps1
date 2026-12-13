@@ -2,6 +2,7 @@
 #   Tools/run.ps1                              play in a 1600x900 window
 #   Tools/run.ps1 -Sim good                    headless balance run (no window, fixed 60 fps steps, as fast as it goes)
 #   Tools/run.ps1 -Sim good -Shots "20,45"     rendered run that saves screenshots to Saved/Shots
+#       -View "0,6,-6,180,-20"                 ...through a fixed camera (Godot x,y,z metres, Unreal yaw/pitch; yaw 0 = sea)
 #   Tools/run.ps1 -Tests                       automation tests (Bakunawa.*), prints TEST COMPLETE. EXIT CODE: 0
 #   Tools/run.ps1 -MakeAssets                  (re)creates the script-made materials, map and sounds
 #   Tools/run.ps1 -FabAssets                   (re)makes the cook label + material flags for the Fab assets in Look.h
@@ -11,6 +12,7 @@ param(
     [string]$ShotDir = "",
     [double]$Speed = 1.0,
     [switch]$CamFollow,
+    [string]$View = "",
     [switch]$Tests,
     [string]$Filter = "Bakunawa",
     [switch]$MakeAssets,
@@ -44,6 +46,7 @@ $a = @($Proj, "-game", "-log", "-nosplash", "-stdout", "-FullStdOutLogOutput")
 if ($Sim -ne "") { $a += "-sim=$Sim" }
 if ($Speed -ne 1.0) { $a += "-speed=$Speed" }
 if ($CamFollow) { $a += "-camfollow" }
+if ($View -ne "") { $a += "-shotview=$View" }
 if ($Shots -ne "") {
     if ($ShotDir -eq "") { $ShotDir = Join-Path $Root "Saved\Shots" }
     $a += "-shots=$Shots"; $a += "-shotdir=$ShotDir"
@@ -53,6 +56,15 @@ if ($Sim -ne "" -and $Shots -eq "") {
     $a += @("-nullrhi", "-benchmark", "-fps=60", "-nosound", "-unattended")
 } else {
     $a += @("-windowed", "-ResX=$ResX", "-ResY=$ResY")
+}
+if ($Sim -ne "" -and $Shots -eq "") {
+    # Headless: the console build (UnrealEditor-Cmd.exe), waited on directly. (2026-12-13: UnrealEditor.exe started
+    # with -nullrhi through Start-Process got a console Ctrl+C ~3 s in, every time, and so did this script.)
+    $log = Join-Path $Root ("Saved\run_" + $Sim + "_" + (Get-Date -Format "HHmmss_fff") + ".log")
+    & "$UE\UnrealEditor-Cmd.exe" @a "-abslog=$log" *> $null
+    $code = $LASTEXITCODE
+    Select-String -Path $log -Pattern 'LogBakunawa|Fatal error|Assertion failed' | ForEach-Object { $_.Line -replace '^.*LogBakunawa: (Display: )?', '' }
+    exit $code
 }
 # UnrealEditor.exe is a windowed program, so PowerShell would not wait for it: start it and wait.
 # Each run writes its own log (Saved\run_<sim|play>_<time>.log), so several sims can run at once.

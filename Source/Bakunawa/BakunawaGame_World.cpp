@@ -2,6 +2,7 @@
 #include "BakunawaGame.h"
 #include "BakunawaPlayerController.h"
 #include "Kid.h"
+#include "Look.h"
 #include "Mannequin.h"
 #include "Shapes.h"
 #include "Tune.h"
@@ -13,6 +14,7 @@
 #include "Components/PostProcessComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
@@ -56,6 +58,7 @@ void ABakunawaGame::ParseArgs()
 		}
 	}
 	FParse::Value(Cmd, TEXT("shotdir="), ShotDir);
+	FParse::Value(Cmd, TEXT("shotview="), ShotView, false);   // false: keep the commas
 	FParse::Value(Cmd, TEXT("speed="), Speed);
 	if (FParse::Value(Cmd, TEXT("simout="), SimOut))
 	{
@@ -236,31 +239,35 @@ void ABakunawaGame::BuildWorld()
 	MatWall = Shapes::Lit(this, FLinearColor(0.40f, 0.33f, 0.24f));   // woven bamboo
 	MatRoof = Shapes::Lit(this, FLinearColor(0.24f, 0.19f, 0.13f));   // nipa thatch
 	MatPot = Shapes::Lit(this, FLinearColor(0.55f, 0.57f, 0.6f), 0.35f, 0.8f);
-	UMaterialInstanceDynamic* Ground = Shapes::Lit(this, FLinearColor(0.33f, 0.31f, 0.28f));
+	// painted ground (M_Ground: sand on the shore, dirt in the village, grass at the edges; world-aligned)
+	GroundMat = UMaterialInstanceDynamic::Create(Shapes::Load(TEXT("/Game/Bakunawa/Materials/M_Ground.M_Ground")), this);
 	// land (top at y=0, from the shore z=0 back to z=36)
-	Shapes::Box(this, nullptr, FVector(84, 4, 36), FVector(0, -2, 18), Ground, true);
+	Shapes::Box(this, nullptr, FVector(84, 4, 36), FVector(0, -2, 18), GroundMat, true);
+	BuildLand();
 	SeaMat = UMaterialInstanceDynamic::Create(Shapes::Load(TEXT("/Game/Bakunawa/Materials/M_Sea.M_Sea")), this);
 	MakeSea()->SetMaterial(0, SeaMat);
-	// docks: narrow walkway + wide platform at the end
+	// docks: narrow walkway + wide platform at the end, weathered planks across the walkway
+	PlankMat = UMaterialInstanceDynamic::Create(Shapes::Load(TEXT("/Game/Bakunawa/Materials/M_Planks.M_Planks")), this);
 	for (float X : Tune::DOCK_XS)
 	{
-		Shapes::Box(this, nullptr, FVector(4.4, 0.4, 12.5), FVector(X, -0.2, -5.25), MatWood, true);
-		Shapes::Box(this, nullptr, FVector(10.0, 0.4, 8.0), FVector(X, -0.2, -15.5), MatWood, true);
+		Shapes::Box(this, nullptr, FVector(4.4, 0.4, 12.5), FVector(X, -0.2, -5.25), PlankMat, true);
+		Shapes::Box(this, nullptr, FVector(10.0, 0.4, 8.0), FVector(X, -0.2, -15.5), PlankMat, true);
 		for (float Z : { -6.5f, -1.0f })
 		{
 			for (float Sx : { -2.0f, 2.0f })
 			{
-				Shapes::Box(this, nullptr, FVector(0.3, 4.0, 0.3), FVector(X + Sx, -2.2, Z), MatWood);
+				Shapes::Box(this, nullptr, FVector(0.3, 4.0, 0.3), FVector(X + Sx, -2.2, Z), PlankMat);
 			}
 		}
 		for (float Z : { -12.0f, -19.0f })
 		{
 			for (float Sx : { -4.7f, 0.0f, 4.7f })
 			{
-				Shapes::Box(this, nullptr, FVector(0.3, 4.0, 0.3), FVector(X + Sx, -2.2, Z), MatWood);
+				Shapes::Box(this, nullptr, FVector(0.3, 4.0, 0.3), FVector(X + Sx, -2.2, Z), PlankMat);
 			}
 		}
 	}
+	BuildShore();
 	// village drum + drummer (the beat comes from here)
 	DrumMesh = Shapes::Cyl(this, nullptr, 1.1f, 1.1f, 1.4f, FVector(0, 1.0, 9.5), Shapes::Lit(this, FLinearColor(0.5f, 0.36f, 0.22f)));
 	Shapes::Cyl(this, nullptr, 0.9f, 0.9f, 0.05f, FVector(0, 1.73, 9.5), Shapes::Lit(this, FLinearColor(0.75f, 0.68f, 0.55f)));
@@ -281,6 +288,84 @@ void ABakunawaGame::BuildWorld()
 	DrumLight->SetLightColor(FLinearColor(1.0f, 0.62f, 0.3f));
 	DrumLight->SetAttenuationRadius(900.0f);
 	DrumLight->SetCastShadows(false);
+}
+
+UInstancedStaticMeshComponent* ABakunawaGame::AddInstanced(UStaticMesh* Mesh)
+{
+	UInstancedStaticMeshComponent* C = AddComp<UInstancedStaticMeshComponent>(this);
+	C->SetStaticMesh(Mesh);
+	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	C->SetCanEverAffectNavigation(false);
+	return C;
+}
+
+void ABakunawaGame::BuildLand()
+{
+	// The coast goes on past the village (the old land ended in a cliff on three sides): same material, same height,
+	// solid. Three boxes around the play area so no top faces overlap (no z-fighting).
+	Shapes::Box(this, nullptr, FVector(158, 4, 200), FVector(-121, -2, 100), GroundMat, true);
+	Shapes::Box(this, nullptr, FVector(158, 4, 200), FVector(121, -2, 100), GroundMat, true);
+	Shapes::Box(this, nullptr, FVector(84, 4, 164), FVector(0, -2, 118), GroundMat, true);
+	// ...but you stay in the village: invisible walls like the house blockers (ECC_Destructible: they stop you,
+	// bots walk through), from just inside the sea to the back. The camera ignores them.
+	const FVector Walls[3][2] = {
+		{ FVector(0.4, 6.0, 38.5), FVector(-42.5, 3.0, 18.25) },
+		{ FVector(0.4, 6.0, 38.5), FVector(42.5, 3.0, 18.25) },
+		{ FVector(85.4, 6.0, 0.4), FVector(0, 3.0, 36.5) } };
+	for (const auto& W : Walls)
+	{
+		UStaticMeshComponent* C = Shapes::Box(this, nullptr, W[0], W[1], nullptr, true);
+		C->SetCollisionObjectType(ECC_Destructible);
+		C->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+		C->SetHiddenInGame(true);
+		C->SetCastShadow(false);
+	}
+}
+
+void ABakunawaGame::BuildShore()
+{
+	// Handpainted rocks hide the land's straight edge: clusters along the waterline, gaps between them, none on the
+	// docks. Bottoms sit under the water, tops just above the ground.
+	UStaticMesh* Meshes[4] = { Look::Get<UStaticMesh>(Look::Rock1), Look::Get<UStaticMesh>(Look::Rock2),
+		Look::Get<UStaticMesh>(Look::Rock3), Look::Get<UStaticMesh>(Look::Rock4) };
+	UInstancedStaticMeshComponent* Ism[4] = {};
+	for (int32 I = 0; I < 4; ++I)
+	{
+		Ism[I] = Meshes[I] ? AddInstanced(Meshes[I]) : nullptr;
+	}
+	FRandomStream R(7031);
+	for (float X = -130.0f; X < 130.0f;)
+	{
+		bool bDock = false;
+		for (float D : Tune::DOCK_XS)
+		{
+			bDock |= FMath::Abs(X - D) < 3.4f;
+		}
+		const int32 N = bDock || R.FRand() < 0.3f ? 0 : R.RandRange(2, 4);
+		for (int32 K = 0; K < N; ++K)
+		{
+			const int32 M = R.RandRange(0, 3);
+			if (!Ism[M])
+			{
+				continue;
+			}
+			const FBoxSphereBounds B = Meshes[M]->GetBounds();
+			const float Width = R.FRandRange(0.7f, 1.6f) * (K == 0 ? 1.3f : 1.0f);      // metres
+			const float S = Width * 100.0f / FMath::Max(1.0f, 2.0f * float(FMath::Max(B.BoxExtent.X, B.BoxExtent.Y)));
+			const float Sz = S * R.FRandRange(0.6f, 0.9f);
+			const float Top = R.FRandRange(0.05f, 0.45f);                                // above the ground, metres
+			const float Bottom = Tune::SEA_Y - 0.6f;
+			const float H = FMath::Max(Top - Bottom, 0.3f);
+			const float Fit = H * 100.0f / FMath::Max(1.0f, 2.0f * float(B.BoxExtent.Z) * Sz);
+			const FVector Scale(S, S, Sz * FMath::Clamp(Fit, 0.5f, 2.0f));
+			const FVector P = G2U(FVector(X + R.FRandRange(-0.9f, 0.9f), 0, R.FRandRange(-0.7f, 0.25f)));
+			const float Z = Bottom * 100.0f - float(B.Origin.Z - B.BoxExtent.Z) * Scale.Z;
+			Ism[M]->AddInstance(FTransform(FRotator(R.FRandRange(-8.0f, 8.0f), R.FRandRange(0.0f, 360.0f), R.FRandRange(-8.0f, 8.0f)),
+				FVector(P.X, P.Y, Z), Scale), true);
+			X += Width * 0.6f;
+		}
+		X += R.FRandRange(2.5f, 7.0f);
+	}
 }
 
 void ABakunawaGame::BuildMoon()

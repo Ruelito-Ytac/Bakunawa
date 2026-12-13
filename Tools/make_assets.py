@@ -351,6 +351,143 @@ def make_painterly():
     finish(m)
 
 
+# ---------------------------------------------------------------- M_Ground / M_Planks (Fab pack textures)
+# World-aligned painted ground: sand along the shore (the villagers' banging rows stand on it), packed dirt in the
+# village, grass at the back, the sides and in patches. WP = absolute world position (cm); Godot z = -WP.x / 100 is
+# how far inland a point is, Godot |x| = |WP.y| / 100 how far from the village's centre line.
+FAB_TEX = {
+    "TSand": "/Game/Fantastic_Village_Pack/textures/T_ENV_TERRAIN_gravel_02_BC",
+    "TSandN": "/Game/Fantastic_Village_Pack/textures/T_ENV_TERRAIN_gravel_02_N",
+    "TDirt": "/Game/HandPaintedEnvironment/Assets/Landscape/Textures/Summer_textures/Ground_1_texture",
+    "TDirtN": "/Game/HandPaintedEnvironment/Assets/Landscape/Textures/Summer_textures/Ground_1_normal",
+    "TGrass": "/Game/HandPaintedEnvironment/Assets/Landscape/Textures/Summer_textures/Grass_1",
+    "TGrassN": "/Game/HandPaintedEnvironment/Assets/Landscape/Textures/Summer_textures/Grass_1_normal",
+    "TNoise": "/Game/StyleHex_Studio/Shared_Resources/Free_Packs/Shared_Textures/Nosies/T_Noise_1_Mask",
+    "TMacro": "/Game/StyleHex_Studio/Shared_Resources/Free_Packs/Shared_Textures/Nosies/T_Macro_Variation",
+    "TPlank": "/Game/Fantastic_Village_Pack/textures/T_wood_planks_02_BC",
+    "TPlankN": "/Game/Fantastic_Village_Pack/textures/T_wood_planks_02_N",
+}
+
+GROUND_MASKS = r"""
+float d = -WP.x / 100.0;
+float ax = abs(WP.y) / 100.0;
+bool top = abs(VN.z) > 0.5;
+float2 w = top ? WP.xy / 100.0 : float2(WP.x + WP.y, WP.z) / 100.0;
+float n1 = Texture2DSample(TNoise, TNoiseSampler, w / 37.0).r;
+float n2 = Texture2DSample(TNoise, TNoiseSampler, w / 11.0 + 0.37).r;
+float2 uvS = w / 3.0, uvD = w / 4.0, uvD2 = w / 10.8 + 0.5, uvG = w / 3.0;
+float3 cS = Texture2DSample(TSand, TSandSampler, uvS).rgb;
+float3 cD = lerp(Texture2DSample(TDirt, TDirtSampler, uvD).rgb, Texture2DSample(TDirt, TDirtSampler, uvD2).rgb, 0.35);
+float3 cG = Texture2DSample(TGrass, TGrassSampler, uvG).rgb;
+float lS = dot(cS, 0.333), lD = dot(cD, 0.333), lG = dot(cG, 0.333);
+float sandEdge = SandTo + (n1 - 0.5) * 4.0;
+float sand = 1.0 - smoothstep(sandEdge - 0.7, sandEdge + 0.7, d);
+float back = smoothstep(GrassFrom, GrassFrom + 3.0, d + (n2 - 0.5) * 6.0);
+float side = smoothstep(37.5, 40.5, ax + (n2 - 0.5) * 6.0);
+float patch = smoothstep(0.60, 0.72, n2 * 0.55 + n1 * 0.45);
+float grass = saturate((max(max(back, side), patch) - 0.5) * 2.5 + 0.5 + (lG - lD) * 1.2);   // painted edges
+float sandW = saturate((sand - 0.5) * 3.0 + 0.5 + (lS - lD) * 0.8);
+float wet = top ? 1.0 - smoothstep(0.2, 1.1, d + (n2 - 0.5) * 0.6) : 1.0;
+"""
+
+GROUND_COLOR = GROUND_MASKS + r"""
+float mac = Texture2DSample(TMacro, TMacroSampler, w / 23.0).r;
+cS = lerp(cS, lS * SandTint.rgb * 1.35, SandPale);
+cD = lerp(cD, lD * DirtTint.rgb * 1.2, DirtGrey);   // dusty, less orange: reads under blue moonlight
+float3 col = lerp(lerp(cD, cG * GrassTint.rgb, grass), cS, sandW);
+col *= lerp(1.0, 0.55, wet);
+col *= lerp(0.82, 1.1, mac) * Bright;
+return float4(col, lerp(0.95, 0.42, wet));
+"""
+
+GROUND_NORMAL = GROUND_MASKS + r"""
+if (!top) { return VN; }
+float2 nS = Texture2DSample(TSandN, TSandNSampler, uvS).rg * 2.0 - 1.0;
+float2 nD = Texture2DSample(TDirtN, TDirtNSampler, uvD).rg * 2.0 - 1.0;
+float2 nG = Texture2DSample(TGrassN, TGrassNSampler, uvG).rg * 2.0 - 1.0;
+float2 n = lerp(lerp(nD, nG, grass), nS, sandW) * NormalK * (1.0 - wet * 0.7);
+return normalize(float3(n.x, -n.y, 1.0));
+"""
+
+PLANK_COLOR = r"""
+bool top = abs(VN.z) > 0.5;
+float2 w = top ? float2(WP.y, WP.x) / 100.0 : float2(WP.x + WP.y, WP.z) / 100.0;
+float3 c = Texture2DSample(TPlank, TPlankSampler, w / 2.5).rgb;
+float l = dot(c, 0.333);
+return lerp(c, l * float3(1.0, 0.93, 0.85), Weather) * Bright;
+"""
+
+PLANK_NORMAL = r"""
+if (abs(VN.z) <= 0.5) { return VN; }
+float2 n = Texture2DSample(TPlankN, TPlankNSampler, float2(WP.y, WP.x) / 250.0).rg * 2.0 - 1.0;
+return normalize(float3(n.y * NormalK, -n.x * NormalK, 1.0));
+"""
+
+
+def tex_objects(m, names, x=-1300):
+    out = {}
+    for i, n in enumerate(names):
+        t = unreal.load_asset(FAB_TEX[n])
+        if not t:
+            raise RuntimeError("missing texture " + FAB_TEX[n])
+        e = node(m, unreal.MaterialExpressionTextureObject, x, i * 120, texture=t)
+        if t.get_editor_property("compression_settings") == unreal.TextureCompressionSettings.TC_NORMALMAP:
+            e.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+        out[n] = e
+    return out
+
+
+def world_mapped(name, color_code, normal_code, textures, scalars, vectors):
+    """A lit opaque material whose colour (+ roughness in .a) and world normal come from two Custom nodes."""
+    m = new_material(name)
+    m.set_editor_property("tangent_space_normal", False)
+    wp = world_pos(m, -1300, -300)
+    vn = node(m, unreal.MaterialExpressionVertexNormalWS, -1300, -150)
+    tex = tex_objects(m, textures)
+    params = {}
+    for i, (k, v) in enumerate(scalars.items()):
+        params[k] = sparam(m, k, v, -1100, 1300 + i * 100)
+    for i, (k, v) in enumerate(vectors.items()):
+        params[k] = vparam(m, k, v, -1100, 2000 + i * 150)
+    color_inputs = [n for n in ["WP", "VN"] + list(tex) + list(params) if n in color_code]
+    normal_inputs = [n for n in ["WP", "VN"] + list(tex) + list(params) if n in normal_code]
+    src = dict(WP=wp, VN=vn, **tex, **params)
+    is_ground = "return float4" in color_code
+    cc = custom(m, -600, 0, color_code, color_inputs,
+                unreal.CustomMaterialOutputType.CMOT_FLOAT4 if is_ground else unreal.CustomMaterialOutputType.CMOT_FLOAT3,
+                name + "Color")
+    for n in color_inputs:
+        link(src[n], "", cc, n)
+    nc = custom(m, -600, 600, normal_code, normal_inputs, desc=name + "Normal")
+    for n in normal_inputs:
+        link(src[n], "", nc, n)
+    if is_ground:
+        rgb = node(m, unreal.MaterialExpressionComponentMask, -300, 0, r=True, g=True, b=True, a=False)
+        link(cc, "", rgb, "")
+        alpha = node(m, unreal.MaterialExpressionComponentMask, -300, 150, r=False, g=False, b=False, a=True)
+        link(cc, "", alpha, "")
+        to_prop(rgb, "", MP.MP_BASE_COLOR)
+        to_prop(alpha, "", MP.MP_ROUGHNESS)
+    else:
+        to_prop(cc, "", MP.MP_BASE_COLOR)
+        to_prop(sparam(m, "Roughness", 0.9, -300, 200), "", MP.MP_ROUGHNESS)
+    to_prop(nc, "", MP.MP_NORMAL)
+    to_prop(sparam(m, "Specular", 0.2, -300, 300), "", MP.MP_SPECULAR)
+    finish(m)
+
+
+def make_ground():
+    world_mapped("M_Ground", GROUND_COLOR, GROUND_NORMAL,
+                 ["TSand", "TSandN", "TDirt", "TDirtN", "TGrass", "TGrassN", "TNoise", "TMacro"],
+                 {"SandTo": 7.6, "GrassFrom": 31.0, "SandPale": 0.6, "DirtGrey": 0.35, "Bright": 1.5, "NormalK": 0.8},
+                 {"SandTint": (1.0, 0.9, 0.72, 1), "DirtTint": (1.0, 0.9, 0.78, 1), "GrassTint": (0.9, 1.0, 0.85, 1)})
+
+
+def make_planks():
+    world_mapped("M_Planks", PLANK_COLOR, PLANK_NORMAL, ["TPlank", "TPlankN"],
+                 {"Weather": 0.35, "Bright": 0.9, "NormalK": 0.6}, {})
+
+
 # ---------------------------------------------------------------- map + sounds
 def make_map():
     if eal.does_asset_exist(MAP_PATH):
@@ -391,6 +528,8 @@ def main():
     make_sea()
     make_sky()
     make_painterly()
+    make_ground()
+    make_planks()
     import_sounds()
     make_map()
     log("ALL DONE")

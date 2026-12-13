@@ -24,6 +24,8 @@ class USkyLightComponent;
 class UExponentialHeightFogComponent;
 class UPostProcessComponent;
 class UProceduralMeshComponent;
+class UInstancedStaticMeshComponent;
+class UStaticMesh;
 
 enum class EMatchState : uint8 { Warmup, Rise, Bite, Call, Spit, Lost };
 enum class EHouseState : uint8 { Sleep, Light, Awake };
@@ -178,6 +180,12 @@ private:
 	void ParseArgs();
 	void BuildEnv();
 	void BuildWorld();
+	/** Painted land beyond the play area (solid) + invisible walls that keep you on the old 84 x 36 m. */
+	void BuildLand();
+	/** Rock clusters along the shore line (no collision). */
+	void BuildShore();
+	/** One instanced, collision-free mesh component (set dressing). */
+	UInstancedStaticMeshComponent* AddInstanced(UStaticMesh* Mesh);
 	void BuildMoon();
 	void BuildBell();
 	void BuildHouses();
@@ -294,6 +302,8 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> MatWall;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> MatRoof;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> MatPot;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> GroundMat;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> PlankMat;
 
 	struct FBell
 	{
@@ -310,6 +320,8 @@ private:
 	// automation
 	TArray<double> Shots;
 	FString ShotDir;
+	/** -shotview=x,y,z,yaw,pitch: screenshot runs look through a fixed camera (Godot metres, Unreal degrees; yaw 0 = sea). */
+	FString ShotView;
 	FString SimOut;            // -simout=<file>: SIM RESULT lines appended here (Shipping builds strip the log)
 	float Speed = 1.0f;
 	bool bCallShotB = false;
