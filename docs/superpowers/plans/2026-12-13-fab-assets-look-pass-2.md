@@ -100,3 +100,39 @@
 
 - [ ] `Tools/run.ps1 -FabAssets`, `Tools/package.ps1 -Check`; rendered run of the unzipped build with shots; ZIP size < ~700 MB; no grey materials.
 - [ ] docs/third-party-assets.md final list; plan status; memory note. Commit.
+
+---
+
+## Execution notes (2026-12-13/14)
+
+Decisions taken while building (the user delegated every how-decision), each with what it costs if wrong:
+
+- Worked on branch `look-pass-2` in the main folder, not a worktree: the 2.6 GB packs (untracked), binaries and DDC live only there.
+- Headless sims run `UnrealEditor-Cmd.exe` directly: `UnrealEditor.exe -nullrhi` via Start-Process got a console Ctrl+C ~3 s in on every run. No cost.
+- Tooling not in the plan: `-shotview` / `run.ps1 -View` (fixed screenshot camera), `-Extra`, `-fxgallery`, `-animgallery`, an `fps avg/low` log line in rendered runs.
+- Ground tuned brighter (Bright 1.5, DirtGrey 0.35): the first shots read too dark and orange under moonlight.
+- No grass under houses (the keep-out treats roofs as gameplay spots). Cost: slightly barer ground under the stilts.
+- Music notes on SABAY beats dropped: the pack system loops and SABAY fires nearly every beat, so the notes piled up and hid the hazard circles. The HUD's SABAY text stays.
+- Every effect is unpooled and stopped after a lifetime; the effects preload at start (the first spawn stalled a frame).
+- Pot and spoon recoloured light aluminium (the pack's dark iron went black at night); spoon 1.75×. The pot is held upside down by its lug, and the spoon is raised above the head while banging (the raise and drop read from behind).
+- Kids cheer only after a won CALL, not during it: the CALL's four strikes must show.
+- Fleeing villagers run with their arms up; frozen ones crouch behind the pot (no new drive flag).
+- Lolo moved from z 11.2 to 10.95 so his palms reach the drum (decorative). Villager hop cut from 0.35 m to 0.1 m.
+- Final review fixes (each with a test that failed first):
+  - the first bang after a pause now reaches the pot (`Bakunawa.Anim.FirstBangReaches`);
+  - dock planks end at the shore, so there is no z-fight with the ground (`Bakunawa.Look.DockMeetsShore`);
+  - trees are kept out of the follow camera's reach (`Bakunawa.Look.TreesOutOfCamera`); bushes replace the edge trees.
+- Accepted:
+  - anim start offsets use the global random stream (sims are unseeded, still in band);
+  - props have no collision (gameplay unchanged);
+  - normal-map signs were checked by eye only;
+  - ±1 frame strike latency.
+
+Deferred minors (not fixed):
+- The shore-rock dock check only tests each cluster's start.
+- Unused mannequin clips (ABP_Unarmed, attacks) are still cooked.
+- `fab_assets.py` sets only the instanced-mesh usage flag and ignores save results.
+- A mesh coming back on screen replays one stale stroke.
+- Per-frame bone-name lookups.
+- Grass near doors can break up a slam disc's rim.
+- Small code nits.
