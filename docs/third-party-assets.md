@@ -8,7 +8,7 @@ Fab (fab.com) under the Fab Standard License, downloaded into the user's library
 | Pack (Fab listing) | Author | Folder | Used for |
 |---|---|---|---|
 | Lowpoly Handpainted Environment | Yevheniia Yaremko | `Content/HandPaintedEnvironment` | ground dirt + grass textures, shore rocks, grass tufts, ferns, plants, flowers, trees, logs |
-| FANTASTIC - Village Pack | Tidal Flask Studios | `Content/Fantastic_Village_Pack` | beach sand + dock plank textures, tall grass, leafy plant, rowboats + paddles, the pot + spoon every kid and villager bangs (re-coloured light aluminium so they read at night), baskets, fish, buckets, crates, barrels, sacks, coconuts, cooking pot, fire pit, woodpile |
+| FANTASTIC - Village Pack | Tidal Flask Studios | `Content/Fantastic_Village_Pack` | beach sand texture, the docks (rope-railed wooden bridge pieces for the walkways, plank deck for the platforms, wooden posts as pilings, banded posts as mooring posts), tall grass, leafy plant, rowboats + paddles, the pot + spoon every kid and villager bangs (re-coloured light aluminium so they read at night), baskets, fish, buckets, crates, barrels, sacks, coconuts, cooking pot, fire pit, woodpile |
 | [18] Free Spells Niagara | UrtanoVFX | `Content/Free_Spells` | tail-slam shockwave, burst when a house wakes and on every kid when THE CALL works |
 | FREE Stylized Forest Sample | StyleHex Studio | `Content/StyleHex_Studio` | ground noise, bushes, broadleaf trees |
 | Game Animation Sample (Epic) | Epic Games | not downloaded | not used |

@@ -1,5 +1,6 @@
 #include "Shore.h"
 #include "Tune.h"
+#include "Components/PrimitiveComponent.h"
 
 namespace
 {
@@ -76,7 +77,7 @@ float Shore::BankHeight(float X, float Z)
 
 TArray<Shore::FRock> Shore::Rocks(int32 NumKinds)
 {
-	// clusters of 2-5 along the visible coast, gaps between them; bedded a quarter of their size into the sand
+	// clusters of 2-5 along the visible coast, gaps between them
 	TArray<FRock> Out;
 	if (NumKinds <= 0)
 	{
@@ -96,17 +97,38 @@ TArray<Shore::FRock> Shore::Rocks(int32 NumKinds)
 				bClear &= FMath::Abs(Xr - D) >= 2.6f + Size * 0.5f;
 			}
 			const float W = Waterline(Xr), Lip = FMath::Min(LipEdge(Xr), -0.01f);
-			// 40% on the bank's shoulder (they break the edge's outline from the play camera), the rest at the waterline
-			const float Z = R.FRand() < 0.4f ? Lip - R.FRandRange(0.0f, 0.25f) : FMath::Lerp(W - 0.5f, W + 0.2f, R.FRand());
+			// 40% on the lip's edge, overhanging the shoulder (they break the edge's outline from the play camera), the
+			// rest at the waterline; bedded at their seaward side, where the bank is lowest under them
+			const float Z = R.FRand() < 0.4f ? Lip + R.FRandRange(0.05f, 0.22f) * Size : FMath::Lerp(W - 0.5f, W + 0.2f, R.FRand());
 			const float Yaw = R.FRandRange(0.0f, 360.0f);
 			const int32 Kind = R.RandRange(0, NumKinds - 1);
 			if (bClear)
 			{
-				Out.Add({ Kind, FVector(Xr, BankHeight(Xr, Z) - 0.25f * Size, Z), Yaw, Size });
+				Out.Add({ Kind, FVector(Xr, BankHeight(Xr, Z - 0.5f * Size) - 0.05f * Size, Z), Yaw, Size });
 			}
 			X += Size * 0.6f;
 		}
 		X += R.FRandRange(2.5f, 7.0f);
 	}
 	return Out;
+}
+
+void Shore::SetupBankCollision(UPrimitiveComponent* C)
+{
+	// blocks everything, the camera too (it never rises above the ground, so it only stops a camera going under the
+	// sand); walkable only up to 30 degrees: the ~3 degree lip is ground, the >= 46 degree slope slides kids in
+	C->SetCollisionProfileName(TEXT("BlockAll"));
+	C->SetWalkableSlopeOverride(FWalkableSlopeOverride(WalkableSlope_Decrease, 30.0f));
+}
+
+FVector Shore::SwimEntry(const FVector& P)
+{
+	if (FMath::Abs(P.X) > 200.0f)
+	{
+		return P;
+	}
+	TArray<FVector2D> Prof;
+	BankProfile(P.X, Prof);
+	const double Clear = Prof[DryPoints - 1].X - Tune::KID_RADIUS - 0.05;   // the capsule just off the solid part
+	return FVector(P.X, P.Y, FMath::Min(P.Z, Clear));
 }

@@ -8,6 +8,7 @@
 #include "VillageGeo.h"
 #include "Shore.h"
 #include "DockLayout.h"
+#include "Components/StaticMeshComponent.h"
 
 #if WITH_AUTOMATION_TESTS
 
@@ -288,10 +289,63 @@ bool FBakunawaLookShoreRocks::RunTest(const FString&)
 		TestTrue(TEXT("kind in range"), R.Kind >= 0 && R.Kind < 4);
 		TestTrue(FString::Printf(TEXT("rock at x %.1f on the bank band"), P.X), P.Z <= 0.3 && P.Z >= Shore::Waterline(P.X) - 0.8);
 		TestTrue(FString::Printf(TEXT("rock at x %.1f bedded, not floating"), P.X), P.Y <= Shore::BankHeight(P.X, P.Z) + 0.01);
+		TestTrue(FString::Printf(TEXT("rock at x %.1f bedded on its seaward side too"), P.X),
+			P.Y <= Shore::BankHeight(P.X, P.Z - 0.5f * R.SizeM) + 0.01);
 		for (float D : Tune::DOCK_XS)
 		{
 			TestTrue(FString::Printf(TEXT("rock at x %.1f clear of the dock at %.0f"), P.X, D), FMath::Abs(P.X - D) >= 2.6f + R.SizeM * 0.5f);
 		}
+	}
+	return true;
+}
+
+// The bank's solid part: kids can stand on the sand lip (it looks like ground), slide down the slope past it, and the
+// follow camera stops at the sand instead of ending up behind it.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLookBankCollision, "Bakunawa.Look.BankCollision", LookTestFlags)
+bool FBakunawaLookBankCollision::RunTest(const FString&)
+{
+	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(GetTransientPackage());
+	Shore::SetupBankCollision(C);
+	TestEqual(TEXT("blocks the camera"), int32(C->GetCollisionResponseToChannel(ECC_Camera)), int32(ECR_Block));
+	TestEqual(TEXT("blocks kids"), int32(C->GetCollisionResponseToChannel(ECC_Pawn)), int32(ECR_Block));
+	const float FloorZ = C->GetWalkableSlopeOverride().ModifyWalkableFloorZ(FMath::Cos(FMath::DegreesToRadians(44.765f)));
+	for (float X = -200.0f; X <= 200.0f; X += 0.7f)
+	{
+		TArray<FVector2D> P;
+		Shore::BankProfile(X, P);
+		const double LipNz = FMath::Cos(FMath::Atan2(-P[1].Y, -P[1].X));
+		TestTrue(FString::Printf(TEXT("lip walkable at x %.1f"), X), LipNz >= FloorZ);
+		for (int32 I = 2; I < Shore::DryPoints; ++I)
+		{
+			const double Nz = FMath::Cos(FMath::Atan2(P[I - 1].Y - P[I].Y, P[I - 1].X - P[I].X));
+			TestTrue(FString::Printf(TEXT("slope not walkable at x %.1f"), X), Nz < FloorZ - 0.03);
+		}
+	}
+	return true;
+}
+
+// A kid who slides down the bank into the water starts swimming clear of the bank's solid part (not snapped into it),
+// still close enough to count as at the edge; kids reaching the water anywhere else are left where they are.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLogicSwimEntry, "Bakunawa.Logic.SwimEntry", LookTestFlags)
+bool FBakunawaLogicSwimEntry::RunTest(const FString&)
+{
+	for (float X = -60.0f; X <= 60.0f; X += 0.9f)
+	{
+		TArray<FVector2D> P;
+		Shore::BankProfile(X, P);
+		const double Solid = P[Shore::DryPoints - 1].X;   // the solid part's furthest reach
+		for (double Z = P[1].X; Z >= Shore::Waterline(X) - 0.3; Z -= 0.1)
+		{
+			const FVector Q = Shore::SwimEntry(FVector(X, Tune::SEA_Y + 0.1, Z));
+			TestTrue(FString::Printf(TEXT("clear of the bank at x %.1f z %.2f"), X, Z), Q.Z <= Solid - Tune::KID_RADIUS);
+			TestTrue(TEXT("same x"), FMath::IsNearlyEqual(Q.X, X));
+			if (FMath::Abs(X) <= 41.0f)
+			{
+				TestTrue(TEXT("still at the edge"), VillageGeo::AtEdge(FVector(Q.X, Tune::SEA_Y - 1.0, Q.Z)));
+			}
+		}
+		const FVector Far(X, Tune::SEA_Y + 0.1, -4.5);
+		TestTrue(TEXT("out at sea: unchanged"), Shore::SwimEntry(Far).Equals(Far));
 	}
 	return true;
 }

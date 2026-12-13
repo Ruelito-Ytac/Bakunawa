@@ -4,6 +4,8 @@
 
 #include "CoreMinimal.h"
 
+class UPrimitiveComponent;
+
 namespace Shore
 {
 	/** Bank points from the top (the land's edge) through the first one under the water: they get collision. */
@@ -24,6 +26,12 @@ namespace Shore
 
 	/** Height of the ground at (X, Z): the land's top inland, the bank's surface past the edge. */
 	float BankHeight(float X, float Z);
+
+	/** Collision for the bank's solid part: blocks kids and the follow camera; the lip walkable, the slope not. */
+	void SetupBankCollision(UPrimitiveComponent* C);
+
+	/** Where a kid who reaches the water at P (feet, Godot) starts swimming: clear of the bank's solid part. */
+	FVector SwimEntry(const FVector& P);
 
 	struct FRock
 	{

@@ -349,8 +349,8 @@ void ABakunawaGame::BuildLand()
 void ABakunawaGame::BuildBank()
 {
 	// The sand bank (Shore.h) from the land's top edge into the sea, so the land's vertical face never shows. Section 0
-	// is the dry part: solid (swimmers can't swim into sand), too steep to stand on (a kid stepping off the edge slides
-	// into the water as they fell in before), ignored by the camera. Section 1 is under water, no collision.
+	// is the dry part: solid (swimmers can't swim into sand; Shore::SetupBankCollision: the lip is ground, the slope
+	// slides a kid into the water as they fell in before). Section 1 is under water, no collision.
 	constexpr float X0 = -200.0f, X1 = 200.0f, Step = 0.5f;
 	const int32 Cols = FMath::RoundToInt((X1 - X0) / Step) + 1;
 	UProceduralMeshComponent* Bank = AddComp<UProceduralMeshComponent>(this);
@@ -380,16 +380,13 @@ void ABakunawaGame::BuildBank()
 			for (int32 R = 0; R + 1 < Rows; ++R)
 			{
 				const int32 A = C * Rows + R, B = A + 1, Cc = A + Rows, Dd = Cc + 1;
-				Tri.Append({ A, B, Cc, B, Dd, Cc });
-				Tri.Append({ A, Cc, B, B, Cc, Dd });
+				Tri.Append({ A, Cc, B, B, Cc, Dd });   // facing out to sea and up
 			}
 		}
 		Bank->CreateMeshSection_LinearColor(Sec, V, Tri, Nrm, {}, {}, {}, Sec == 0);
 		Bank->SetMaterial(Sec, GroundMat);
 	}
-	Bank->SetCollisionProfileName(TEXT("BlockAll"));
-	Bank->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
-	Bank->SetWalkableSlopeOverride(FWalkableSlopeOverride(WalkableSlope_Unwalkable, 0.0f));
+	Shore::SetupBankCollision(Bank);
 	Bank->SetCastShadow(false);
 	Bank->SetCanEverAffectNavigation(false);
 }

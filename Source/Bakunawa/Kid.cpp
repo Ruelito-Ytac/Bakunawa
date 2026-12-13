@@ -5,6 +5,7 @@
 #include "Shapes.h"
 #include "Tune.h"
 #include "VillageGeo.h"
+#include "Shore.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -345,6 +346,7 @@ void AKid::TickWalk(float Dt)
 		Planned.Empty();
 		M->Velocity = FVector::ZeroVector;
 		M->SetMovementMode(MOVE_Flying);
+		SetGPos(Shore::SwimEntry(GPos()));   // slid down the bank: start swimming clear of it
 		Game->SplashAt(GPos());
 		if (bPlayer && !bAuto)
 		{
