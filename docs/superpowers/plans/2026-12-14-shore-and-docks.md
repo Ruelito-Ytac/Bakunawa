@@ -100,6 +100,14 @@ Executed inline on `look-pass-2` (user: "go ahead"). Decisions taken while build
 
 - **New packs missing:** Rocks Stylized and Handpainted Grass & Ground were not in `Content/` at any point. The rock
   layout takes any number of meshes and uses the HandPainted rocks for now; the Chromisu textures were not tried.
+- **Chromisu ground (arrived later the same day):**
+  - The beach sand on top is now Chromisu `T_dirt_lighted`, keeping the Fantastic gravel normal at 0.3.
+  - The bank is pebbly `T_dirt_lighted_rocks`, mapped along the slope and lit as the slope; this also fixes the
+    deferred "bank lit as flat ground" minor.
+  - The Chromisu grass was tried and dropped: it looks the same as the HandPainted grass at night and has no normal
+    map. Cost: none.
+  - Checked in shots only, like the foam.
+  - Rocks Stylized still has not arrived.
   Cost: the rocks are small and dark at night until the packs arrive. The swap is the Look.h paths and BuildShore's
   mesh list.
 - **Sand lip:** the bank alone left the top edge a straight line from the play camera. A walkable lip 0.1–0.65 m past

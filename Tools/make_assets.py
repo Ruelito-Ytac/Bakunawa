@@ -401,7 +401,8 @@ def make_painterly():
 # village, grass at the back, the sides and in patches. WP = absolute world position (cm); Godot z = -WP.x / 100 is
 # how far inland a point is, Godot |x| = |WP.y| / 100 how far from the village's centre line.
 FAB_TEX = {
-    "TSand": "/Game/Fantastic_Village_Pack/textures/T_ENV_TERRAIN_gravel_02_BC",
+    "TSand": "/Game/Handpainted_Grass_and_Ground_Textures/Dirt/T_dirt_lighted",
+    "TBank": "/Game/Handpainted_Grass_and_Ground_Textures/Rocks/T_dirt_lighted_rocks",
     "TSandN": "/Game/Fantastic_Village_Pack/textures/T_ENV_TERRAIN_gravel_02_N",
     "TDirt": "/Game/HandPaintedEnvironment/Assets/Landscape/Textures/Summer_textures/Ground_1_texture",
     "TDirtN": "/Game/HandPaintedEnvironment/Assets/Landscape/Textures/Summer_textures/Ground_1_normal",
@@ -433,6 +434,9 @@ float patch = smoothstep(0.60, 0.72, n2 * 0.55 + n1 * 0.45);
 float grass = saturate((max(max(back, side), patch) - 0.5) * 2.5 + 0.5 + (lG - lD) * 1.2);   // painted edges
 float sandW = saturate((sand - 0.5) * 3.0 + 0.5 + (lS - lD) * 0.8);
 float wet = 1.0 - smoothstep(-0.95, -0.35, WP.z / 100.0 + (n2 - 0.5) * 0.25);   // the sand bank near the water
+// the sand bank below the land's top: pebbly sand mapped along the coast x down the slope (true scale at 30-55 deg)
+float bank = 1.0 - smoothstep(-0.12, -0.02, WP.z / 100.0 + (n1 - 0.5) * 0.06);
+float2 wb = float2(WP.y, WP.x - WP.z) / 141.0;
 """
 
 GROUND_COLOR = GROUND_MASKS + r"""
@@ -440,18 +444,21 @@ float mac = Texture2DSample(TMacro, TMacroSampler, w / 23.0).r;
 cS = lerp(cS, lS * SandTint.rgb * 1.35, SandPale);
 cD = lerp(cD, lD * DirtTint.rgb * 1.2, DirtGrey);   // dusty, less orange: reads under blue moonlight
 float3 col = lerp(lerp(cD, cG * GrassTint.rgb, grass), cS, sandW);
+float3 cB = Texture2DSample(TBank, TBankSampler, wb / BankTile).rgb;
+cB = lerp(cB, dot(cB, 0.333) * SandTint.rgb * 1.35, BankPale) * BankBright;
+col = lerp(col, cB, bank);
 col *= lerp(1.0, 0.55, wet);
 col *= lerp(0.82, 1.1, mac) * Bright;
 return float4(col, lerp(0.95, 0.42, wet));
 """
 
 GROUND_NORMAL = GROUND_MASKS + r"""
-if (!top) { return VN; }
+if (!top || bank > 0.99) { return VN; }   // the bank is lit as the slope it is
 float2 nS = Texture2DSample(TSandN, TSandNSampler, uvS).rg * 2.0 - 1.0;
 float2 nD = Texture2DSample(TDirtN, TDirtNSampler, uvD).rg * 2.0 - 1.0;
 float2 nG = Texture2DSample(TGrassN, TGrassNSampler, uvG).rg * 2.0 - 1.0;
-float2 n = lerp(lerp(nD, nG, grass), nS, sandW) * NormalK * (1.0 - wet * 0.7);
-return normalize(float3(n.x, -n.y, 1.0));
+float2 n = lerp(lerp(nD, nG, grass), nS * SandNormalK, sandW) * NormalK * (1.0 - wet * 0.7);
+return normalize(lerp(normalize(float3(n.x, -n.y, 1.0)), VN, bank));
 """
 
 PLANK_COLOR = r"""
@@ -523,8 +530,9 @@ def world_mapped(name, color_code, normal_code, textures, scalars, vectors):
 
 def make_ground():
     world_mapped("M_Ground", GROUND_COLOR, GROUND_NORMAL,
-                 ["TSand", "TSandN", "TDirt", "TDirtN", "TGrass", "TGrassN", "TNoise", "TMacro"],
-                 {"SandTo": 7.6, "GrassFrom": 31.0, "SandPale": 0.6, "DirtGrey": 0.35, "Bright": 1.5, "NormalK": 0.8},
+                 ["TSand", "TSandN", "TBank", "TDirt", "TDirtN", "TGrass", "TGrassN", "TNoise", "TMacro"],
+                 {"SandTo": 7.6, "GrassFrom": 31.0, "SandPale": 0.6, "DirtGrey": 0.35, "Bright": 1.5, "NormalK": 0.8,
+                  "BankTile": 1.6, "BankPale": 0.2, "BankBright": 0.7, "SandNormalK": 0.3},
                  {"SandTint": (1.0, 0.9, 0.72, 1), "DirtTint": (1.0, 0.9, 0.78, 1), "GrassTint": (0.9, 1.0, 0.85, 1)})
 
 
