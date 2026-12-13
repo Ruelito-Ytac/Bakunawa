@@ -68,6 +68,7 @@ void ABakunawaGame::ParseArgs()
 	Speed = FMath::Clamp(Speed, 0.1f, 20.0f);
 	bCamFollow = FParse::Param(Cmd, TEXT("camfollow"));
 	bFxGallery = FParse::Param(Cmd, TEXT("fxgallery"));
+	bAnimGallery = FParse::Param(Cmd, TEXT("animgallery"));
 	if (!ShotDir.IsEmpty())
 	{
 		ShotDir = FPaths::ConvertRelativePathToFull(ShotDir);
@@ -271,6 +272,7 @@ void ABakunawaGame::BuildWorld()
 	}
 	BuildShore();
 	BuildDressing();
+	BuildAnimGallery();
 	// village drum + drummer (the beat comes from here)
 	DrumMesh = Shapes::Cyl(this, nullptr, 1.1f, 1.1f, 1.4f, FVector(0, 1.0, 9.5), Shapes::Lit(this, FLinearColor(0.5f, 0.36f, 0.22f)));
 	Shapes::Cyl(this, nullptr, 0.9f, 0.9f, 0.05f, FVector(0, 1.73, 9.5), Shapes::Lit(this, FLinearColor(0.75f, 0.68f, 0.55f)));

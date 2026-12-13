@@ -26,6 +26,7 @@ class UPostProcessComponent;
 class UProceduralMeshComponent;
 class UInstancedStaticMeshComponent;
 class UStaticMesh;
+class UNiagaraComponent;
 
 enum class EMatchState : uint8 { Warmup, Rise, Bite, Call, Spit, Lost };
 enum class EHouseState : uint8 { Sleep, Light, Awake };
@@ -185,11 +186,20 @@ private:
 	/** Rock clusters along the shore line (no collision). */
 	void BuildShore();
 	/** Spawns a Niagara system (a Look.h path) at a Godot-space point; it cleans itself up. */
-	void Fx(const TCHAR* Path, const FVector& PosG, float Scale = 1.0f);
+	void Fx(const TCHAR* Path, const FVector& PosG, float Scale = 1.0f, float Life = 2.5f);
+	/** Stops effects whose life is up (BakunawaGame_Fx.cpp). */
+	void TickFx();
+	TArray<TPair<TWeakObjectPtr<UNiagaraComponent>, double>> FxLive;
 	void PreloadFx();
 	/** -fxgallery: plays every effect in a row in front of the beach, every 2 s (screenshot checks). */
 	void FxGallery();
 	bool bFxGallery = false;
+	/** -animgallery: posed mannequins in a lit row east of the village (BakunawaGame_Gallery.cpp). */
+	void BuildAnimGallery();
+	void TickAnimGallery();
+	bool bAnimGallery = false;
+	UPROPERTY() TArray<TObjectPtr<USkeletalMeshComponent>> GalleryMeshes;
+	TArray<double> GalleryPh;
 	double FxGalleryT = 0.0;
 	/** Grass, plants, trees, boats and props from Dressing::Layout (one instanced component per kind). */
 	void BuildDressing();

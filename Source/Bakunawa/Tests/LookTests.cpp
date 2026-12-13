@@ -1,5 +1,7 @@
-// Automation tests for the look: pack assets, dressing layout. Run: Tools/run.ps1 -Tests -Filter Bakunawa.Look
+// Automation tests for the look: pack assets, dressing layout, animation timing.
+// Run: Tools/run.ps1 -Tests -Filter Bakunawa.Look (or Bakunawa.Anim)
 #include "Misc/AutomationTest.h"
+#include "KidAnim.h"
 #include "Look.h"
 #include "Dressing.h"
 #include "Tune.h"
@@ -65,6 +67,18 @@ bool FBakunawaLookDressingClear::RunTest(const FString&)
 		TestTrue(FString::Printf(TEXT("kind %d is used"), K), Kinds[K] > 0);
 	}
 	TestEqual(TEXT("same layout every run"), Dressing::Layout().Num(), Items.Num());
+	return true;
+}
+
+// The spoon must hit the pot right when the sound plays (a late bang reads as lag): contact within 0.06 s of the
+// strike, back up and ready well before the next beat (0.4 s; beats are >= 0.55 s apart at 108 BPM).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaAnimBangContact, "Bakunawa.Anim.BangContact", LookTestFlags)
+bool FBakunawaAnimBangContact::RunTest(const FString&)
+{
+	TestTrue(TEXT("ready (up) at the strike"), KidPose::StrikeOffset(0.0f) < 0.2f);
+	TestTrue(TEXT("contact by 0.06 s"), KidPose::StrikeOffset(0.06f) > 0.95f);
+	TestTrue(TEXT("back up by 0.4 s"), KidPose::StrikeOffset(0.4f) < 0.1f);
+	TestTrue(TEXT("no stroke long after"), KidPose::StrikeOffset(5.0f) < 0.01f);
 	return true;
 }
 

@@ -50,12 +50,15 @@ namespace Look
 	inline constexpr const TCHAR* Firepit = TEXT("/Game/Fantastic_Village_Pack/meshes/props/deco/SM_PROP_firepit.SM_PROP_firepit");
 	inline constexpr const TCHAR* Woodpile = TEXT("/Game/Fantastic_Village_Pack/meshes/props/deco/SM_PROP_firepit_woodpile.SM_PROP_firepit_woodpile");
 
-	// [18] Free Spells Niagara (UrtanoVFX): tail-slam shockwave, music notes on a SABAY beat, a burst when a house wakes
+	// [18] Free Spells Niagara (UrtanoVFX): tail-slam shockwave, a burst when a house wakes and at a won CALL
 	inline constexpr const TCHAR* FxShockwave = TEXT("/Game/Free_Spells/VFX_Niagara/NS_Free_Spells_Shockwave.NS_Free_Spells_Shockwave");
-	inline constexpr const TCHAR* FxNotes = TEXT("/Game/Free_Spells/VFX_Niagara/NS_Free_Spells_Buff_Notes.NS_Free_Spells_Buff_Notes");
 	inline constexpr const TCHAR* FxLevelUp = TEXT("/Game/Free_Spells/VFX_Niagara/NS_Free_Spells_LevelUp.NS_Free_Spells_LevelUp");
 
-	inline constexpr const TCHAR* All[] = { FxShockwave, FxNotes, FxLevelUp, Rock1, Rock2, Rock3, Rock4,
+	// every kid's pot and spoon (FANTASTIC - Village Pack)
+	inline constexpr const TCHAR* KidPot = TEXT("/Game/Fantastic_Village_Pack/meshes/props/food/SM_PROP_cookingpot_small.SM_PROP_cookingpot_small");
+	inline constexpr const TCHAR* KidSpoon = TEXT("/Game/Fantastic_Village_Pack/meshes/props/deco/SM_PROP_spoon_01.SM_PROP_spoon_01");
+
+	inline constexpr const TCHAR* All[] = { KidPot, KidSpoon, FxShockwave, FxLevelUp, Rock1, Rock2, Rock3, Rock4,
 		GrassA, GrassB, Fern, Plant, Flowers1, Flowers2, Tree1, Tree2, Tree4, Log, Bush1, Bush2, Broadleaf1, Broadleaf2,
 		GrassTall, Leafy, Rowboat, Paddle, Basket1, Basket2, Basket3, Bucket, Crate, Barrel, Fish, Sack, Coconut, BigPot,
 		Firepit, Woodpile };

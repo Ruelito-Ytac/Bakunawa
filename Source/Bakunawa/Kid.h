@@ -64,7 +64,8 @@ public:
 	UPROPERTY() TObjectPtr<USpringArmComponent> Arm;
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
 	UPROPERTY() TObjectPtr<USceneComponent> Body;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> Pot;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Pot;     // in the left hand
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Spoon;   // in the right hand
 
 	/** Body yaw in Godot radians (0 = facing the sea). */
 	float BodyYaw = 0.0f;
@@ -77,6 +78,5 @@ private:
 	void TickWalk(float Dt);
 	FVector Brain() const;
 	void SetBodyYaw(float Yaw);
-
-	float Punch = 0.0f;
+	void DriveAnim();
 };

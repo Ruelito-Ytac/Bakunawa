@@ -9,7 +9,7 @@ public class Bakunawa : ModuleRules
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
 		PublicDependencyModuleNames.AddRange(new string[] {
-			"Core", "CoreUObject", "Engine", "InputCore", "ProceduralMeshComponent", "Niagara"
+			"Core", "CoreUObject", "Engine", "InputCore", "ProceduralMeshComponent", "Niagara", "AnimationCore"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore", "RenderCore" });

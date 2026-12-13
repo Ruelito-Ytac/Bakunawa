@@ -1,7 +1,7 @@
 #include "Kid.h"
 #include "BakunawaGame.h"
+#include "KidAnim.h"
 #include "Mannequin.h"
-#include "Animation/AnimInstance.h"
 #include "Shapes.h"
 #include "Tune.h"
 #include "VillageGeo.h"
@@ -67,18 +67,13 @@ void AKid::Setup(ABakunawaGame* InGame, bool bInPlayer, const FString& InName, c
 	KidName = InName;
 	Color = InColor;
 
-	// UE mannequin in the kid's colour (Ana is Quinn), animated by ABP_Unarmed from the movement
+	// UE mannequin in the kid's colour (Ana is Quinn), animated natively (UKidAnim): a pot in the left hand,
+	// a spoon in the right that strikes it on every hit
 	USkeletalMeshComponent* Sk = GetMesh();
 	Mannequin::Dress(Sk, InName == TEXT("Ana"), KID_LOOK_M);
-	Sk->SetAnimInstanceClass(Mannequin::AnimClass());
-	if (UAnimInstance* A = Sk->GetAnimInstance())
-	{
-		A->RootMotionMode = ERootMotionMode::IgnoreRootMotion;   // the bang punch must not step the kid forward
-	}
+	Sk->SetAnimInstanceClass(UKidAnim::StaticClass());
 	Mannequin::Tint(Sk, this, Color);
-	// the pot hangs from the left hand (placed every tick), the right hand bangs it
-	Pot = Shapes::Cyl(this, Body, 0.17f, 0.14f, 0.16f, FVector(0.3, 0.8, -0.2),
-		Shapes::Lit(this, FLinearColor(0.55f, 0.57f, 0.6f), 0.35f, 0.8f));
+	KidPose::AddProps(Sk, Pot, Spoon);
 
 	if (bPlayer)
 	{
@@ -137,10 +132,9 @@ void AKid::TryHit(double TJudged)
 	{
 		return;
 	}
-	Punch = 1.0f;
-	if (UAnimInstance* A = GetMesh()->GetAnimInstance())
+	if (UKidAnim* A = Cast<UKidAnim>(GetMesh()->GetAnimInstance()))
 	{
-		A->PlaySlotAnimationAsDynamicMontage(Mannequin::Bang(), TEXT("DefaultSlot"), 0.05f, 0.15f, 1.8f);
+		A->Strike(false);
 	}
 	Game->KidAction(this, TJudged);
 }
@@ -213,9 +207,6 @@ void AKid::Tick(float Dt)
 	{
 		return;
 	}
-	Punch = MoveToward(Punch, 0.0f, Dt * 6.0f);
-	Pot->SetWorldLocation(GetMesh()->GetSocketLocation(TEXT("hand_l")) + FVector(0, 0, -10.0f + 6.0f * Punch));
-	Pot->SetRelativeRotation(FRotator(FMath::RadiansToDegrees(-0.6f * Punch), 0, 0));
 	while (Planned.Num() > 0 && Game->Clock >= Planned[0])
 	{
 		const double T = Planned[0];
@@ -239,6 +230,24 @@ void AKid::Tick(float Dt)
 		TickWalk(Dt);
 	}
 	bJumpPressed = false;
+	DriveAnim();
+}
+
+void AKid::DriveAnim()
+{
+	UKidAnim* A = Cast<UKidAnim>(GetMesh()->GetAnimInstance());
+	if (!A)
+	{
+		return;
+	}
+	const UCharacterMovementComponent* M = GetCharacterMovement();
+	FAnimDrive D;
+	D.Speed = float(FVector(M->Velocity.X, M->Velocity.Y, 0.0).Size());
+	D.bSwim = SwimT >= 0.0f;
+	D.bAir = !D.bSwim && !M->IsMovingOnGround();
+	D.bKnock = KnockT > 0.0f;
+	D.Hold = EAnimHold::Pot;
+	A->SetDrive(D);
 }
 
 void AKid::TickSwim(float Dt)

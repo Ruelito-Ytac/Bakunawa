@@ -19,7 +19,9 @@ namespace Mannequin
 	/** ABP_Unarmed: idle / walk / jog / jump driven by CharacterMovement. Has a full-body DefaultSlot. */
 	UClass* AnimClass();
 	UAnimSequence* Idle();
+	UAnimSequence* Walk();
 	UAnimSequence* Jog();
+	UAnimSequence* Fall();
 	/** The punch used for banging the pot. */
 	UAnimSequence* Bang();
 

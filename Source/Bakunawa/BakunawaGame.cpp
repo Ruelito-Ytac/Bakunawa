@@ -544,14 +544,6 @@ void ABakunawaGame::ResolveBeats()
 		{
 			Hd->Sabay(Count, bWithYou);
 		}
-		if (Count >= 2 && bWithYou)
-		{
-			// your SABAY: music notes rise from every kid who hit with you (bots-only beats stay quiet: hazards must read)
-			for (const FPendingHit& H : Hits)
-			{
-				Fx(Look::FxNotes, H.Kid->GPos() + FVector(0, 1.2, 0), 0.75f);
-			}
-		}
 	}
 }
 
@@ -643,6 +635,8 @@ void ABakunawaGame::Tick(float Dt)
 	UpdateBeat();
 	ResolveBeats();
 	FxGallery();
+	TickFx();
+	TickAnimGallery();
 	UpdateHazards(Dt);
 	PlanT -= Dt;
 	if (PlanT <= 0.0)

@@ -57,6 +57,18 @@ namespace Mannequin
 		return Cached(A, TEXT("/Game/Characters/Mannequins/Anims/Unarmed/MM_Idle.MM_Idle"));
 	}
 
+	UAnimSequence* Walk()
+	{
+		static TObjectPtr<UAnimSequence> A;
+		return Cached(A, TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Walk/MF_Unarmed_Walk_Fwd.MF_Unarmed_Walk_Fwd"));
+	}
+
+	UAnimSequence* Fall()
+	{
+		static TObjectPtr<UAnimSequence> A;
+		return Cached(A, TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Jump/MM_Fall_Loop.MM_Fall_Loop"));
+	}
+
 	UAnimSequence* Jog()
 	{
 		static TObjectPtr<UAnimSequence> A;
