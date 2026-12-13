@@ -8,6 +8,9 @@
 
 **Tech Stack:** Unreal Engine 5.9 C++ (AnimationCore two-bone IK, Niagara), Unreal Python editor scripting.
 
+**Status (2026-12-13):** executed on branch `look-pass-2` (Tasks 1-7); decisions taken while building are listed under
+"Execution notes" at the end. Changes from this plan: no music notes on SABAY beats (they buried the reads), no cheer during THE CALL (strikes must show).
+
 **Spec:** `docs/design.md` (look A · Painterly glow; gameplay reads first) + the user's request of 2026-12-13: "add these assets, improve the animation, add only what you need, most important is good ground textures". The user handed every how-decision to Claude ("go ahead, will go to your recommendations").
 
 ## Decisions (Claude's calls, user delegated)
