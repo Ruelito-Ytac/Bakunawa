@@ -1,0 +1,397 @@
+"""Creates Bakunawa's script-made assets (run inside Unreal, headless):
+
+    UnrealEditor-Cmd.exe <project> -run=pythonscript -script=Tools/make_assets.py -unattended
+
+Materials (all under /Game/Bakunawa/Materials), the empty map and the imported sounds.
+Re-running replaces everything it made.
+"""
+import os
+import unreal
+
+ROOT = "/Game/Bakunawa"
+MAT_DIR = ROOT + "/Materials"
+MAP_PATH = ROOT + "/Maps/Village"
+AUDIO_DIR = ROOT + "/Audio"
+SOUNDS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Sounds")
+
+mel = unreal.MaterialEditingLibrary
+eal = unreal.EditorAssetLibrary
+tools = unreal.AssetToolsHelpers.get_asset_tools()
+MP = unreal.MaterialProperty
+
+
+def log(msg):
+    unreal.log("[make_assets] " + msg)
+
+
+def new_material(name):
+    path = MAT_DIR + "/" + name
+    if eal.does_asset_exist(path):
+        eal.delete_asset(path)
+    return tools.create_asset(name, MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+
+
+def vparam(m, name, rgba, x=-600, y=0):
+    e = mel.create_material_expression(m, unreal.MaterialExpressionVectorParameter, x, y)
+    e.set_editor_property("parameter_name", name)
+    e.set_editor_property("default_value", unreal.LinearColor(*rgba))
+    return e
+
+
+def sparam(m, name, value, x=-600, y=0):
+    e = mel.create_material_expression(m, unreal.MaterialExpressionScalarParameter, x, y)
+    e.set_editor_property("parameter_name", name)
+    e.set_editor_property("default_value", value)
+    return e
+
+
+def node(m, cls, x, y, **props):
+    e = mel.create_material_expression(m, cls, x, y)
+    for k, v in props.items():
+        e.set_editor_property(k, v)
+    return e
+
+
+def link(a, a_out, b, b_in):
+    if not mel.connect_material_expressions(a, a_out, b, b_in):
+        raise RuntimeError("link failed: %s.%s -> %s.%s" % (a.get_name(), a_out, b.get_name(), b_in))
+
+
+def to_prop(e, out, prop):
+    if not mel.connect_material_property(e, out, prop):
+        raise RuntimeError("property link failed: %s.%s -> %s" % (e.get_name(), out, prop))
+
+
+def custom(m, x, y, code, inputs, out_type=unreal.CustomMaterialOutputType.CMOT_FLOAT3, desc="Custom"):
+    e = mel.create_material_expression(m, unreal.MaterialExpressionCustom, x, y)
+    e.set_editor_property("code", code)
+    e.set_editor_property("output_type", out_type)
+    e.set_editor_property("description", desc)
+    ins = []
+    for n in inputs:
+        ci = unreal.CustomInput()
+        ci.set_editor_property("input_name", n)
+        ins.append(ci)
+    e.set_editor_property("inputs", ins)
+    return e
+
+
+def finish(m):
+    mel.layout_material_expressions(m)
+    mel.recompile_material(m)
+    eal.save_loaded_asset(m)
+    log("saved " + m.get_path_name())
+
+
+def world_pos(m, x, y, exclude_offsets=False):
+    e = node(m, unreal.MaterialExpressionWorldPosition, x, y)
+    if exclude_offsets:
+        e.set_editor_property("world_position_shader_offset",
+                              unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
+    return e
+
+
+# ---------------------------------------------------------------- M_Lit
+def make_lit():
+    m = new_material("M_Lit")
+    col = vparam(m, "Color", (0.5, 0.5, 0.5, 1))
+    rough = sparam(m, "Roughness", 0.85, y=150)
+    metal = sparam(m, "Metallic", 0.0, y=250)
+    emis = vparam(m, "Emissive", (0, 0, 0, 1), y=350)
+    emis_k = sparam(m, "EmissiveStrength", 0.0, y=500)
+    rim_c = vparam(m, "RimColor", (1.0, 0.35, 0.2, 1), y=600)
+    rim_k = sparam(m, "RimStrength", 0.0, y=750)
+    rim_p = sparam(m, "RimPower", 3.0, y=850)
+    to_prop(col, "", MP.MP_BASE_COLOR)
+    to_prop(rough, "", MP.MP_ROUGHNESS)
+    to_prop(metal, "", MP.MP_METALLIC)
+    e_mul = node(m, unreal.MaterialExpressionMultiply, -300, 400)
+    link(emis, "", e_mul, "A")
+    link(emis_k, "", e_mul, "B")
+    fres = node(m, unreal.MaterialExpressionFresnel, -450, 800)
+    link(rim_p, "", fres, "ExponentIn")
+    r_mul = node(m, unreal.MaterialExpressionMultiply, -300, 700)
+    link(rim_c, "", r_mul, "A")
+    link(fres, "", r_mul, "B")
+    r_mul2 = node(m, unreal.MaterialExpressionMultiply, -200, 750)
+    link(r_mul, "", r_mul2, "A")
+    link(rim_k, "", r_mul2, "B")
+    add = node(m, unreal.MaterialExpressionAdd, -100, 500)
+    link(e_mul, "", add, "A")
+    link(r_mul2, "", add, "B")
+    to_prop(add, "", MP.MP_EMISSIVE_COLOR)
+    finish(m)
+
+
+# ---------------------------------------------------------------- M_Translucent
+def make_translucent():
+    m = new_material("M_Translucent")
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("two_sided", True)
+    col = vparam(m, "Color", (1, 1, 1, 0.3))
+    k = sparam(m, "Strength", 1.0, y=200)
+    mul = node(m, unreal.MaterialExpressionMultiply, -300, 0)
+    link(col, "", mul, "A")
+    link(k, "", mul, "B")
+    to_prop(mul, "", MP.MP_EMISSIVE_COLOR)
+    to_prop(col, "A", MP.MP_OPACITY)
+    finish(m)
+
+
+# ---------------------------------------------------------------- M_Unlit
+def make_unlit():
+    m = new_material("M_Unlit")
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    col = vparam(m, "Color", (1, 1, 1, 1))
+    k = sparam(m, "Strength", 1.0, y=200)
+    mul = node(m, unreal.MaterialExpressionMultiply, -300, 0)
+    link(col, "", mul, "A")
+    link(k, "", mul, "B")
+    to_prop(mul, "", MP.MP_EMISSIVE_COLOR)
+    finish(m)
+
+
+# ---------------------------------------------------------------- M_Moon
+MOON_CODE = r"""
+// Port of moon.gdshader: the bite circle slides in from the viewer's right as Bite goes 0 -> 1.
+// Rel = world offset from the moon's centre (cm); UE +Y = right, +Z = up as seen from the village.
+float2 lp = float2(Rel.y, Rel.z);
+float2 c = float2(lerp(2.05, 0.0, Bite), lerp(0.35, 0.0, Bite)) * Radius;
+float inside = 1.0 - smoothstep(Radius * 0.99, Radius * 1.03, length(lp - c));
+float3 lit = Col * Strength;
+return lerp(lit, Col * 0.07, inside * step(0.001, Bite));
+"""
+
+
+def make_moon():
+    m = new_material("M_Moon")
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    wp = world_pos(m, -900, 0)
+    op = node(m, unreal.MaterialExpressionObjectPositionWS, -900, 150)
+    sub = node(m, unreal.MaterialExpressionSubtract, -700, 50)
+    link(wp, "", sub, "A")
+    link(op, "", sub, "B")
+    col = vparam(m, "Col", (1.0, 0.96, 0.82, 1), y=250)
+    bite = sparam(m, "Bite", 0.0, y=400)
+    rad = sparam(m, "Radius", 1400.0, y=500)
+    k = sparam(m, "Strength", 6.0, y=600)
+    c = custom(m, -350, 200, MOON_CODE, ["Rel", "Bite", "Radius", "Col", "Strength"], desc="MoonBite")
+    link(sub, "", c, "Rel")
+    link(bite, "", c, "Bite")
+    link(rad, "", c, "Radius")
+    link(col, "", c, "Col")
+    link(k, "", c, "Strength")
+    to_prop(c, "", MP.MP_EMISSIVE_COLOR)
+    finish(m)
+
+
+# ---------------------------------------------------------------- M_Sea
+SEA_H = r"""
+// sea.gdshader height in Godot space: gx = UE Y / 100, gz = -UE X / 100.
+float gx = WP.y / 100.0;
+float gz = -WP.x / 100.0;
+return sin(gx * 0.09 + T * 0.8) + cos(gz * 0.07 + T * 0.6) + 0.5 * sin((gx + gz) * 0.21 + T * 1.7);
+"""
+SEA_N = r"""
+// World-space normal from the analytic slope of the big waves plus small ripples for moon glitter.
+float gx = WP.y / 100.0;
+float gz = -WP.x / 100.0;
+float k = 0.5 * 0.21 * cos((gx + gz) * 0.21 + T * 1.7);
+float dgx = Amp * (0.09 * cos(gx * 0.09 + T * 0.8) + k);
+float dgz = Amp * (-0.07 * sin(gz * 0.07 + T * 0.6) + k);
+// ripples
+float r1 = cos(gx * 1.7 + gz * 0.9 + T * 2.3);
+float r2 = cos(-gx * 1.1 + gz * 2.3 + T * 2.9);
+float r3 = cos(gx * 3.1 - gz * 1.9 + T * 3.7);
+dgx += Ripple * (1.7 * r1 - 1.1 * r2 + 0.6 * r3);
+dgz += Ripple * (0.9 * r1 + 2.3 * r2 - 0.4 * r3);
+// UE: dH/dY = dgx, dH/dX = -dgz
+return normalize(float3(dgz, -dgx, 1.0));
+"""
+
+
+def make_sea():
+    m = new_material("M_Sea")
+    m.set_editor_property("tangent_space_normal", False)
+    wp = world_pos(m, -1000, 0, exclude_offsets=True)
+    t = node(m, unreal.MaterialExpressionTime, -1000, 150)
+    amp = sparam(m, "Amp", 0.16, y=250)
+    rip = sparam(m, "Ripple", 0.035, y=350)
+    h = custom(m, -700, 0, SEA_H, ["WP", "T"], unreal.CustomMaterialOutputType.CMOT_FLOAT1, "SeaHeight")
+    link(wp, "", h, "WP")
+    link(t, "", h, "T")
+    # WPO = (0, 0, h * Amp * 100)
+    up = node(m, unreal.MaterialExpressionConstant3Vector, -700, 150,
+              constant=unreal.LinearColor(0, 0, 100, 0))
+    mul1 = node(m, unreal.MaterialExpressionMultiply, -500, 100)
+    link(h, "", mul1, "A")
+    link(amp, "", mul1, "B")
+    mul2 = node(m, unreal.MaterialExpressionMultiply, -350, 100)
+    link(mul1, "", mul2, "A")
+    link(up, "", mul2, "B")
+    to_prop(mul2, "", MP.MP_WORLD_POSITION_OFFSET)
+    # colour: mix(Deep, Tint, clamp(h * 0.25 + 0.5))
+    deep = vparam(m, "Deep", (0.02, 0.05, 0.10, 1), y=450)
+    tint = vparam(m, "Tint", (0.05, 0.10, 0.18, 1), y=600)
+    sat = custom(m, -500, 300, "return saturate(H * 0.25 + 0.5);", ["H"],
+                 unreal.CustomMaterialOutputType.CMOT_FLOAT1, "SeaMix")
+    link(h, "", sat, "H")
+    lerp = node(m, unreal.MaterialExpressionLinearInterpolate, -300, 450)
+    link(deep, "", lerp, "A")
+    link(tint, "", lerp, "B")
+    link(sat, "", lerp, "Alpha")
+    to_prop(lerp, "", MP.MP_BASE_COLOR)
+    n = custom(m, -500, 700, SEA_N, ["WP", "T", "Amp", "Ripple"], desc="SeaNormal")
+    link(wp, "", n, "WP")
+    link(t, "", n, "T")
+    link(amp, "", n, "Amp")
+    link(rip, "", n, "Ripple")
+    to_prop(n, "", MP.MP_NORMAL)
+    to_prop(sparam(m, "Roughness", 0.08, y=900), "", MP.MP_ROUGHNESS)
+    to_prop(sparam(m, "Metallic", 0.25, y=1000), "", MP.MP_METALLIC)
+    to_prop(sparam(m, "Specular", 0.9, y=1100), "", MP.MP_SPECULAR)
+    finish(m)
+
+
+# ---------------------------------------------------------------- M_Sky
+SKY_CODE = r"""
+// Gradient dome: Top above, Horizon at eye level, Below under the horizon, plus a glow around GlowDir.
+float e = Dir.z;
+float3 c = lerp(Horizon, Top, pow(saturate(e), 0.55));
+c = lerp(c, Below, saturate(-e * 6.0));
+float g = saturate(dot(Dir, normalize(GlowDir)));
+c += Glow * (pow(g, GlowSize) * 1.2 + pow(g, GlowSize * 0.06) * 0.35);
+// faint horizon band (the eclipse light low in the sky)
+c += Band * exp(-abs(e) * 14.0);
+return c;
+"""
+
+
+def make_sky():
+    m = new_material("M_Sky")
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    m.set_editor_property("is_sky", True)
+    wp = world_pos(m, -1000, 0)
+    cam = node(m, unreal.MaterialExpressionCameraPositionWS, -1000, 150)
+    sub = node(m, unreal.MaterialExpressionSubtract, -800, 50)
+    link(wp, "", sub, "A")
+    link(cam, "", sub, "B")
+    nrm = node(m, unreal.MaterialExpressionNormalize, -650, 50)
+    link(sub, "", nrm, "VectorInput")
+    top = vparam(m, "Top", (0.006, 0.012, 0.045, 1), y=200)
+    hor = vparam(m, "Horizon", (0.04, 0.06, 0.16, 1), y=350)
+    below = vparam(m, "Below", (0.004, 0.006, 0.014, 1), y=500)
+    glow = vparam(m, "Glow", (0.4, 0.45, 0.6, 1), y=650)
+    gdir = vparam(m, "GlowDir", (-0.98, 0.0, 0.19, 0), y=800)
+    gsize = sparam(m, "GlowSize", 60.0, y=950)
+    band = vparam(m, "Band", (0.02, 0.02, 0.05, 1), y=1050)
+    c = custom(m, -350, 300, SKY_CODE, ["Dir", "Top", "Horizon", "Below", "Glow", "GlowDir", "GlowSize", "Band"],
+               desc="SkyGradient")
+    for name, e in (("Dir", nrm), ("Top", top), ("Horizon", hor), ("Below", below), ("Glow", glow),
+                    ("GlowDir", gdir), ("GlowSize", gsize), ("Band", band)):
+        link(e, "", c, name)
+    to_prop(c, "", MP.MP_EMISSIVE_COLOR)
+    finish(m)
+
+
+# ---------------------------------------------------------------- PP_Painterly
+KUWAHARA = r"""
+// Generalized 4-quadrant Kuwahara: flattens detail into painted strokes, keeps edges.
+float2 uv = GetDefaultSceneTextureUV(Parameters, 14);
+float2 px = 1.0 / ViewSize;
+int R = (int)clamp(Radius, 1.0, 6.0);
+float3 mean[4]; float3 sq[4];
+for (int q = 0; q < 4; q++) { mean[q] = 0; sq[q] = 0; }
+float n = 0;
+for (int j = 0; j <= R; j++) {
+  for (int i = 0; i <= R; i++) {
+    float3 a = SceneTextureLookup(uv + float2(-i, -j) * px, 14, false).rgb;
+    float3 b = SceneTextureLookup(uv + float2( i, -j) * px, 14, false).rgb;
+    float3 c = SceneTextureLookup(uv + float2(-i,  j) * px, 14, false).rgb;
+    float3 d = SceneTextureLookup(uv + float2( i,  j) * px, 14, false).rgb;
+    mean[0] += a; sq[0] += a * a;
+    mean[1] += b; sq[1] += b * b;
+    mean[2] += c; sq[2] += c * c;
+    mean[3] += d; sq[3] += d * d;
+    n += 1;
+  }
+}
+float best = 1e9; float3 col = 0;
+for (int k = 0; k < 4; k++) {
+  float3 mu = mean[k] / n;
+  float3 v3 = abs(sq[k] / n - mu * mu);
+  float v = v3.r + v3.g + v3.b;
+  if (v < best) { best = v; col = mu; }
+}
+float3 src = SceneTextureLookup(uv, 14, false).rgb;
+return lerp(src, col, Strength);
+"""
+
+
+def make_painterly():
+    m = new_material("PP_Painterly")
+    m.set_editor_property("material_domain", unreal.MaterialDomain.MD_POST_PROCESS)
+    m.set_editor_property("blendable_location", unreal.BlendableLocation.BL_SCENE_COLOR_AFTER_TONEMAPPING)
+    # A SceneTexture node makes SceneTextureLookup available to the custom code.
+    st = node(m, unreal.MaterialExpressionSceneTexture, -900, 0,
+              scene_texture_id=unreal.SceneTextureId.PPI_POST_PROCESS_INPUT0)
+    vs = node(m, unreal.MaterialExpressionViewSize, -900, 200)
+    rad = sparam(m, "Radius", 3.0, y=300)
+    k = sparam(m, "Strength", 0.8, y=400)
+    c = custom(m, -400, 100, KUWAHARA, ["ViewSize", "Radius", "Strength", "Unused"], desc="Kuwahara")
+    link(vs, "", c, "ViewSize")
+    link(rad, "", c, "Radius")
+    link(k, "", c, "Strength")
+    link(st, "Color", c, "Unused")
+    to_prop(c, "", MP.MP_EMISSIVE_COLOR)
+    finish(m)
+
+
+# ---------------------------------------------------------------- map + sounds
+def make_map():
+    if eal.does_asset_exist(MAP_PATH):
+        log("map exists: " + MAP_PATH)
+        return
+    les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    if not les.new_level(MAP_PATH):
+        raise RuntimeError("new_level failed")
+    les.save_current_level()
+    log("saved map " + MAP_PATH)
+
+
+def import_sounds():
+    tasks = []
+    for f in sorted(os.listdir(SOUNDS)):
+        if not f.endswith(".wav"):
+            continue
+        t = unreal.AssetImportTask()
+        t.set_editor_property("filename", os.path.join(SOUNDS, f))
+        t.set_editor_property("destination_path", AUDIO_DIR)
+        t.set_editor_property("destination_name", "S_" + f[:-4].capitalize())
+        t.set_editor_property("automated", True)
+        t.set_editor_property("replace_existing", True)
+        t.set_editor_property("save", True)
+        tasks.append(t)
+    tools.import_asset_tasks(tasks)
+    for t in tasks:
+        log("imported " + ", ".join(t.get_editor_property("imported_object_paths")))
+
+
+def main():
+    for d in (MAT_DIR, ROOT + "/Maps", AUDIO_DIR):
+        eal.make_directory(d)
+    make_lit()
+    make_translucent()
+    make_unlit()
+    make_moon()
+    make_sea()
+    make_sky()
+    make_painterly()
+    import_sounds()
+    make_map()
+    log("ALL DONE")
+
+
+main()

@@ -1,0 +1,11 @@
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+Build/
+.superpowers/
+.vs/
+*.sln
+*.code-workspace
+Plugins/*/Binaries/
+Plugins/*/Intermediate/
