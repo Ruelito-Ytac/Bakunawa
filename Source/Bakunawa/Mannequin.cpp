@@ -1,6 +1,5 @@
 #include "Mannequin.h"
 #include "Shapes.h"
-#include "Animation/AnimInstance.h"
 #include "Animation/AnimSequence.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -33,24 +32,6 @@ namespace Mannequin
 			: Cached(Manny, TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
 	}
 
-	UClass* AnimClass()
-	{
-		static TObjectPtr<UClass> C;
-		if (!C)
-		{
-			C = LoadClass<UAnimInstance>(nullptr, TEXT("/Game/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed.ABP_Unarmed_C"));
-			if (C)
-			{
-				C->AddToRoot();
-			}
-			else
-			{
-				UE_LOG(LogTemp, Error, TEXT("Mannequin: missing ABP_Unarmed"));
-			}
-		}
-		return C;
-	}
-
 	UAnimSequence* Idle()
 	{
 		static TObjectPtr<UAnimSequence> A;
@@ -73,12 +54,6 @@ namespace Mannequin
 	{
 		static TObjectPtr<UAnimSequence> A;
 		return Cached(A, TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Jog/MF_Unarmed_Jog_Fwd.MF_Unarmed_Jog_Fwd"));
-	}
-
-	UAnimSequence* Bang()
-	{
-		static TObjectPtr<UAnimSequence> A;
-		return Cached(A, TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Attack/MM_Attack_01.MM_Attack_01"));
 	}
 
 	void Dress(USkeletalMeshComponent* C, bool bQuinn, float HeightM)

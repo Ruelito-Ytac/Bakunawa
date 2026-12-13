@@ -3,6 +3,7 @@
 #include "BakunawaGame.h"
 #include "KidAnim.h"
 #include "Mannequin.h"
+#include "Tune.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -13,19 +14,22 @@ namespace
 	{
 		const TCHAR* Name;
 		float Speed;    // cm/s
-		bool bAir;
+		bool bAir, bSwim, bKnock, bCheer, bCower;
+		EAnimHold Hold;
 		float Lead;     // seconds since the last strike at every whole second; < 0 = never strikes
 	};
 	const FPoseSpec POSES[] = {
-		{ TEXT("contact"), 0.0f, false, 0.065f },
-		{ TEXT("ready"), 0.0f, false, 0.42f },
-		{ TEXT("mid-stroke"), 0.0f, false, 0.025f },
-		{ TEXT("jog + contact"), 560.0f, false, 0.065f },
-		{ TEXT("walk relaxed"), 200.0f, false, -1.0f },
-		{ TEXT("idle relaxed"), 0.0f, false, -1.0f },
-		{ TEXT("air"), 0.0f, true, 0.42f },
+		{ TEXT("contact"), 0.0f, false, false, false, false, false, EAnimHold::Pot, 0.065f },
+		{ TEXT("ready"), 0.0f, false, false, false, false, false, EAnimHold::Pot, 0.42f },
+		{ TEXT("jog + contact"), 560.0f, false, false, false, false, false, EAnimHold::Pot, 0.065f },
+		{ TEXT("swim"), 0.0f, false, true, false, false, false, EAnimHold::Pot, -1.0f },
+		{ TEXT("knocked"), 0.0f, true, false, true, false, false, EAnimHold::Pot, -1.0f },
+		{ TEXT("cheer"), 0.0f, false, false, false, true, false, EAnimHold::Pot, 0.17f },
+		{ TEXT("cower"), 0.0f, false, false, false, false, true, EAnimHold::Pot, -1.0f },
+		{ TEXT("flee"), 700.0f, false, false, false, false, true, EAnimHold::Pot, -1.0f },
+		{ TEXT("drum"), 0.0f, false, false, false, false, false, EAnimHold::Drum, 0.065f },
 	};
-	constexpr float GALLERY_X = 56.0f, GALLERY_STEP = 1.5f, GALLERY_Z = 3.0f;   // Godot metres
+	constexpr float GALLERY_X = 54.0f, GALLERY_STEP = 1.6f, GALLERY_Z = 3.0f;   // Godot metres
 }
 
 void ABakunawaGame::BuildAnimGallery()
@@ -42,12 +46,17 @@ void ABakunawaGame::BuildAnimGallery()
 		Sk->RegisterComponent();
 		AddInstanceComponent(Sk);
 		Mannequin::Dress(Sk, I % 2 == 1, 1.65f);
-		Sk->SetWorldLocation(G2U(FVector(GALLERY_X + GALLERY_STEP * I, 0, GALLERY_Z)));
+		// the swimmer at a swimming kid's depth (feet 1 m under the surface) just off the beach
+		Sk->SetWorldLocation(G2U(POSES[I].bSwim ? FVector(GALLERY_X + GALLERY_STEP * I, Tune::SEA_Y - 1.0, -1.6)
+			: FVector(GALLERY_X + GALLERY_STEP * I, 0, GALLERY_Z)));
 		Sk->SetWorldRotation(FRotator(0, -90.0, 0));   // facing the sea like a kid on the shore
 		Sk->SetAnimInstanceClass(UKidAnim::StaticClass());
 		Mannequin::Tint(Sk, this, FLinearColor::MakeFromHSV8(uint8(I * 36), 150, 220));
-		TObjectPtr<UStaticMeshComponent> Pot, Spoon;
-		KidPose::AddProps(Sk, Pot, Spoon);
+		if (POSES[I].Hold == EAnimHold::Pot)
+		{
+			TObjectPtr<UStaticMeshComponent> Pot, Spoon;
+			KidPose::AddProps(Sk, Pot, Spoon);
+		}
 		GalleryMeshes.Add(Sk);
 		GalleryPh.Add(0.0);
 	}
@@ -74,13 +83,18 @@ void ABakunawaGame::TickAnimGallery()
 		FAnimDrive D;
 		D.Speed = S.Speed;
 		D.bAir = S.bAir;
+		D.bSwim = S.bSwim;
+		D.bKnock = S.bKnock;
+		D.bCheer = S.bCheer;
+		D.bCower = S.bCower;
+		D.Hold = S.Hold;
 		A->SetDrive(D);
 		if (S.Lead >= 0.0f)
 		{
 			const double Ph = FMath::Fmod(Clock + S.Lead, 0.5);
 			if (Ph < GalleryPh[I])
 			{
-				A->Strike(false);
+				A->Strike(int32((Clock + S.Lead) / 0.5) % 4 == 0);   // every 4th an accent (both hands on the drum)
 			}
 			GalleryPh[I] = Ph;
 		}

@@ -3,6 +3,7 @@
 #include "BakunawaPlayerController.h"
 #include "Look.h"
 #include "Kid.h"
+#include "KidAnim.h"
 #include "Serpent.h"
 #include "Mannequin.h"
 #include "Shapes.h"
@@ -138,10 +139,9 @@ void ABakunawaGame::OnBeat(int32 N)
 	}
 	BeatFlash = 1.0f;
 	DrumPunch = 1.0f;
-	if (Drummer)
+	if (UKidAnim* A = Drummer ? Cast<UKidAnim>(Drummer->GetAnimInstance()) : nullptr)
 	{
-		Drummer->PlayAnimation(Mannequin::Bang(), false);   // Lolo hits the drum on the beat
-		Drummer->SetPlayRate(1.8f);
+		A->Strike(bAccent);   // Lolo hits the drum on the beat (both hands on the accent)
 	}
 	Pending.FindOrAdd(N);
 	// the awake village bangs along
@@ -152,6 +152,10 @@ void ABakunawaGame::OnBeat(int32 N)
 		{
 			V.Hop = 1.0f;
 			Banging += 1;
+			if (UKidAnim* A = V.Skel ? Cast<UKidAnim>(V.Skel->GetAnimInstance()) : nullptr)
+			{
+				A->Strike(bAccent);
+			}
 		}
 	}
 	if (Banging > 0)
@@ -161,6 +165,13 @@ void ABakunawaGame::OnBeat(int32 N)
 	for (AKid* K : Kids)
 	{
 		K->OnBeat(Beat.BeatTime(Beat.NextN));
+		if (State == EMatchState::Spit)
+		{
+			if (UKidAnim* A = Cast<UKidAnim>(K->GetMesh()->GetAnimInstance()))
+			{
+				A->Strike(bAccent);   // the saved village bounces on the beat
+			}
+		}
 	}
 	if (State == EMatchState::Call && H)
 	{
@@ -688,6 +699,10 @@ void ABakunawaGame::SimLog()
 
 void ABakunawaGame::UpdateVillagers(float Dt)
 {
+	if (UKidAnim* A = Drummer ? Cast<UKidAnim>(Drummer->GetAnimInstance()) : nullptr)
+	{
+		A->Drive.bCheer = State == EMatchState::Spit;
+	}
 	for (FVillager& V : Villagers)
 	{
 		const FHouse& H = Houses[V.House];
@@ -715,27 +730,19 @@ void ABakunawaGame::UpdateVillagers(float Dt)
 			break;
 		}
 		V.Hop = MoveToward(V.Hop, 0.0f, Dt * 5.0f);
-		V.Node->SetWorldLocation(G2U(V.Pos + FVector(0, 0.35 * V.Hop, 0)));
-		if (V.Skel && V.Node->IsVisible())
+		V.Node->SetWorldLocation(G2U(V.Pos + FVector(0, 0.1 * V.Hop, 0)));   // a small hop: the spoon carries the bang now
+		if (UKidAnim* A = V.Skel && V.Node->IsVisible() ? Cast<UKidAnim>(V.Skel->GetAnimInstance()) : nullptr)
 		{
-			// jog clip while moving (sped up to the villager's speed so the feet don't slide), idle otherwise
 			const bool bMoving = V.State == EVillagerState::Walking || V.State == EVillagerState::Fleeing;
-			const float Rate = bMoving
-				? (V.State == EVillagerState::Fleeing ? 700.0f : 450.0f) / (Mannequin::JOG_CM_S * V.Skel->GetRelativeScale3D().X)
-				: 1.0f;
-			if (V.Anim != int32(bMoving) || !FMath::IsNearlyEqual(V.AnimRate, Rate))
-			{
-				V.Skel->PlayAnimation(bMoving ? Mannequin::Jog() : Mannequin::Idle(), true);
-				V.Skel->SetPlayRate(Rate);
-				V.Anim = int32(bMoving);
-				V.AnimRate = Rate;
-			}
-			V.Pot->SetWorldLocation(V.Skel->GetSocketLocation(TEXT("hand_l")) + FVector(0, 0, -8.0f));
+			FAnimDrive D;
+			D.Speed = bMoving ? (V.State == EVillagerState::Fleeing ? 700.0f : 450.0f) : 0.0f;
+			D.bCower = V.bFrozen || V.State == EVillagerState::Fleeing;   // still: hide behind the pot; moving: arms up
+			D.bCheer = State == EMatchState::Spit;
+			A->SetDrive(D);
 		}
 		if (V.State == EVillagerState::Banging)
 		{
 			V.Node->SetWorldRotation(FRotator(0, 0, 0));
-			V.Pot->SetRelativeRotation(FRotator(FMath::RadiansToDegrees(-0.7f * V.Hop), 0, 0));
 		}
 		else if (V.State == EVillagerState::Walking || V.State == EVillagerState::Fleeing)
 		{

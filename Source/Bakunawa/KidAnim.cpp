@@ -31,6 +31,12 @@ namespace
 	const FName NChest(TEXT("spine_05"));
 	const FName NUpperL(TEXT("upperarm_l")), NLowerL(TEXT("lowerarm_l")), NHandL(TEXT("hand_l"));
 	const FName NUpperR(TEXT("upperarm_r")), NLowerR(TEXT("lowerarm_r")), NHandR(TEXT("hand_r"));
+	const FName NPelvis(TEXT("pelvis")), NNeck(TEXT("neck_01"));
+	const FName NThighL(TEXT("thigh_l")), NCalfL(TEXT("calf_l")), NFootL(TEXT("foot_l"));
+	const FName NThighR(TEXT("thigh_r")), NCalfR(TEXT("calf_r")), NFootR(TEXT("foot_r"));
+	constexpr float DRUM_REACH = 36.0f;   // chest to the drum's side, mesh units (Lolo stands 0.35 m from it)
+
+	float Wave(float T, float Freq) { return FMath::Sin(T * Freq * UE_TWO_PI); }
 
 	FTransform RefCS(const FReferenceSkeleton& R, int32 I)
 	{
@@ -197,6 +203,14 @@ void FKidAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds)
 		SeenStrikes = K->Strikes;
 		SinceStrike = 0.0f;
 		bAccent = K->bAccent;
+		if (bAccent || (SeenStrikes & 1))
+		{
+			SinceR = 0.0f;
+		}
+		if (bAccent || !(SeenStrikes & 1))
+		{
+			SinceL = 0.0f;
+		}
 	}
 	if (const USkeletalMeshComponent* C = InAnimInstance->GetSkelMeshComponent())
 	{
@@ -206,10 +220,17 @@ void FKidAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds)
 
 void FKidAnimProxy::Update(float Dt)
 {
-	const float S = Drive.Speed / MeshScale;   // clip units
+	const float S = Drive.bSwim ? 0.0f : Drive.Speed / MeshScale;   // clip units; swimmers kick instead of walking
 	IdleT += Dt;
 	FallT += Dt;
 	SinceStrike += Dt;
+	SinceL += Dt;
+	SinceR += Dt;
+	SwimPhase = FMath::Frac(SwimPhase + Dt / 1.1f);
+	WSwim = FMath::FInterpTo(WSwim, Drive.bSwim ? 1.0f : 0.0f, Dt, 6.0f);
+	WKnock = FMath::FInterpTo(WKnock, Drive.bKnock ? 1.0f : 0.0f, Dt, 10.0f);
+	WCheer = FMath::FInterpTo(WCheer, Drive.bCheer ? 1.0f : 0.0f, Dt, 4.0f);
+	WCower = FMath::FInterpTo(WCower, Drive.bCower ? 1.0f : 0.0f, Dt, 6.0f);
 	WWalk = FMath::FInterpTo(WWalk, FMath::Clamp(S / 120.0f, 0.0f, 1.0f), Dt, 10.0f);
 	WJog = FMath::FInterpTo(WJog, FMath::Clamp((S - WALK_CM_S) / (JOG_CM_S - WALK_CM_S), 0.0f, 1.0f), Dt, 8.0f);
 	WAir = FMath::FInterpTo(WAir, Drive.bAir ? 1.0f : 0.0f, Dt, 9.0f);
@@ -227,7 +248,14 @@ bool FKidAnimProxy::Evaluate(FPoseContext& Output)
 		return true;
 	}
 	Locomotion(Output);
-	Arms(Output);
+	if (bRefOk)
+	{
+		FCSPose<FCompactPose> CS;
+		CS.InitPose(Output.Pose);
+		Body(CS);
+		Arms(CS);
+		FCSPose<FCompactPose>::ConvertComponentPosesToLocalPoses(MoveTemp(CS), Output.Pose);
+	}
 	return true;
 }
 
@@ -255,23 +283,90 @@ void FKidAnimProxy::Locomotion(FPoseContext& Output)
 	Output.Pose.NormalizeRotations();
 }
 
-void FKidAnimProxy::Arms(FPoseContext& Output)
+void FKidAnimProxy::Body(FCSPose<FCompactPose>& CS)
 {
-	if (!bRefOk || Drive.Hold != EAnimHold::Pot)
+	const FBoneContainer& BC = CS.GetPose().GetBoneContainer();
+	const FCompactPoseBoneIndex Pel = Index(BC, NPelvis);
+	const FCompactPoseBoneIndex Leg[2][3] = { { Index(BC, NThighL), Index(BC, NCalfL), Index(BC, NFootL) },
+		{ Index(BC, NThighR), Index(BC, NCalfR), Index(BC, NFootR) } };
+	if (Pel == INDEX_NONE || Leg[0][2] == INDEX_NONE || Leg[1][2] == INDEX_NONE)
 	{
 		return;
 	}
-	const FBoneContainer& BC = Output.Pose.GetBoneContainer();
+	const float Still = 1.0f - WWalk;
+	const float Bounce = SinceStrike < 0.35f ? FMath::Sin(UE_PI * SinceStrike / 0.35f) : 0.0f;
+	// degrees, + = lean back: swimmers lie forward, the knocked reel back, the frozen hunch
+	const float Pitch = -35.0f * WSwim + (16.0f + 6.0f * Wave(IdleT, 2.7f)) * WKnock - 24.0f * WCower * Still;
+	const float Drop = 22.0f * WCower * Still + 7.0f * Bounce * WCheer;   // crouch / bounce, cm
+	if (FMath::Abs(Pitch) < 0.2f && Drop < 0.2f && WSwim < 0.01f)
+	{
+		return;
+	}
+	const FTransform Feet[2] = { CS.GetComponentSpaceTransform(Leg[0][2]), CS.GetComponentSpaceTransform(Leg[1][2]) };
+	FTransform P = CS.GetComponentSpaceTransform(Pel);
+	P.SetRotation(FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(Pitch)) * P.GetRotation());
+	P.AddToTranslation(FVector(0, 0, -Drop));
+	CS.SafeSetCSBoneTransforms({ FBoneTransform(Pel, P) });
+	// a swimmer keeps the face out of the water, looking ahead
+	const FCompactPoseBoneIndex Neck = Index(BC, NNeck);
+	if (WSwim > 0.01f && Neck != INDEX_NONE)
+	{
+		FTransform N = CS.GetComponentSpaceTransform(Neck);
+		N.SetRotation(FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(30.0f * WSwim)) * N.GetRotation());
+		CS.SafeSetCSBoneTransforms({ FBoneTransform(Neck, N) });
+	}
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		if (Leg[Side][0] == INDEX_NONE || Leg[Side][1] == INDEX_NONE)
+		{
+			continue;
+		}
+		if (WSwim > 0.01f)
+		{
+			// flutter kick, the legs opposite
+			FTransform T = CS.GetComponentSpaceTransform(Leg[Side][0]);
+			const float Kick = 20.0f * WSwim * Wave(SwimPhase * 2.0f + (Side ? 0.5f : 0.0f), 1.0f);
+			T.SetRotation(FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(Kick)) * T.GetRotation());
+			CS.SafeSetCSBoneTransforms({ FBoneTransform(Leg[Side][0], T) });
+		}
+		else
+		{
+			// feet stay where the clip put them (the body crouched / bounced / hunched over them)
+			FTransform Th = CS.GetComponentSpaceTransform(Leg[Side][0]);
+			FTransform Ca = CS.GetComponentSpaceTransform(Leg[Side][1]);
+			FTransform Ft = CS.GetComponentSpaceTransform(Leg[Side][2]);
+			AnimationCore::SolveTwoBoneIK(Th, Ca, Ft, Ca.GetLocation() + FVector(0, 40, 0), Feet[Side].GetLocation(), false, 1.0, 1.0);
+			Ft.SetRotation(Feet[Side].GetRotation());
+			TArray<FBoneTransform, TInlineAllocator<3>> Out;
+			Out.Add(FBoneTransform(Leg[Side][0], Th));
+			Out.Add(FBoneTransform(Leg[Side][1], Ca));
+			Out.Add(FBoneTransform(Leg[Side][2], Ft));
+			CS.LocalBlendCSBoneTransforms(Out, 1.0f);
+		}
+	}
+}
+
+void FKidAnimProxy::Arms(FCSPose<FCompactPose>& CS)
+{
+	if (Drive.Hold == EAnimHold::None && WSwim + WKnock + WCheer + WCower < 0.01f)
+	{
+		return;
+	}
+	const FBoneContainer& BC = CS.GetPose().GetBoneContainer();
 	const FCompactPoseBoneIndex Ch = Index(BC, NChest);
-	const FCompactPoseBoneIndex Ul = Index(BC, NUpperL), Ll = Index(BC, NLowerL), Hl = Index(BC, NHandL);
-	const FCompactPoseBoneIndex Ur = Index(BC, NUpperR), Lr = Index(BC, NLowerR), Hr = Index(BC, NHandR);
-	if (Ch == INDEX_NONE || Ul == INDEX_NONE || Ll == INDEX_NONE || Hl == INDEX_NONE || Ur == INDEX_NONE || Lr == INDEX_NONE
-		|| Hr == INDEX_NONE)
+	const FCompactPoseBoneIndex Arm[2][3] = { { Index(BC, NUpperL), Index(BC, NLowerL), Index(BC, NHandL) },
+		{ Index(BC, NUpperR), Index(BC, NLowerR), Index(BC, NHandR) } };
+	if (Ch == INDEX_NONE)
 	{
 		return;
 	}
-	FCSPose<FCompactPose> CS;
-	CS.InitPose(Output.Pose);
+	for (const auto& A : Arm)
+	{
+		if (A[0] == INDEX_NONE || A[1] == INDEX_NONE || A[2] == INDEX_NONE)
+		{
+			return;
+		}
+	}
 	// torso frame: the chest's turn away from its reference pose; offsets in mesh axes (+X left, +Y forward, +Z up)
 	const FTransform Chest = CS.GetComponentSpaceTransform(Ch);
 	const FQuat Q = Chest.GetRotation() * RefChest.GetRotation().Inverse();
@@ -279,41 +374,77 @@ void FKidAnimProxy::Arms(FPoseContext& Output)
 	auto P = [&](const FVector& V) { return C + Q.RotateVector(V); };
 	auto D = [&](const FVector& V) { return Q.RotateVector(V.GetSafeNormal()); };
 
-	auto Solve = [&](FCompactPoseBoneIndex U, FCompactPoseBoneIndex L, FCompactPoseBoneIndex H, const KidPose::FHandFrame& Hand,
-		const FVector& Palm, const FQuat& Rot, const FVector& Elbow, float Alpha)
+	// Side 0 = left (s = +1, mesh +X), 1 = right (s = -1)
+	auto Solve = [&](int32 Side, const FVector& Palm, const FVector& Fd, const FVector& Ad, const FVector& Elbow, float Alpha)
 	{
-		FTransform UT = CS.GetComponentSpaceTransform(U);
-		FTransform LT = CS.GetComponentSpaceTransform(L);
-		FTransform HT = CS.GetComponentSpaceTransform(H);
+		if (Alpha < 0.01f)
+		{
+			return;
+		}
+		const KidPose::FHandFrame& Hand = Side == 0 ? HandL : HandR;
+		const FQuat Rot = Aim(Hand.F, Hand.A, Fd, Ad);
+		FTransform UT = CS.GetComponentSpaceTransform(Arm[Side][0]);
+		FTransform LT = CS.GetComponentSpaceTransform(Arm[Side][1]);
+		FTransform HT = CS.GetComponentSpaceTransform(Arm[Side][2]);
 		const FVector Wrist = Palm - Rot.RotateVector(Hand.Palm);
-		AnimationCore::SolveTwoBoneIK(UT, LT, HT, UT.GetLocation() + Elbow, Wrist, false, 1.0, 1.0);
+		AnimationCore::SolveTwoBoneIK(UT, LT, HT, UT.GetLocation() + Elbow * 30.0f, Wrist, false, 1.0, 1.0);
 		HT.SetRotation(Rot);
 		TArray<FBoneTransform, TInlineAllocator<3>> Out;
-		Out.Add(FBoneTransform(U, UT));
-		Out.Add(FBoneTransform(L, LT));
-		Out.Add(FBoneTransform(H, HT));
+		Out.Add(FBoneTransform(Arm[Side][0], UT));
+		Out.Add(FBoneTransform(Arm[Side][1], LT));
+		Out.Add(FBoneTransform(Arm[Side][2], HT));
 		CS.LocalBlendCSBoneTransforms(Out, Alpha);
 	};
 
-	// left hand: holds the pot by its lug, thumb up, the pot (bottom up) on the palm side toward the middle
-	const FVector PalmL = FMath::Lerp(FVector(24, 20, -42), FVector(31, 30, -18), WEngaged);
-	const FQuat RotL = Aim(HandL.F, HandL.A, D(FVector(0, 1, -0.25)), D(FVector(0, 0.2, 1)));
-	Solve(Ul, Ll, Hl, HandL, P(PalmL), RotL, D(FVector(1, -0.3, -1)) * 30.0f, 1.0f);
-
-	// right hand: spoon raised while banging, whipped down onto the pot's bottom on a strike
-	if (WEngaged > 0.01f)
+	if (Drive.Hold == EAnimHold::Pot)
 	{
-		const FTransform PotCS = PotGripL * CS.GetComponentSpaceTransform(Hl);
-		const FVector Bottom = PotCS.GetLocation();   // the pot's pivot is the centre of its bottom
-		const float Reach = SPOON_BOWL * SPOON_SCALE;
-		const FVector SpoonHit = D(FVector(1, 0.35, -0.25));
-		const FVector PalmHit = Bottom - SpoonHit * Reach;
-		const FQuat RotHit = Aim(HandR.F, HandR.A, D(FVector(0, 0.2, -1)), SpoonHit);
-		const FVector PalmUp = P(FVector(-24, 12, bAccent ? 44 : 36));   // above the head: reads from behind
-		const FQuat RotUp = Aim(HandR.F, HandR.A, D(FVector(0.6, 0.5, 0.25)), D(FVector(0.3, -0.2, 1)));
-		const float K = KidPose::StrikeOffset(SinceStrike);
-		Solve(Ur, Lr, Hr, HandR, FMath::Lerp(PalmUp, PalmHit, K), FQuat::Slerp(RotUp, RotHit, K),
-			D(FVector(-1, -0.2, -0.6)) * 30.0f, WEngaged);
+		// left hand: holds the pot by its lug, thumb up, the pot (bottom up) on the palm side toward the middle
+		const FVector PalmL = FMath::Lerp(FVector(24, 20, -42), FVector(31, 30, -18), WEngaged);
+		Solve(0, P(PalmL), D(FVector(0, 1, -0.25)), D(FVector(0, 0.2, 1)), D(FVector(1, -0.3, -1)), 1.0f);
+		// right hand: spoon raised while banging, whipped down onto the pot's bottom on a strike
+		if (WEngaged > 0.01f)
+		{
+			const FTransform PotCS = PotGripL * CS.GetComponentSpaceTransform(Arm[0][2]);
+			const FVector Bottom = PotCS.GetLocation();   // the pot's pivot is the centre of its bottom
+			const FVector SpoonHit = D(FVector(1, 0.35, -0.25));
+			const FVector PalmHit = Bottom - SpoonHit * (SPOON_BOWL * SPOON_SCALE);
+			const FVector PalmUp = P(FVector(-24, 12, bAccent ? 44 : 36));   // above the head: reads from behind
+			const float K = KidPose::StrikeOffset(SinceStrike);
+			const FVector Fd = FMath::Lerp(D(FVector(0.6, 0.5, 0.25)), D(FVector(0, 0.2, -1)), K);
+			const FVector Ad = FMath::Lerp(D(FVector(0.3, -0.2, 1)), SpoonHit, K);
+			Solve(1, FMath::Lerp(PalmUp, PalmHit, K), Fd, Ad, D(FVector(-1, -0.2, -0.6)), WEngaged);
+		}
 	}
-	FCSPose<FCompactPose>::ConvertComponentPosesToLocalPoses(MoveTemp(CS), Output.Pose);
+	else if (Drive.Hold == EAnimHold::Drum)
+	{
+		// Lolo: palms on the drum's side, pulled back between beats; one hand a beat, both on the accent
+		for (int32 Side = 0; Side < 2; ++Side)
+		{
+			const float S = Side == 0 ? 1.0f : -1.0f;
+			const float K = KidPose::StrikeOffset(Side == 0 ? SinceL : SinceR);
+			const FVector Palm = FMath::Lerp(FVector(S * 19, 14, -4), FVector(S * 14, DRUM_REACH, -24), K);
+			Solve(Side, P(Palm), D(FVector(0, 0.3, 1)), D(FVector(-S, 0, 0)), D(FVector(S, -0.2, -1)), 1.0f);
+		}
+	}
+
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		const float S = Side == 0 ? 1.0f : -1.0f;
+		// swimming: breaststroke-ish loops at the waterline, palms down
+		const float A = UE_TWO_PI * SwimPhase;
+		const FVector Swim(S * (8 + 15 * (1 - FMath::Cos(A))), 30 + 12 * FMath::Cos(A) - 8 * FMath::Sin(A), -16 + 3 * FMath::Sin(A));
+		Solve(Side, P(Swim), D(FVector(S * 0.3f, 1, -0.3f)), D(FVector(-S, 0, 0)), D(FVector(S, -0.2f, -0.5f)), WSwim);
+		// panic (thrown by the tail, or running home scared): arms up and flailing
+		const float W = IdleT * 2.3f + Side * 0.37f;
+		const FVector Up(S * (30 + 5 * Wave(W, 1.0f)), 6 + 5 * Wave(W, 1.3f), 40 + 7 * Wave(W, 0.8f));
+		Solve(Side, P(Up), D(FVector(S * 0.5f, 0.1f, 1)), D(FVector(0, -1, 0)), D(FVector(S, -0.3f, 0)), FMath::Max(WKnock, WCower * WWalk));
+		// cheer: arms up in a V, pumping on the beat
+		const float Pump = SinceStrike < 0.35f ? FMath::Sin(UE_PI * SinceStrike / 0.35f) : 0.0f;
+		const FVector Cheer(S * 24, 8, 44 + 8 * Pump);
+		Solve(Side, P(Cheer), D(FVector(S * 0.4f, 0.1f, 1)), D(FVector(0, -1, 0)), D(FVector(S, -0.2f, -0.3f)), WCheer);
+	}
+	// frozen in the dark: the pot held up in front of the face like a shield, the other hand over the head
+	const float Cower = WCower * (1.0f - WWalk);
+	Solve(0, P(FVector(22, 30, 16)), D(FVector(0, 1, -0.25)), D(FVector(0, 0.2, 1)), D(FVector(1, -0.3, -1)), Cower);
+	Solve(1, P(FVector(-8, 6, 30)), D(FVector(0.7, 0.7, 0)), D(FVector(0.7, -0.7, 0)), D(FVector(-1, 0.3, -0.3)), Cower);
 }

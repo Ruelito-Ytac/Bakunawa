@@ -246,6 +246,7 @@ void AKid::DriveAnim()
 	D.bSwim = SwimT >= 0.0f;
 	D.bAir = !D.bSwim && !M->IsMovingOnGround();
 	D.bKnock = KnockT > 0.0f;
+	D.bCheer = Game->State == EMatchState::Spit;
 	D.Hold = EAnimHold::Pot;
 	A->SetDrive(D);
 }

@@ -3,6 +3,7 @@
 #include "BakunawaPlayerController.h"
 #include "Dressing.h"
 #include "Kid.h"
+#include "KidAnim.h"
 #include "Look.h"
 #include "Mannequin.h"
 #include "Shapes.h"
@@ -241,7 +242,6 @@ void ABakunawaGame::BuildWorld()
 	MatWood = Shapes::Lit(this, FLinearColor(0.36f, 0.30f, 0.24f));
 	MatWall = Shapes::Lit(this, FLinearColor(0.40f, 0.33f, 0.24f));   // woven bamboo
 	MatRoof = Shapes::Lit(this, FLinearColor(0.24f, 0.19f, 0.13f));   // nipa thatch
-	MatPot = Shapes::Lit(this, FLinearColor(0.55f, 0.57f, 0.6f), 0.35f, 0.8f);
 	// painted ground (M_Ground: sand on the shore, dirt in the village, grass at the edges; world-aligned)
 	GroundMat = UMaterialInstanceDynamic::Create(Shapes::Load(TEXT("/Game/Bakunawa/Materials/M_Ground.M_Ground")), this);
 	// land (top at y=0, from the shore z=0 back to z=36)
@@ -280,12 +280,17 @@ void ABakunawaGame::BuildWorld()
 	Drummer = NewObject<USkeletalMeshComponent>(this);
 	Drummer->SetupAttachment(RootComponent);
 	Mannequin::Dress(Drummer, false, 1.75f);
-	Drummer->SetAnimationMode(EAnimationMode::AnimationSingleNode);
 	Drummer->RegisterComponent();
 	AddInstanceComponent(Drummer);
-	Drummer->SetWorldLocation(G2U(FVector(0, 0, 11.2)));
+	Drummer->SetWorldLocation(G2U(FVector(0, 0, 10.95)));   // 0.35 m from the drum's side: his palms reach it
 	Mannequin::Tint(Drummer, this, FLinearColor(0.55f, 0.5f, 0.45f));
-	Drummer->PlayAnimation(Mannequin::Idle(), true);
+	Drummer->SetAnimInstanceClass(UKidAnim::StaticClass());
+	if (UKidAnim* A = Cast<UKidAnim>(Drummer->GetAnimInstance()))
+	{
+		FAnimDrive D;
+		D.Hold = EAnimHold::Drum;
+		A->SetDrive(D);
+	}
 	AddLabel(TEXT("LOLO'S DRUM"), FVector(0, 3.0, 9.5), FLinearColor(1, 0.85f, 0.6f), 56);
 	// a warm lamp by the drum that pulses on every beat
 	DrumLight = AddComp<UPointLightComponent>(this, G2U(FVector(0, 3.2, 10.2)));
@@ -524,7 +529,6 @@ void ABakunawaGame::MakeVillager(int32 HouseIdx, int32 I)
 	FVillager V;
 	V.House = HouseIdx;
 	V.Tall = I == 0 ? 1.5f : 1.15f;
-	const float R = I == 0 ? 0.32f : 0.26f;
 	V.Node = NewObject<USceneComponent>(this);
 	V.Node->SetupAttachment(RootComponent);
 	V.Node->RegisterComponent();
@@ -534,11 +538,11 @@ void ABakunawaGame::MakeVillager(int32 HouseIdx, int32 I)
 	V.Skel = NewObject<USkeletalMeshComponent>(this);
 	V.Skel->SetupAttachment(V.Node);
 	Mannequin::Dress(V.Skel, (HouseIdx + I) % 2 == 1, I == 0 ? 1.8f : 1.3f);   // grown-up / child (V.Tall keeps the spike's label heights)
-	V.Skel->SetAnimationMode(EAnimationMode::AnimationSingleNode);
 	V.Skel->RegisterComponent();
 	AddInstanceComponent(V.Skel);
+	V.Skel->SetAnimInstanceClass(UKidAnim::StaticClass());
 	Mannequin::Tint(V.Skel, this, C);
-	V.Pot = Shapes::Cyl(this, V.Node, 0.13f * R / 0.26f, 0.11f * R / 0.26f, 0.12f * R / 0.26f, FVector(0.3, V.Tall * 0.5f, -0.25), MatPot);
+	KidPose::AddProps(V.Skel, V.Pot, V.Spoon);
 	V.Pos = H.Door;
 	V.Node->SetWorldLocation(G2U(V.Pos));
 	V.Node->SetVisibility(false, true);

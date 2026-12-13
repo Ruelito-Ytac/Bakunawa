@@ -66,10 +66,9 @@ struct FHouse
 struct FVillager
 {
 	USceneComponent* Node = nullptr;
-	USkeletalMeshComponent* Skel = nullptr;   // mannequin (idle / jog clips, no anim blueprint)
-	UStaticMeshComponent* Pot = nullptr;
-	int32 Anim = -1;                          // clip playing: 0 idle, 1 jog
-	float AnimRate = 0.0f;
+	USkeletalMeshComponent* Skel = nullptr;   // mannequin animated by UKidAnim (pot + spoon in hand)
+	TObjectPtr<UStaticMeshComponent> Pot;
+	TObjectPtr<UStaticMeshComponent> Spoon;
 	int32 House = 0;
 	EVillagerState State = EVillagerState::Home;
 	FVector Pos = FVector::ZeroVector;
@@ -320,7 +319,6 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> MatWood;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> MatWall;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> MatRoof;
-	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> MatPot;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> GroundMat;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> PlankMat;
 
