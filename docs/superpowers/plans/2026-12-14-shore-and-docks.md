@@ -104,8 +104,11 @@ Executed inline on `look-pass-2` (user: "go ahead"). Decisions taken while build
   - The beach sand on top is now Chromisu `T_dirt_lighted`, keeping the Fantastic gravel normal at 0.3.
   - The bank is pebbly `T_dirt_lighted_rocks`, mapped along the slope and lit as the slope; this also fixes the
     deferred "bank lit as flat ground" minor.
-  - The Chromisu grass was tried and dropped: it looks the same as the HandPainted grass at night and has no normal
-    map. Cost: none.
+  - The Chromisu grass was tried and dropped at first: it looks the same as the HandPainted grass at night and has no
+    normal map.
+  - Then the user asked for the pack's textures, so the village now uses Chromisu `T_dirt_clay` + `T_Grass`. The
+    HandPainted normals stay at 0.3. In shots it is smoother and more painterly than the cracked HandPainted dirt, and
+    the hazard circles read more clearly. Cost: less fine detail on the ground up close.
   - Checked in shots only, like the foam.
   - Rocks Stylized still has not arrived.
   Cost: the rocks are small and dark at night until the packs arrive. The swap is the Look.h paths and BuildShore's

@@ -404,9 +404,9 @@ FAB_TEX = {
     "TSand": "/Game/Handpainted_Grass_and_Ground_Textures/Dirt/T_dirt_lighted",
     "TBank": "/Game/Handpainted_Grass_and_Ground_Textures/Rocks/T_dirt_lighted_rocks",
     "TSandN": "/Game/Fantastic_Village_Pack/textures/T_ENV_TERRAIN_gravel_02_N",
-    "TDirt": "/Game/HandPaintedEnvironment/Assets/Landscape/Textures/Summer_textures/Ground_1_texture",
+    "TDirt": "/Game/Handpainted_Grass_and_Ground_Textures/Dirt/T_dirt_clay",
     "TDirtN": "/Game/HandPaintedEnvironment/Assets/Landscape/Textures/Summer_textures/Ground_1_normal",
-    "TGrass": "/Game/HandPaintedEnvironment/Assets/Landscape/Textures/Summer_textures/Grass_1",
+    "TGrass": "/Game/Handpainted_Grass_and_Ground_Textures/Grass/T_Grass",
     "TGrassN": "/Game/HandPaintedEnvironment/Assets/Landscape/Textures/Summer_textures/Grass_1_normal",
     "TNoise": "/Game/StyleHex_Studio/Shared_Resources/Free_Packs/Shared_Textures/Nosies/T_Noise_1_Mask",
     "TMacro": "/Game/StyleHex_Studio/Shared_Resources/Free_Packs/Shared_Textures/Nosies/T_Macro_Variation",
@@ -457,7 +457,7 @@ if (!top || bank > 0.99) { return VN; }   // the bank is lit as the slope it is
 float2 nS = Texture2DSample(TSandN, TSandNSampler, uvS).rg * 2.0 - 1.0;
 float2 nD = Texture2DSample(TDirtN, TDirtNSampler, uvD).rg * 2.0 - 1.0;
 float2 nG = Texture2DSample(TGrassN, TGrassNSampler, uvG).rg * 2.0 - 1.0;
-float2 n = lerp(lerp(nD, nG, grass), nS * SandNormalK, sandW) * NormalK * (1.0 - wet * 0.7);
+float2 n = lerp(lerp(nD * DirtNormalK, nG * GrassNormalK, grass), nS * SandNormalK, sandW) * NormalK * (1.0 - wet * 0.7);
 return normalize(lerp(normalize(float3(n.x, -n.y, 1.0)), VN, bank));
 """
 
@@ -532,7 +532,8 @@ def make_ground():
     world_mapped("M_Ground", GROUND_COLOR, GROUND_NORMAL,
                  ["TSand", "TSandN", "TBank", "TDirt", "TDirtN", "TGrass", "TGrassN", "TNoise", "TMacro"],
                  {"SandTo": 7.6, "GrassFrom": 31.0, "SandPale": 0.6, "DirtGrey": 0.35, "Bright": 1.5, "NormalK": 0.8,
-                  "BankTile": 1.6, "BankPale": 0.2, "BankBright": 0.7, "SandNormalK": 0.3},
+                  "BankTile": 1.6, "BankPale": 0.2, "BankBright": 0.7, "SandNormalK": 0.3,
+                  "DirtNormalK": 0.3, "GrassNormalK": 0.3},
                  {"SandTint": (1.0, 0.9, 0.72, 1), "DirtTint": (1.0, 0.9, 0.78, 1), "GrassTint": (0.9, 1.0, 0.85, 1)})
 
 

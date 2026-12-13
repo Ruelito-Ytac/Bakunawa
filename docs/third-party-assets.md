@@ -7,10 +7,10 @@ Fab (fab.com) under the Fab Standard License, downloaded into the user's library
 
 | Pack (Fab listing) | Author | Folder | Used for |
 |---|---|---|---|
-| Lowpoly Handpainted Environment | Yevheniia Yaremko | `Content/HandPaintedEnvironment` | ground dirt + grass textures, shore rocks, grass tufts, ferns, plants, flowers, trees, logs |
+| Lowpoly Handpainted Environment | Yevheniia Yaremko | `Content/HandPaintedEnvironment` | fine detail (normal maps) on the ground dirt + grass, shore rocks, grass tufts, ferns, plants, flowers, trees, logs |
 | FANTASTIC - Village Pack | Tidal Flask Studios | `Content/Fantastic_Village_Pack` | fine detail (normal map) on the beach sand, the docks (rope-railed wooden bridge pieces for the walkways, plank deck for the platforms, wooden posts as pilings, banded posts as mooring posts), tall grass, leafy plant, rowboats + paddles, the pot + spoon every kid and villager bangs (re-coloured light aluminium so they read at night), baskets, fish, buckets, crates, barrels, sacks, coconuts, cooking pot, fire pit, woodpile |
 | [18] Free Spells Niagara | UrtanoVFX | `Content/Free_Spells` | tail-slam shockwave, burst when a house wakes and on every kid when THE CALL works |
-| Handpainted Grass & Ground Textures Free | Chromisu | `Content/Handpainted_Grass_and_Ground_Textures` | beach sand on top of the shore, pebbly sand on the sloping bank into the sea |
+| Handpainted Grass & Ground Textures Free | Chromisu | `Content/Handpainted_Grass_and_Ground_Textures` | all the painted ground: beach sand on top of the shore, pebbly sand on the sloping bank into the sea, clay dirt in the village, grass at the edges and in patches |
 | FREE Stylized Forest Sample | StyleHex Studio | `Content/StyleHex_Studio` | ground noise, bushes, broadleaf trees |
 | Game Animation Sample (Epic) | Epic Games | not downloaded | not used |
 
