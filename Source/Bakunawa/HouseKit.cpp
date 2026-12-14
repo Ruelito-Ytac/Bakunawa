@@ -258,4 +258,44 @@ namespace HouseKit
 		}
 		return false;
 	}
+
+	FVector OutOf(const FVector& P, float Margin)
+	{
+		// the village a bot may be sent into (EscapePoint's own limits): no way out behind the back row or past the ends
+		constexpr double BACK_Z = 34.0, END_X = 40.0;
+		FVector2D Q(P.X, P.Z);
+		for (int32 Pass = 0; Pass < 4; ++Pass)
+		{
+			bool bMoved = false;
+			for (int32 I = 0; I < 12; ++I)
+			{
+				const FPlaced H = Place(I);
+				const FVector2D C(H.Centre.X, H.Centre.Z), M(Margin, Margin);
+				const FRect R{ C - H.Half - M, C + H.Half + M };
+				if (!R.Contains(Q))
+				{
+					continue;
+				}
+				const double SideZ = FMath::Min(Q.Y, BACK_Z);   // out a side, back inside the village
+				const FVector2D Exits[4] = { FVector2D(R.Lo.X - CORNER_OUT, SideZ), FVector2D(R.Hi.X + CORNER_OUT, SideZ),
+					FVector2D(Q.X, R.Lo.Y - CORNER_OUT), FVector2D(Q.X, R.Hi.Y + CORNER_OUT) };
+				int32 Best = -1;
+				for (int32 E = 0; E < 4; ++E)
+				{
+					const bool bInVillage = Exits[E].Y <= BACK_Z && FMath::Abs(Exits[E].X) <= END_X;
+					if (bInVillage && (Best < 0 || FVector2D::Distance(Q, Exits[E]) < FVector2D::Distance(Q, Exits[Best])))
+					{
+						Best = E;
+					}
+				}
+				Q = Exits[Best < 0 ? 2 : Best];   // the front is always in the village
+				bMoved = true;
+			}
+			if (!bMoved)
+			{
+				break;
+			}
+		}
+		return FVector(Q.X, P.Y, Q.Y);
+	}
 }

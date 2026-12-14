@@ -290,6 +290,77 @@ bool FBakunawaLogicHouseDetour::RunTest(const FString&)
 	return true;
 }
 
+// A bot's target inside a house (a slam's escape point can land on one) is moved just outside it, and a bot sent
+// there from any door arrives and settles instead of pressing against the wall (whole-branch review, Important 1).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLogicTargetsOutOfHouses, "Bakunawa.Logic.TargetsOutOfHouses", Pass3Flags)
+bool FBakunawaLogicTargetsOutOfHouses::RunTest(const FString&)
+{
+	const FVector Free(0, 0, 5.6);
+	TestTrue(TEXT("a free point stays"), HouseKit::OutOf(Free, 0.6f).Equals(Free));
+	TArray<FVector> Inside;
+	for (int32 I = 0; I < 12; ++I)
+	{
+		const HouseKit::FPlaced H = HouseKit::Place(I);
+		const FVector C(H.Centre.X, 0, H.Centre.Z);
+		Inside.Add(C);
+		Inside.Add(C + FVector(H.Half.X - 0.3, 0, 0));
+		Inside.Add(C - FVector(H.Half.X - 0.3, 0, 0));
+		Inside.Add(C + FVector(0, 0, H.Half.Y - 0.3));
+		Inside.Add(C - FVector(0, 0, H.Half.Y - 0.3));
+		Inside.Add(C + FVector(H.Half.X + 0.4, 0, 0));   // in the margin, not the house
+	}
+	Inside.Add(FVector(-10.46, 0, 18.98));   // the review's case: a slam at house 2's door
+	int32 Walks = 0, Stuck = 0;
+	FString FirstFail;
+	for (const FVector& Raw : Inside)
+	{
+		const FVector T = HouseKit::OutOf(Raw, 0.6f);
+		if (!TestFalse(FString::Printf(TEXT("(%.1f,%.1f) moved out of every house"), Raw.X, Raw.Z), HouseKit::InFootprint(T, 0.6f)))
+		{
+			continue;
+		}
+		TestTrue(FString::Printf(TEXT("(%.1f,%.1f) moved out the nearest way"), Raw.X, Raw.Z), FVector::Dist(Raw, T) < 6.5);   // not through the house (a Large is 9.3 deep)
+		for (int32 I = 0; I < 12; ++I)
+		{
+			FVector P = HouseKit::Place(I).Door;
+			if (I == 2)
+			{
+				P = FVector(-11.0, 0, 11.55);   // the review's bot, banging beside house 2's door
+			}
+			++Walks;
+			TArray<FVector> Trail;
+			for (int32 K = 0; K < 700; ++K)
+			{
+				const FVector W = HouseKit::Detour(P, T, 0.6f);
+				const FVector Step = W - P;
+				if (W.Equals(T) && Step.Size() < 0.35)
+				{
+					break;   // Brain's stop rule
+				}
+				P += Step.GetSafeNormal() * FMath::Min(0.25, Step.Size());
+				Trail.Add(P);
+			}
+			const bool bArrived = FVector::Dist(P, T) < 0.5f;
+			const bool bSettled = Trail.Num() < 40 || FVector::Dist(Trail.Last(), Trail[Trail.Num() - 40]) > 0.3f || bArrived;
+			if (!bArrived || !bSettled)
+			{
+				++Stuck;
+				if (FirstFail.IsEmpty())
+				{
+					FirstFail = FString::Printf(TEXT("door %d -> (%.1f,%.1f) [raw (%.1f,%.1f)] ended (%.1f,%.1f)"), I, T.X, T.Z, Raw.X, Raw.Z, P.X, P.Z);
+				}
+			}
+		}
+	}
+	if (!FirstFail.IsEmpty())
+	{
+		AddError(FirstFail);
+	}
+	TestTrue(TEXT("many walks"), Walks > 800);
+	TestEqual(TEXT("walks that stalled short of the target"), Stuck, 0);
+	return true;
+}
+
 // The StyleHex plants: a thick carpet of grass and flowers on the green ground outside the play area, only low tufts
 // inside it (spaced out, off every gameplay spot), and nothing from the other packs.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLookDenseFoliage, "Bakunawa.Look.DenseFoliage", Pass3Flags)

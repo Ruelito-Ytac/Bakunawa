@@ -363,6 +363,7 @@ FVector AKid::Brain() const
 	{
 		Target = *Esc;
 	}
+	Target = HouseKit::OutOf(Target, 0.6f);   // an escape point on a house: just outside it, not against its wall
 	const FVector P = GPos();
 	const FVector Way = VillageGeo::Waypoint(P, Target);
 	const FVector Wp = HouseKit::Detour(P, Way, 0.6f);   // round the houses

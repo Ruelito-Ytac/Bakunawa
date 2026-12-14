@@ -1054,6 +1054,12 @@ FString ABakunawaGame::PlayerPrompt() const
 
 void ABakunawaGame::Automation()
 {
+	if (SwimAt >= 0.0 && Clock >= SwimAt && Player)
+	{
+		SwimAt = -1.0;
+		Player->SwimLimit = 30.0f;
+		Grab(Player);   // where a tongue would throw you (clear of the docks)
+	}
 	if (CallShotBAt >= 0.0 && Clock >= CallShotBAt)
 	{
 		CallShotBAt = -1.0;

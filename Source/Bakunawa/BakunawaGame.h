@@ -147,6 +147,7 @@ public:
 	double SinceRise = 0.0;
 	float UserOffsetMs = 0.0f;
 	bool bCamFollow = false;
+	double SwimAt = -1.0;      // checks: -swimat=N flings the player into the sea at N s (shots of a swimmer)
 	FString Sim;               // "", "none", "ok", "good", "story", "menu"
 	/** What this level load plays (PlayMode::Resolve from -sim and the URL option ?mode=, or -mode= for test runs). */
 	EPlayMode Mode = EPlayMode::Match;

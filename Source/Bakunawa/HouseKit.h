@@ -38,4 +38,8 @@ namespace HouseKit
 	 *  with the shorter way round that From can see; from inside a grown footprint, the nearest point just outside.
 	 *  Near To a house's margin shrinks so a target close to a wall stays reachable. */
 	FVector Detour(const FVector& From, const FVector& To, float Margin);
+	/** A place a kid can stand at: P itself when it lies outside every footprint grown by Margin, else the nearest
+	 *  point just outside (Margin + 0.15), through the nearest side (repeated where houses stand close). A bot's target
+	 *  goes through this first, so an escape point that lands on a house cannot pin it against the wall. */
+	FVector OutOf(const FVector& P, float Margin);
 }

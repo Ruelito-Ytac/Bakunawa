@@ -74,6 +74,7 @@ void ABakunawaGame::ParseArgs()
 	}
 	Speed = FMath::Clamp(Speed, 0.1f, 20.0f);
 	bCamFollow = FParse::Param(Cmd, TEXT("camfollow"));
+	FParse::Value(Cmd, TEXT("swimat="), SwimAt);
 	bFxGallery = FParse::Param(Cmd, TEXT("fxgallery"));
 	bAnimGallery = FParse::Param(Cmd, TEXT("animgallery"));
 	FParse::Value(Cmd, TEXT("meshgallery="), MeshGallery, false);   // false: keep the commas
