@@ -68,6 +68,10 @@ bool FBakunawaLookDressingClear::RunTest(const FString&)
 	}
 	for (int32 K = 0; K < Dressing::Count; ++K)
 	{
+		if (K >= Dressing::Flag1 && K <= Dressing::Flag4)
+		{
+			continue;   // the paths' flagstones come from Paths::Stones (Bakunawa.Ground.Stones)
+		}
 		TestTrue(FString::Printf(TEXT("kind %d is used"), K), Kinds[K] > 0);
 	}
 	TestEqual(TEXT("same layout every run"), Dressing::Layout().Num(), Items.Num());

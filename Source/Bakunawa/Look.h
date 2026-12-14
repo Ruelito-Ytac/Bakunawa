@@ -14,6 +14,9 @@ namespace Look
 	inline constexpr const TCHAR* Rock3 = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Rock_3.Rock_3");
 	inline constexpr const TCHAR* Rock4 = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Rock_4.Rock_4");
 
+	// wooden fences along the village's sides (ground blend pass; Lowpoly Handpainted Environment)
+	inline constexpr const TCHAR* Fence = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Fence.Fence");
+
 	// a log to sit on (Lowpoly Handpainted Environment)
 	inline constexpr const TCHAR* Log = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Log.Log");
 

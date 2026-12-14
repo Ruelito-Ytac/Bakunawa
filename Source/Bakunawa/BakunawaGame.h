@@ -11,6 +11,8 @@
 #include "Story.h"
 #include "BakunawaGame.generated.h"
 
+class UTexture2D;
+
 DECLARE_LOG_CATEGORY_EXTERN(LogBakunawa, Log, All);
 
 class AKid;
@@ -247,6 +249,9 @@ private:
 	void BuildDressing();
 	/** One instanced, collision-free mesh component (set dressing). */
 	UInstancedStaticMeshComponent* AddInstanced(UStaticMesh* Mesh);
+	/** Bakes Paths::Field into the ground material's path mask (ground blend pass). */
+	void BakePathMask();
+	UPROPERTY() TObjectPtr<UTexture2D> PathMask;
 	void BuildMoon();
 	void BuildBell();
 	void BuildHouses();

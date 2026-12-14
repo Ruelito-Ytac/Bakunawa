@@ -1,4 +1,5 @@
 #include "Dressing.h"
+#include "Paths.h"
 #include "Ground.h"
 #include "HouseKit.h"
 #include "Story.h"
@@ -41,6 +42,16 @@ namespace Dressing
 			/* Woodpile   */ { Look::Woodpile,   0.9f,  false, 0.5f,  true },
 			/* Log        */ { Look::Log,        2.0f,  false, 1.0f,  true },
 			/* Coconut    */ { Look::Coconut,    0.2f,  false, 0.15f, true },
+			// the paths' flagstones: the shore's StyleHex stones flattened into slabs (Paths::TILE_M wide, TILE_THICK thick)
+			/* Flag1      */ { Look::Stone1,     1.25f, false, 0.3f,  false, false, 0.3f },
+			/* Flag2      */ { Look::Stone2,     1.25f, false, 0.3f,  false, false, 0.3f },
+			/* Flag3      */ { Look::Stone3,     1.25f, false, 0.3f,  false, false, 0.3f },
+			/* Flag4      */ { Look::Stone1,     1.25f, false, 0.3f,  false, false, 0.3f },
+			/* Pebble1    */ { Look::Stone1,     0.3f,  false, 0.15f, true },
+			/* Pebble2    */ { Look::Stone2,     0.3f,  false, 0.15f, true },
+			/* Rock1      */ { Look::Rock1,      0.7f,  false, 0.35f, true },
+			/* Rock3      */ { Look::Rock3,      0.7f,  false, 0.35f, true },
+			/* Fence      */ { Look::Fence,      1.85f, false, 0.3f,  true },    // 2.3 m in the pack, x0.8 like the houses
 		};
 		return Infos[Kind];
 	}
@@ -146,9 +157,9 @@ namespace Dressing
 
 			bool Try(int32 Kind, const FVector& P, float Scale, float Yaw = -1.0f)
 			{
-				if (!IsClear(P, FMath::Max(0.3f, Info(Kind).Radius * Scale)))
+				if (!IsClear(P, FMath::Max(0.3f, Info(Kind).Radius * Scale)) || Paths::Field(P.X, P.Z) >= 0.35f)
 				{
-					return false;
+					return false;   // nothing stands on a footpath (Paths.h)
 				}
 				// trees (no collision) stay where the follow camera can never be, or leaves fill the screen
 				const float Tall = Info(Kind).SizeM * Scale;
@@ -229,7 +240,7 @@ namespace Dressing
 				const bool bFlower = B.R.RandRange(0, 5) == 0;
 				const int32 Kind = bFlower ? B.Pick(Flowers) : B.Pick(Carpet);
 				const float Scale = B.R.FRandRange(0.8f, 1.3f);
-				if ((FMath::Abs(P.X) > 42.5f || P.Z > 36.5f) && Ground::GrassField(P.X, P.Z) >= 0.5f)
+				if ((FMath::Abs(P.X) > 42.5f || P.Z > 36.5f) && Ground::GrassAt(P.X, P.Z) >= 0.5f)
 				{
 					B.Try(Kind, P, Scale);
 				}
@@ -237,17 +248,108 @@ namespace Dressing
 		}
 
 		// inside the play area: only low tufts on the painted green patches, 2 m apart, off every gameplay spot
-		for (float Z = Ground::SAND_MAX_Z; Z <= 36.5f; Z += 2.4f)
+		for (float Z = Ground::SAND_MAX_Z; Z <= 36.5f; Z += 1.5f)
 		{
-			for (float X = -42.5f; X <= 42.5f; X += 2.4f)
+			for (float X = -42.5f; X <= 42.5f; X += 1.5f)
 			{
-				const FVector P(X + B.R.FRandRange(-0.15f, 0.15f), 0, Z + B.R.FRandRange(-0.15f, 0.15f));
-				const int32 Kind = B.Pick({ int32(SGrass3), int32(SGrass5) });
+				const FVector P(X + B.R.FRandRange(-0.3f, 0.3f), 0, Z + B.R.FRandRange(-0.3f, 0.3f));
+				const int32 Kind = B.Pick({ int32(SGrass3), int32(SGrass5), int32(SGrass3), int32(SFlower2) });
 				const float Scale = B.R.FRandRange(0.8f, 1.0f);
-				if (FMath::Abs(P.X) <= 42.5f && P.Z <= 36.5f && Ground::GrassField(P.X, P.Z) >= 0.6f)
+				if (FMath::Abs(P.X) <= 42.5f && P.Z <= 36.5f && Ground::GrassAt(P.X, P.Z) >= 0.6f)
 				{
 					B.Try(Kind, P, Scale);
 				}
+			}
+		}
+
+		// ground blend pass: every edge of the green in the play area (the painted grass's 0.5 line, the paths' sides
+		// included) gets a fringe of clumps, so grass meets dirt in tufts instead of a painted line; the odd rock sits in
+		// it. Cells of EDGE_CELL m: one whose corners straddle 0.5 holds the edge, and a clump goes at its middle.
+		constexpr float EDGE_CELL = 0.4f;
+		auto Low = [](int32 Kind, float Scale) { return FMath::Min(Scale, 0.6f / Info(Kind).SizeM); };   // knee-high at most
+		for (float Z = Ground::SAND_MAX_Z; Z <= 36.6f; Z += EDGE_CELL)
+		{
+			for (float X = -42.6f; X <= 42.6f; X += EDGE_CELL)
+			{
+				const float G00 = Ground::GrassAt(X, Z), G10 = Ground::GrassAt(X + EDGE_CELL, Z);
+				const float G01 = Ground::GrassAt(X, Z + EDGE_CELL), G11 = Ground::GrassAt(X + EDGE_CELL, Z + EDGE_CELL);
+				const float Lo = FMath::Min(FMath::Min(G00, G10), FMath::Min(G01, G11));
+				const float Hi = FMath::Max(FMath::Max(G00, G10), FMath::Max(G01, G11));
+				if (Lo >= 0.5f || Hi < 0.5f)
+				{
+					continue;
+				}
+				const FVector P(X + 0.5f * EDGE_CELL + B.R.FRandRange(-0.05f, 0.05f), 0, Z + 0.5f * EDGE_CELL + B.R.FRandRange(-0.05f, 0.05f));
+				const int32 Kind = B.R.RandRange(0, 6) == 0 ? B.Pick(Flowers) : B.Pick({ int32(SGrass1), int32(SGrass2), int32(SGrass4), int32(SGrass5) });
+				if (Ground::GrassAt(P.X, P.Z) >= 0.15f)   // a sharp corner can leave the cell's middle off the green
+				{
+					B.Try(Kind, P, Low(Kind, B.R.FRandRange(0.6f, 0.95f)));
+				}
+				// a second, fuller clump a step into the green
+				const FVector2D Up = FVector2D(G10 + G11 - G00 - G01, G01 + G11 - G00 - G10).GetSafeNormal();
+				if (B.R.FRand() < 0.6f && !Up.IsZero())
+				{
+					const int32 Full = B.Pick(Carpet);
+					B.Try(Full, P + FVector(Up.X, 0, Up.Y) * B.R.FRandRange(0.3f, 0.5f), Low(Full, B.R.FRandRange(0.8f, 1.1f)));
+				}
+				if (B.R.RandRange(0, 45) == 0)
+				{
+					B.Try(B.Pick({ int32(Rock1), int32(Rock3) }), P - FVector(Up.X, 0, Up.Y) * 0.35f, B.R.FRandRange(0.5f, 1.0f));
+				}
+			}
+		}
+		// stray tufts on the dirt just outside the green: the grass thins out instead of stopping
+		for (float Z = Ground::SAND_MAX_Z; Z <= 36.5f; Z += 1.0f)
+		{
+			for (float X = -42.5f; X <= 42.5f; X += 1.0f)
+			{
+				const FVector P(X + B.R.FRandRange(-0.4f, 0.4f), 0, Z + B.R.FRandRange(-0.4f, 0.4f));
+				const float G = Ground::GrassAt(P.X, P.Z);
+				if (G >= 0.12f && G < 0.45f && B.R.FRand() < 0.5f)
+				{
+					B.Try(B.Pick({ int32(SGrass3), int32(SGrass5) }), P, B.R.FRandRange(0.5f, 0.75f));
+				}
+			}
+		}
+		// small stones scattered along the paths' sides
+		for (const Paths::FSeg& S : Paths::Segments())
+		{
+			const FVector2D AB = S.B - S.A;
+			const float Len = AB.Size();
+			const bool bRound = Len < 1e-3f;
+			const float Around = bRound ? 2.0f * PI * S.HalfW : Len;
+			for (float T = 0.0f; T < Around; T += B.R.FRandRange(0.9f, 1.8f))
+			{
+				FVector2D At, Out;
+				if (bRound)
+				{
+					Out = FVector2D(FMath::Cos(T / S.HalfW), FMath::Sin(T / S.HalfW));
+					At = S.A + Out * S.HalfW;
+				}
+				else
+				{
+					const FVector2D Dir = AB / Len;
+					Out = FVector2D(-Dir.Y, Dir.X) * (B.R.FRand() < 0.5f ? -1.0f : 1.0f);
+					At = S.A + Dir * T + Out * S.HalfW;
+				}
+				if (B.R.FRand() < 0.5f)
+				{
+					const FVector2D P = At + Out * B.R.FRandRange(0.5f, 0.8f);
+					B.Try(B.Pick({ int32(Pebble1), int32(Pebble2) }), FVector(P.X, 0, P.Y), B.R.FRandRange(0.6f, 1.3f));
+				}
+			}
+		}
+		// wooden fences along the village's sides, outside the play area, open where the street and the walk leave
+		for (float S : { -1.0f, 1.0f })
+		{
+			for (float Z = 10.6f; Z + 1.85f <= 36.4f; Z += 1.85f)
+			{
+				const float Mid = Z + 0.925f;
+				if (FMath::Abs(Mid - 19.6f) < 2.2f)
+				{
+					continue;
+				}
+				B.Try(Fence, FVector(S * 43.3f, 0, Mid), 1.0f, B.R.FRandRange(-2.0f, 2.0f) + (S < 0.0f ? 180.0f : 0.0f));
 			}
 		}
 
@@ -301,9 +403,9 @@ namespace Dressing
 			}
 		}
 		// logs to sit on behind the beach, between the banging rows and the first houses
-		for (float X : { -28.0f, -16.0f, 15.0f, 27.0f })
+		for (float X : { -36.5f, 37.0f })   // benches by the street (they sat on the walk before it was a path)
 		{
-			B.Try(Log, FVector(X + B.R.FRandRange(-1.5f, 1.5f), 0, B.R.FRandRange(8.4f, 9.0f)), B.R.FRandRange(0.8f, 1.0f), B.R.FRandRange(-12.0f, 12.0f));
+			B.Try(Log, FVector(X + B.R.FRandRange(-0.3f, 0.3f), 0, B.R.FRandRange(21.8f, 22.0f)), B.R.FRandRange(0.8f, 0.9f), 90.0f + B.R.FRandRange(-8.0f, 8.0f));
 		}
 		// colourful trees (the reference picture): the land is cut into 16 m cells; about one cell in three is a
 		// coloured grove (red, pink or gold, from a hash of the cell), where most trees take that colour

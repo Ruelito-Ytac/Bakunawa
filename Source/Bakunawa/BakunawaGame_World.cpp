@@ -2,6 +2,7 @@
 #include "BakunawaGame.h"
 #include "BakunawaPlayerController.h"
 #include "Dressing.h"
+#include "Paths.h"
 #include "HouseKit.h"
 #include "Hills.h"
 #include "Kid.h"
@@ -18,6 +19,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Engine/Texture2D.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/PostProcessComponent.h"
 #include "Components/SkyLightComponent.h"
@@ -204,11 +206,47 @@ UProceduralMeshComponent* ABakunawaGame::MakeSea()
 	return Sea;
 }
 
+void ABakunawaGame::BakePathMask()
+{
+	// Paths::Field baked into a mask the ground material reads (TPath): trodden earth there, and no grass
+	const int32 W = FMath::RoundToInt(Paths::MASK_W * Paths::PX_PER_M), H = FMath::RoundToInt(Paths::MASK_H * Paths::PX_PER_M);
+	// sRGB colour, like the material's placeholder (Black): stored sRGB-encoded so the shader reads the field itself
+	UTexture2D* Tex = UTexture2D::CreateTransient(W, H, PF_B8G8R8A8, TEXT("T_PathMask"));
+	if (!Tex || !GroundMat)
+	{
+		return;
+	}
+	Tex->SRGB = true;
+	Tex->Filter = TF_Bilinear;
+	Tex->AddressX = TA_Clamp;
+	Tex->AddressY = TA_Clamp;
+	FTexture2DMipMap& Mip = Tex->GetPlatformData()->Mips[0];
+	FColor* Px = static_cast<FColor*>(Mip.BulkData.Lock(LOCK_READ_WRITE));
+	for (int32 J = 0; J < H; ++J)
+	{
+		for (int32 I = 0; I < W; ++I)
+		{
+			const float X = Paths::MASK_X0 + (I + 0.5f) / Paths::PX_PER_M, Z = Paths::MASK_Z0 + (J + 0.5f) / Paths::PX_PER_M;
+			const float F = Paths::Field(X, Z);
+			Px[J * W + I] = FLinearColor(F, F, F, 1.0f).ToFColor(true);
+		}
+	}
+	Mip.BulkData.Unlock();
+	Tex->UpdateResource();
+	PathMask = Tex;
+	GroundMat->SetTextureParameterValue(TEXT("TPath"), Tex);
+	GroundMat->SetScalarParameterValue(TEXT("PathX0"), Paths::MASK_X0);
+	GroundMat->SetScalarParameterValue(TEXT("PathZ0"), Paths::MASK_Z0);
+	GroundMat->SetScalarParameterValue(TEXT("PathW"), Paths::MASK_W);
+	GroundMat->SetScalarParameterValue(TEXT("PathH"), Paths::MASK_H);
+}
+
 void ABakunawaGame::BuildWorld()
 {
 	MatWood = Shapes::Lit(this, FLinearColor(0.36f, 0.30f, 0.24f));
-	// painted ground (M_Ground: sand on the shore, dirt in the village, grass at the edges; world-aligned)
-	GroundMat = UMaterialInstanceDynamic::Create(Shapes::Load(TEXT("/Game/Bakunawa/Materials/M_Ground.M_Ground")), this);
+	// painted ground (M_VillageGround: sand on the shore, dirt in the village, grass at the edges; world-aligned)
+	GroundMat = UMaterialInstanceDynamic::Create(Shapes::Load(TEXT("/Game/Bakunawa/Materials/M_VillageGround.M_VillageGround")), this);
+	BakePathMask();
 	// land (top at y=0, from the shore z=0 back to z=36)
 	Shapes::Box(this, nullptr, FVector(84, 4, 36), FVector(0, -2, 18), GroundMat, true);
 	BuildLand();
@@ -495,7 +533,12 @@ void ABakunawaGame::BuildDressing()
 {
 	UStaticMesh* Meshes[Dressing::Count] = {};
 	TArray<FTransform> Xf[Dressing::Count][Dressing::TINT_COUNT];   // per kind and leaf colour (only trees get a tint)
-	for (const Dressing::FDressItem& It : Dressing::Layout())
+	TArray<Dressing::FDressItem> Items = Dressing::Layout();
+	for (const Paths::FStone& S : Paths::Stones())   // the footpaths' flagstones, sunk (Paths.h)
+	{
+		Items.Add({ Dressing::Flag1 + S.Kind, S.PosG, S.YawDeg, S.Scale });
+	}
+	for (const Dressing::FDressItem& It : Items)
 	{
 		const Dressing::FKindInfo& K = Dressing::Info(It.Kind);
 		if (!Meshes[It.Kind])
@@ -511,12 +554,13 @@ void ABakunawaGame::BuildDressing()
 		const FBoxSphereBounds B = Meshes[It.Kind]->GetBounds();
 		const float Ref = K.bByHeight ? 2.0f * float(B.BoxExtent.Z) : 2.0f * float(FMath::Max(B.BoxExtent.X, B.BoxExtent.Y));
 		const float S = K.SizeM * It.Scale * 100.0f / FMath::Max(1.0f, Ref);
+		const float Sz = K.HeightM > 0.0f ? K.HeightM * It.Scale * 100.0f / FMath::Max(1.0f, 2.0f * float(B.BoxExtent.Z)) : S;
 		FVector P = G2U(It.PosG);
 		if (!K.bDense)
 		{
-			P.Z -= float(B.Origin.Z - B.BoxExtent.Z) * S;
+			P.Z -= float(B.Origin.Z - B.BoxExtent.Z) * Sz;
 		}
-		Xf[It.Kind][FMath::Clamp(It.Tint, 0, Dressing::TINT_COUNT - 1)].Add(FTransform(FRotator(0, It.YawDeg, 0), P, FVector(S)));
+		Xf[It.Kind][FMath::Clamp(It.Tint, 0, Dressing::TINT_COUNT - 1)].Add(FTransform(FRotator(0, It.YawDeg, 0), P, FVector(S, S, Sz)));
 	}
 	// leaf colours (StyleHex leaf material: "Color Base" low in the crown, "Color Top" high up, plus the light through
 	// the leaves): red, pink blossom, autumn gold
@@ -644,7 +688,22 @@ void ABakunawaGame::BuildHouses()
 		H.Pos = FVector(Tune::HOUSE_SPOTS[Si].X, 0, Tune::HOUSE_SPOTS[Si].Y);   // gameplay spot (bell reach)
 		H.Door = P.Door;
 		H.Need = Tune::WAKE_NEED;
-		H.Mark = Shapes::Disc(this, nullptr, Tune::WAKE_R, H.Door + FVector(0, 0.04, 0), Shapes::Flat(this, FLinearColor(0.6f, 0.7f, 1.0f, 0.10f)));
+		// where to bang: a dashed chalk ring on the ground (a filled disc read as a dark hole in daylight)
+		{
+			UInstancedStaticMeshComponent* Ring = AddInstanced(Shapes::CubeMesh());
+			Ring->SetMaterial(0, Shapes::Unlit(this, FLinearColor(1.0f, 0.93f, 0.78f), 0.4f));   // M_Unlit: instancing on
+			Ring->SetCastShadow(false);
+			constexpr int32 DASHES = 24;
+			for (int32 I = 0; I < DASHES; ++I)
+			{
+				const float A = 2.0f * PI * I / DASHES;
+				const FVector At = H.Door + FVector(FMath::Cos(A), 0.03, FMath::Sin(A)) * FVector(Tune::WAKE_R, 1.0, Tune::WAKE_R);
+				const FVector U = G2U(At);
+				const float Yaw = FMath::RadiansToDegrees(A);   // the radius points along Unreal yaw A + 90: a dash along the circle
+				Ring->AddInstance(FTransform(FRotator(0, Yaw, 0), U, FVector(0.55, 0.08, 0.01)), true);
+			}
+			H.Mark = Ring;
+		}
 		H.Zzz = AddLabel(TEXT("Zzz"), FVector(P.Centre.X, M.Height + 0.8f, P.Centre.Z), FLinearColor(0.75f, 0.85f, 1.0f), 110, true);
 		const int32 Hi = Houses.Add(H);
 		for (int32 I = 0; I < 2; ++I)

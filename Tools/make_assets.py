@@ -489,7 +489,7 @@ def make_painterly():
     finish(m)
 
 
-# ---------------------------------------------------------------- M_Ground / M_Planks (Fab pack textures)
+# ---------------------------------------------------------------- M_VillageGround / M_Planks (Fab pack textures)
 # World-aligned painted ground: sand along the shore (the villagers' banging rows stand on it), packed dirt in the
 # village, grass at the back, the sides and in patches. WP = absolute world position (cm); Godot z = -WP.x / 100 is
 # how far inland a point is, Godot |x| = |WP.y| / 100 how far from the village's centre line.
@@ -528,7 +528,17 @@ float pp = 0.5 + 0.22 * sin(gx * 0.19 + d * 0.13 + 0.4) + 0.16 * sin(gx * 0.07 -
 float back = smoothstep(31.0, 34.0, d + wob);
 float side = smoothstep(37.5, 40.5, ax + wob);
 float patch = smoothstep(0.62, 0.72, pp);
-float grass = saturate((max(max(back, side), patch) - 0.5) * 2.5 + 0.5 + (lG - lD) * 1.2);   // painted edges
+// the footpaths (Source/Bakunawa/Paths.h): Paths::Field baked into TPath over the rectangle PathX0, PathZ0, PathW,
+// PathH (metres; a vector parameter reaches a Custom node as float3, so four scalars);
+// Ground::GrassAt = the grass field with the paths cut out, the same as gF here
+float pathF = Texture2DSample(TPath, TPathSampler, float2((gx - PathX0) / PathW, (d - PathZ0) / PathH)).r;
+float gF = max(max(back, side), patch) * (1.0 - pathF);
+// ground blend pass: grass meets dirt in a narrow ragged line broken up at clump size (Dressing's edge fringe of
+// clumps stands on gF = 0.5), not a wide painted blur; the soil just outside the grass is darker
+float n3 = Texture2DSample(TNoise, TNoiseSampler, w / 2.3 + 0.71).r;
+float grass = saturate((gF - 0.5) * 7.0 + 0.5 + (n3 - 0.5) * 1.6 + (lG - lD) * 0.8);
+float rim = saturate(1.0 - abs(gF - 0.4) * 6.0) * (1.0 - grass);
+float path = saturate((pathF - 0.5) * 4.0 + 0.5 + (n3 - 0.5) * 1.2) * (1.0 - grass);
 float sandW = saturate((sand - 0.5) * 3.0 + 0.5 + (lS - lD) * 0.8);
 float wet = 1.0 - smoothstep(-0.95, -0.35, WP.z / 100.0 + (n2 - 0.5) * 0.25);   // the sand bank near the water
 // under the sea (-1.2 m) the sand is not a shiny wet film any more: seen through the clear water (look pass 4) a glossy
@@ -544,7 +554,12 @@ GROUND_COLOR = GROUND_MASKS + r"""
 float mac = Texture2DSample(TMacro, TMacroSampler, w / 23.0).r;
 cS = lerp(cS, lS * SandTint.rgb * 1.35, SandPale);
 cD = lerp(cD, lD * DirtTint.rgb * 1.2, DirtGrey);   // dusty, less orange: reads under blue moonlight
-float3 col = lerp(lerp(cD, cG * GrassTint.rgb, grass), cS, sandW);
+cD *= lerp(0.86, 1.08, n2);                         // trodden and bare patches
+float3 cP = lerp(cD, lD * float3(1.0, 0.95, 0.88), 0.45) * PathBright;   // the paths: packed earth, greyer, a little paler
+cG *= GrassTint.rgb * lerp(0.82, 1.06, n1);          // lusher and drier stretches of grass
+float3 col = lerp(lerp(cD, cG, grass), cP, path);
+col *= 1.0 - RimDark * rim;
+col = lerp(col, cS, sandW);
 float3 cB = Texture2DSample(TBank, TBankSampler, wb / BankTile).rgb;
 cB = lerp(cB, dot(cB, 0.333) * SandTint.rgb * 1.35, BankPale) * BankBright;
 col = lerp(col, cB, bank);
@@ -558,7 +573,7 @@ if (!top || bank > 0.99) { return VN; }   // the bank is lit as the slope it is
 float2 nS = Texture2DSample(TSandN, TSandNSampler, uvS).rg * 2.0 - 1.0;
 float2 nD = Texture2DSample(TDirtN, TDirtNSampler, uvD).rg * 2.0 - 1.0;
 float2 nG = Texture2DSample(TGrassN, TGrassNSampler, uvG).rg * 2.0 - 1.0;
-float2 n = lerp(lerp(nD * DirtNormalK, nG * GrassNormalK, grass), nS * SandNormalK, sandW) * NormalK * (1.0 - wet * 0.7);
+float2 n = lerp(lerp(lerp(nD * DirtNormalK, nG * GrassNormalK, grass), nD * DirtNormalK * 0.4, path), nS * SandNormalK, sandW) * NormalK * (1.0 - wet * 0.7);
 return normalize(lerp(normalize(float3(n.x, -n.y, 1.0)), VN, bank));
 """
 
@@ -577,12 +592,22 @@ return normalize(float3(n.y * NormalK, -n.x * NormalK, 1.0));
 """
 
 
+# texture parameters the game sets at run time, with their placeholder (the ground's path mask: a transient sRGB
+# texture baked from Paths::Field, ABakunawaGame::BakePathMask; black = no path)
+PARAM_TEX = {"TPath": "/Engine/EngineResources/Black"}
+
+
 def tex_objects(m, names, x=-1300):
     out = {}
     for i, n in enumerate(names):
-        t = unreal.load_asset(FAB_TEX[n])
+        t = unreal.load_asset(PARAM_TEX.get(n) or FAB_TEX[n])
         if not t:
-            raise RuntimeError("missing texture " + FAB_TEX[n])
+            raise RuntimeError("missing texture " + (PARAM_TEX.get(n) or FAB_TEX[n]))
+        if n in PARAM_TEX:
+            e = node(m, unreal.MaterialExpressionTextureObjectParameter, x, i * 120, texture=t)
+            e.set_editor_property("parameter_name", n)
+            out[n] = e
+            continue
         e = node(m, unreal.MaterialExpressionTextureObject, x, i * 120, texture=t)
         if t.get_editor_property("compression_settings") == unreal.TextureCompressionSettings.TC_NORMALMAP:
             e.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
@@ -630,9 +655,12 @@ def world_mapped(name, color_code, normal_code, textures, scalars, vectors):
 
 
 def make_ground():
-    world_mapped("M_Ground", GROUND_COLOR, GROUND_NORMAL,
-                 ["TSand", "TSandN", "TBank", "TDirt", "TDirtN", "TGrass", "TGrassN", "TNoise", "TMacro"],
-                 {"SandTo": 7.6, "SandPale": 0.6, "DirtGrey": 0.35, "Bright": 1.5, "NormalK": 0.8,
+    # M_VillageGround (was M_Ground until the ground blend pass, 2026-12-14: a stuck process held M_Ground's file)
+    world_mapped("M_VillageGround", GROUND_COLOR, GROUND_NORMAL,
+                 ["TSand", "TSandN", "TBank", "TDirt", "TDirtN", "TGrass", "TGrassN", "TNoise", "TMacro", "TPath"],
+                 {"SandTo": 7.6, "SandPale": 0.6, "DirtGrey": 0.42, "Bright": 1.5, "NormalK": 0.8,
+                  "PathBright": 1.1, "RimDark": 0.22,
+                  "PathX0": -48.0, "PathZ0": 4.0, "PathW": 96.0, "PathH": 36.0,   # Paths::MASK_*; the game sets them too
                   "BankTile": 1.6, "BankPale": 0.2, "BankBright": 0.7, "SandNormalK": 0.3,
                   "DirtNormalK": 0.3, "GrassNormalK": 0.3},
                  {"SandTint": (1.0, 0.9, 0.72, 1), "DirtTint": (1.0, 0.9, 0.78, 1), "GrassTint": (0.9, 1.0, 0.85, 1)})

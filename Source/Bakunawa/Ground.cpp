@@ -1,4 +1,5 @@
 #include "Ground.h"
+#include "Paths.h"
 
 namespace Ground
 {
@@ -13,5 +14,10 @@ namespace Ground
 		const float Side = FMath::SmoothStep(37.5f, 40.5f, FMath::Abs(X) + Wob);
 		const float Patch = FMath::SmoothStep(0.62f, 0.72f, P);
 		return FMath::Max3(Back, Side, Patch);
+	}
+
+	float GrassAt(float X, float Z)
+	{
+		return GrassField(X, Z) * (1.0f - Paths::Field(X, Z));
 	}
 }

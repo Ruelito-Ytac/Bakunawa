@@ -375,7 +375,7 @@ bool FBakunawaLookDenseFoliage::RunTest(const FString&)
 	}
 	const TArray<Dressing::FDressItem> Items = Dressing::Layout();
 	auto InPlay = [](const FVector& P) { return FMath::Abs(P.X) <= 42.5 && P.Z <= 36.5; };
-	int32 Carpet = 0, OffGreen = 0, TallInside = 0, OnSpot = 0, Crowded = 0;
+	int32 Carpet = 0, OffGreen = 0, TallInside = 0, OnSpot = 0;
 	TArray<FVector> Inside;
 	for (const Dressing::FDressItem& It : Items)
 	{
@@ -387,7 +387,8 @@ bool FBakunawaLookDenseFoliage::RunTest(const FString&)
 		if (Dressing::IsCarpet(It.Kind))
 		{
 			Carpet += InPlay(It.PosG) ? 0 : 1;
-			OffGreen += Ground::GrassField(It.PosG.X, It.PosG.Z) >= 0.45f ? 0 : 1;
+			// ground blend pass: the edge fringe and the stray tufts stand on and just outside the green (GrassAt 0.12+)
+			OffGreen += Ground::GrassAt(It.PosG.X, It.PosG.Z) >= 0.1f ? 0 : 1;
 		}
 		if (InPlay(It.PosG))
 		{
@@ -396,18 +397,12 @@ bool FBakunawaLookDenseFoliage::RunTest(const FString&)
 			Inside.Add(It.PosG);
 		}
 	}
-	for (int32 I = 0; I < Inside.Num(); ++I)
-	{
-		for (int32 J = I + 1; J < Inside.Num(); ++J)
-		{
-			Crowded += FVector::Dist(Inside[I], Inside[J]) < 2.0 ? 1 : 0;
-		}
-	}
 	TestTrue(FString::Printf(TEXT(">= 8000 grass + flower clumps outside the play area (%d)"), Carpet), Carpet >= 8000);
 	TestEqual(TEXT("carpet clumps off the green ground"), OffGreen, 0);
 	TestEqual(TEXT("plants taller than 0.6 m inside the play area"), TallInside, 0);
 	TestEqual(TEXT("plants on a gameplay spot inside the play area"), OnSpot, 0);
-	TestEqual(TEXT("plant pairs closer than 2 m inside the play area"), Crowded, 0);
+	// (look pass 3 kept the play area's tufts 2 m apart; the ground blend pass lines every grass edge with clumps
+	// instead: Bakunawa.Ground.Edges)
 	TestTrue(TEXT("some tufts inside the play area"), Inside.Num() > 20);
 	TestTrue(TEXT("GrassField: green behind the village"), Ground::GrassField(0, 45) >= 0.9f);
 	TestTrue(TEXT("GrassField: the plaza is bare"), Ground::GrassField(0, 9) < 0.5f);
