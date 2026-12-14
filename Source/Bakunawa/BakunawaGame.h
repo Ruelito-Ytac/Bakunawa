@@ -324,7 +324,6 @@ private:
 	UPROPERTY() TObjectPtr<USkyLightComponent> SkyLight;
 	UPROPERTY() TObjectPtr<UExponentialHeightFogComponent> Fog;
 	UPROPERTY() TObjectPtr<UPostProcessComponent> Post;
-	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> PaintMat;
 	UPROPERTY() TObjectPtr<UPointLightComponent> DrumLight;
 
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> MatWood;

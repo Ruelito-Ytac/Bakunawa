@@ -341,4 +341,27 @@ bool FBakunawaLookDenseFoliage::RunTest(const FString&)
 	return true;
 }
 
+// The clean grade that replaced the painterly filter: colour a bit richer than life, gentle contrast, a warm or cool
+// tint per time of day, never a wild swing; the chapter's fades hit both ends.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLookCleanGrade, "Bakunawa.Look.CleanGrade", Pass3Flags)
+bool FBakunawaLookCleanGrade::RunTest(const FString&)
+{
+	for (ETime T : { ETime::Morning, ETime::Afternoon, ETime::Dusk, ETime::Night })
+	{
+		for (float E : { 0.0f, 1.0f })
+		{
+			const DayLook::FLightSet L = DayLook::Preset(T, E);
+			const FString W = FString::Printf(TEXT("%s eaten %.0f"), DayLook::Name(T), E);
+			TestTrue(W + TEXT(": saturation 1.0..1.4"), L.Saturation >= 1.0f && L.Saturation <= 1.4f);
+			TestTrue(W + TEXT(": contrast 1.0..1.25"), L.Contrast >= 1.0f && L.Contrast <= 1.25f);
+			TestTrue(W + TEXT(": gain 0.8..1.2"), L.Gain.R >= 0.8f && L.Gain.R <= 1.2f && L.Gain.G >= 0.8f && L.Gain.G <= 1.2f && L.Gain.B >= 0.8f && L.Gain.B <= 1.2f);
+		}
+	}
+	TestTrue(TEXT("day colour is rich"), DayLook::Preset(ETime::Afternoon, 0.0f).Saturation >= 1.1f && DayLook::Preset(ETime::Morning, 0.0f).Saturation >= 1.1f);
+	const DayLook::FLightSet A = DayLook::Preset(ETime::Afternoon, 0.0f), N = DayLook::Preset(ETime::Night, 0.0f);
+	TestTrue(TEXT("Blend 0 = A"), FMath::IsNearlyEqual(DayLook::Blend(A, N, 0.0f).Saturation, A.Saturation));
+	TestTrue(TEXT("Blend 1 = B"), FMath::IsNearlyEqual(DayLook::Blend(A, N, 1.0f).Contrast, N.Contrast));
+	return true;
+}
+
 #endif

@@ -120,7 +120,8 @@ void ABakunawaGame::BuildEnv()
 	Fog->SetVolumetricFogExtinctionScale(0.6f);
 	Fog->SetVolumetricFogDistance(9000.0f);
 
-	// post: fixed exposure (no eye adaptation), bloom, painterly filter
+	// post: fixed exposure (no eye adaptation), soft bloom on the bright bits only, a light vignette; the colour grade
+	// is per time of day (UpdateLook). No painterly filter since look pass 4: the look is clean "realistic stylized".
 	Post = AddComp<UPostProcessComponent>(this);
 	Post->bUnbound = true;
 	FPostProcessSettings& S = Post->Settings;
@@ -131,20 +132,15 @@ void ABakunawaGame::BuildEnv()
 	S.bOverride_AutoExposureBias = true;
 	S.AutoExposureBias = 0.0f;
 	S.bOverride_BloomIntensity = true;
-	S.BloomIntensity = 0.9f;
+	S.BloomIntensity = 0.6f;
 	S.bOverride_BloomThreshold = true;
-	S.BloomThreshold = 0.6f;
+	S.BloomThreshold = 1.0f;
 	S.bOverride_VignetteIntensity = true;
-	S.VignetteIntensity = 0.55f;
+	S.VignetteIntensity = 0.3f;
 	S.bOverride_MotionBlurAmount = true;
 	S.MotionBlurAmount = 0.0f;
 	S.bOverride_FilmGrainIntensity = true;
 	S.FilmGrainIntensity = 0.0f;
-	if (UMaterialInterface* Pp = Shapes::Load(TEXT("/Game/Bakunawa/Materials/PP_Painterly.PP_Painterly")))
-	{
-		PaintMat = UMaterialInstanceDynamic::Create(Pp, this);
-		S.WeightedBlendables.Array.Add(FWeightedBlendable(1.0f, PaintMat));
-	}
 
 	// sky dome (900 m)
 	SkyMat = UMaterialInstanceDynamic::Create(Shapes::Load(TEXT("/Game/Bakunawa/Materials/M_Sky.M_Sky")), this);

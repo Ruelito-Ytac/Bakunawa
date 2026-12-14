@@ -58,6 +58,9 @@ namespace DayLook
 			L.SeaTint = Lerp(FLinearColor(0.05f, 0.10f, 0.18f), FLinearColor(0.14f, 0.03f, 0.05f), E);
 			L.SceneTint = Lerp(FLinearColor::White, FLinearColor(1.0f, 0.86f, 0.86f), E);
 			L.NightK = 1.0f;
+			L.Saturation = FMath::Lerp(1.12f, 1.2f, E);   // the red eats the colour less than it eats the light
+			L.Contrast = 1.08f;
+			L.Gain = FLinearColor(0.94f, 0.98f, 1.08f);   // cool moonlight
 			return L;
 		}
 
@@ -87,6 +90,9 @@ namespace DayLook
 			L.SeaDeep = FLinearColor(0.03f, 0.10f, 0.15f);
 			L.SeaTint = FLinearColor(0.10f, 0.28f, 0.34f);
 			L.NightK = 0.0f;
+			L.Saturation = 1.18f;
+			L.Contrast = 1.06f;
+			L.Gain = FLinearColor(1.05f, 1.0f, 0.95f);    // warm low sun
 			return L;
 		}
 
@@ -115,6 +121,9 @@ namespace DayLook
 			L.SeaDeep = FLinearColor(0.02f, 0.12f, 0.18f);
 			L.SeaTint = FLinearColor(0.06f, 0.34f, 0.42f);
 			L.NightK = 0.0f;
+			L.Saturation = 1.22f;
+			L.Contrast = 1.08f;
+			L.Gain = FLinearColor(1.02f, 1.0f, 0.97f);
 			return L;
 		}
 
@@ -147,6 +156,9 @@ namespace DayLook
 			L.SeaTint = FLinearColor(0.25f, 0.14f, 0.16f);
 			L.SceneTint = FLinearColor(1.0f, 0.95f, 0.92f);
 			L.NightK = 0.5f;
+			L.Saturation = 1.2f;
+			L.Contrast = 1.1f;
+			L.Gain = FLinearColor(1.06f, 0.98f, 0.94f);
 			return L;
 		}
 	}
@@ -201,6 +213,9 @@ namespace DayLook
 		L.SceneTint = C(A.SceneTint, B.SceneTint);
 		L.NightK = F(A.NightK, B.NightK);
 		L.Shafts = F(A.Shafts, B.Shafts);
+		L.Saturation = F(A.Saturation, B.Saturation);
+		L.Contrast = F(A.Contrast, B.Contrast);
+		L.Gain = C(A.Gain, B.Gain);
 		return L;
 	}
 

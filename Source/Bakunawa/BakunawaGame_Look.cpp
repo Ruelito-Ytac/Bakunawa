@@ -1,4 +1,4 @@
-// The eclipse look: everything that follows the MOON bar (moon, moonlight, sky, fog, sea) plus the
+// The eclipse look: everything that follows the MOON bar (moon, moonlight, sky, fog, sea), the colour grade, plus the
 // small per-frame motion (torch flicker, drum pulse, bell swing). Silver-blue -> violet -> blood red;
 // warm light means awake (torches, lit windows, the drum lamp).
 #include "BakunawaGame.h"
@@ -23,7 +23,6 @@ namespace Look
 	constexpr float WINDOW_CD = 10.0f;
 	constexpr float DRUM_CD = 6.0f;
 	constexpr float DRUM_BEAT_CD = 26.0f;
-	constexpr float PAINT = 0.8f;
 }
 
 void ABakunawaGame::UpdateLook(float Dt)
@@ -82,10 +81,13 @@ void ABakunawaGame::UpdateLook(float Dt)
 	S.bOverride_SceneColorTint = true;
 	S.SceneColorTint = L.SceneTint;
 	S.AutoExposureBias = L.Exposure;
-	if (PaintMat)
-	{
-		PaintMat->SetScalarParameterValue(TEXT("Strength"), Look::PAINT);
-	}
+	// the clean grade (look pass 4: no painterly filter): a little richer than life, gentle contrast, warm or cool
+	S.bOverride_ColorSaturation = true;
+	S.ColorSaturation = FVector4(1.0, 1.0, 1.0, L.Saturation);
+	S.bOverride_ColorContrast = true;
+	S.ColorContrast = FVector4(1.0, 1.0, 1.0, L.Contrast);
+	S.bOverride_ColorGain = true;
+	S.ColorGain = FVector4(L.Gain.R, L.Gain.G, L.Gain.B, 1.0);
 
 	for (FTorch& T : Torches)
 	{
