@@ -311,6 +311,22 @@ float g = saturate(dot(Dir, normalize(GlowDir)));
 c += Glow * (pow(g, GlowSize) * 1.2 + pow(g, GlowSize * 0.06) * 0.35);
 // faint horizon band (the eclipse light low in the sky)
 c += Band * exp(-abs(e) * 14.0);
+// the sun by day: a soft painted disc (SunCol is black at night; the moon is a mesh)
+float s = saturate(dot(Dir, normalize(SunDir)));
+c += SunCol * smoothstep(1.0 - SunSize * 1.6, 1.0 - SunSize, s);
+// painted clouds: two noise octaves projected on the dome above the horizon, drifting slowly
+if (Clouds > 0.001 && e > -0.05)
+{
+    float2 uv = Dir.xy / (e + 0.22) * 0.18 + float2(Time * 0.0035, Time * 0.0012);
+    float n = Texture2DSample(TNoise, TNoiseSampler, uv).r * 0.65
+            + Texture2DSample(TNoise, TNoiseSampler, uv * 2.7 + 0.31).r * 0.35;
+    float edge = 1.0 - Clouds;
+    float cov = smoothstep(edge, edge + 0.16, n) * smoothstep(-0.03, 0.14, e);
+    float shade = lerp(0.72, 1.0, smoothstep(0.0, 0.3, n - edge));            // darker, flatter undersides
+    float lit = 0.8 + 0.35 * pow(s, 4.0);                                   // brighter toward the sun
+    float3 cc = CloudCol * (0.35 + 0.75 * dot(Horizon, float3(0.3, 0.5, 0.2))) * shade * lit;
+    c = lerp(c, cc, cov * 0.92);
+}
 return c;
 """
 
@@ -334,10 +350,20 @@ def make_sky():
     gdir = vparam(m, "GlowDir", (-0.98, 0.0, 0.19, 0), y=800)
     gsize = sparam(m, "GlowSize", 60.0, y=950)
     band = vparam(m, "Band", (0.02, 0.02, 0.05, 1), y=1050)
-    c = custom(m, -350, 300, SKY_CODE, ["Dir", "Top", "Horizon", "Below", "Glow", "GlowDir", "GlowSize", "Band"],
+    sdir = vparam(m, "SunDir", (-0.5, 0.5, 0.7, 0), y=1200)
+    scol = vparam(m, "SunCol", (0, 0, 0, 1), y=1350)
+    ssize = sparam(m, "SunSize", 0.0006, y=1500)
+    clouds = sparam(m, "Clouds", 0.0, y=1600)
+    ccol = vparam(m, "CloudCol", (1, 1, 1, 1), y=1700)
+    time = node(m, unreal.MaterialExpressionTime, -650, 1850)
+    tex = tex_objects(m, ["TNoise"], x=-650)
+    c = custom(m, -350, 300, SKY_CODE, ["Dir", "Top", "Horizon", "Below", "Glow", "GlowDir", "GlowSize", "Band",
+                                        "SunDir", "SunCol", "SunSize", "Clouds", "CloudCol", "Time", "TNoise"],
                desc="SkyGradient")
     for name, e in (("Dir", nrm), ("Top", top), ("Horizon", hor), ("Below", below), ("Glow", glow),
-                    ("GlowDir", gdir), ("GlowSize", gsize), ("Band", band)):
+                    ("GlowDir", gdir), ("GlowSize", gsize), ("Band", band), ("SunDir", sdir), ("SunCol", scol),
+                    ("SunSize", ssize), ("Clouds", clouds), ("CloudCol", ccol), ("Time", time),
+                    ("TNoise", tex["TNoise"])):
         link(e, "", c, name)
     to_prop(c, "", MP.MP_EMISSIVE_COLOR)
     finish(m)

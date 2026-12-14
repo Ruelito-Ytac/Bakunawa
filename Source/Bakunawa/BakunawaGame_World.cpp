@@ -73,6 +73,11 @@ void ABakunawaGame::ParseArgs()
 	bCamFollow = FParse::Param(Cmd, TEXT("camfollow"));
 	bFxGallery = FParse::Param(Cmd, TEXT("fxgallery"));
 	bAnimGallery = FParse::Param(Cmd, TEXT("animgallery"));
+	FString Tod;
+	if (FParse::Value(Cmd, TEXT("tod="), Tod) && !DayLook::Parse(Tod, TimeOfDay))
+	{
+		UE_LOG(LogBakunawa, Warning, TEXT("-tod=%s: not morning|afternoon|dusk|night, staying at night"), *Tod);
+	}
 	if (!ShotDir.IsEmpty())
 	{
 		ShotDir = FPaths::ConvertRelativePathToFull(ShotDir);
@@ -144,7 +149,7 @@ void ABakunawaGame::BuildEnv()
 
 	// stars: 420 at 700 m (beyond the fog cutoff), same spread as the spike's 420 m shell
 	StarMat = Shapes::Unlit(this, FLinearColor(0.85f, 0.88f, 1.0f), 4.0f);
-	UInstancedStaticMeshComponent* Stars = AddComp<UInstancedStaticMeshComponent>(this);
+	Stars = AddComp<UInstancedStaticMeshComponent>(this);
 	Stars->SetStaticMesh(Shapes::SphereMesh());
 	Stars->SetMaterial(0, StarMat);
 	NoLumenCard(Stars);

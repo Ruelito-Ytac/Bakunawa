@@ -6,6 +6,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "BeatClock.h"
+#include "DayLook.h"
 #include "BakunawaGame.generated.h"
 
 DECLARE_LOG_CATEGORY_EXTERN(LogBakunawa, Log, All);
@@ -145,6 +146,8 @@ public:
 	float UserOffsetMs = 0.0f;
 	bool bCamFollow = false;
 	FString Sim;               // "", "none", "ok", "good"
+	/** The light: night for the match; -tod=morning|afternoon|dusk|night for shots (and the chapter's day). */
+	DayLook::ETime TimeOfDay = DayLook::ETime::Night;
 
 	UPROPERTY() TArray<TObjectPtr<AKid>> Kids;
 	UPROPERTY() TObjectPtr<AKid> Player;
@@ -309,6 +312,7 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> SkyMat;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> SeaMat;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> StarMat;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Stars;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> FlameMat;
 	UPROPERTY() TObjectPtr<UDirectionalLightComponent> MoonLight;
 	UPROPERTY() TObjectPtr<USkyLightComponent> SkyLight;
