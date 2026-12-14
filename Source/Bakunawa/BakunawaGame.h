@@ -200,6 +200,10 @@ private:
 	/** -animgallery: posed mannequins in a lit row east of the village (BakunawaGame_Gallery.cpp). */
 	void BuildAnimGallery();
 	void TickAnimGallery();
+	/** -meshgallery=HouseSmall,HouseBaker (Look::Named names, or /Game paths): each mesh four times (Unreal yaw 0/90/180/270) in a row east of the village,
+	 *  one row per mesh at Godot z = 10, 34, 58, ... starting at x = 80, 16 m apart (house measuring shots). */
+	void BuildMeshGallery();
+	FString MeshGallery;
 	bool bAnimGallery = false;
 	UPROPERTY() TArray<TObjectPtr<USkeletalMeshComponent>> GalleryMeshes;
 	TArray<double> GalleryPh;

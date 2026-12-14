@@ -65,10 +65,28 @@ namespace Look
 	inline constexpr const TCHAR* DockPiling = TEXT("/Game/Fantastic_Village_Pack/meshes/props/construction/SM_PROP_wall_wood_post_03.SM_PROP_wall_wood_post_03");
 	inline constexpr const TCHAR* DockMooring = TEXT("/Game/Fantastic_Village_Pack/meshes/props/construction/SM_PROP_wall_wood_post_01.SM_PROP_wall_wood_post_01");
 
-	inline constexpr const TCHAR* All[] = { DockBridge, DockDeck, DockPiling, DockMooring, KidPot, KidSpoon, FxShockwave, FxLevelUp, Rock1, Rock2, Rock3, Rock4,
+	// village houses, door lanterns and the two landmark mills (Lowpoly Handpainted Environment); HouseKit.h fits them
+	inline constexpr const TCHAR* HouseSmall = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Small_house.Small_house");
+	inline constexpr const TCHAR* HouseBaker = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Baker_house.Baker_house");
+	inline constexpr const TCHAR* HouseLarge = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Large_house.Large_house");
+	inline constexpr const TCHAR* HouseTavern = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Tavern.Tavern");
+	inline constexpr const TCHAR* HouseWitch = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Witch_house.Witch_house");
+	inline constexpr const TCHAR* Lamppost = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Lamppost.Lamppost");
+	inline constexpr const TCHAR* Mill = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Mill.Mill");
+	inline constexpr const TCHAR* MillWings = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Mill_wings.Mill_wings");
+	inline constexpr const TCHAR* Woodmill = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Woodmill.Woodmill");
+
+	inline constexpr const TCHAR* All[] = { HouseSmall, HouseBaker, HouseLarge, HouseTavern, HouseWitch, Lamppost, Mill, MillWings, Woodmill,
+		DockBridge, DockDeck, DockPiling, DockMooring, KidPot, KidSpoon, FxShockwave, FxLevelUp, Rock1, Rock2, Rock3, Rock4,
 		GrassA, GrassB, Fern, Plant, Flowers1, Flowers2, Tree1, Tree2, Tree4, Log, Bush1, Bush2, Broadleaf1, Broadleaf2,
 		GrassTall, Leafy, Rowboat, Paddle, Basket1, Basket2, Basket3, Bucket, Crate, Barrel, Fish, Sack, Coconut, BigPot,
 		Firepit, Woodpile };
+
+	/** Debug lookups by name (-meshgallery=HouseSmall,...). */
+	struct FNamed { const TCHAR* Name; const TCHAR* Path; };
+	inline constexpr FNamed Named[] = { { TEXT("HouseSmall"), HouseSmall }, { TEXT("HouseBaker"), HouseBaker },
+		{ TEXT("HouseLarge"), HouseLarge }, { TEXT("HouseTavern"), HouseTavern }, { TEXT("HouseWitch"), HouseWitch },
+		{ TEXT("Lamppost"), Lamppost }, { TEXT("Mill"), Mill }, { TEXT("MillWings"), MillWings }, { TEXT("Woodmill"), Woodmill } };
 
 	/** Loads once and keeps it for the whole run; logs a missing asset once and returns null. */
 	template <class T>

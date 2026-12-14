@@ -73,6 +73,7 @@ void ABakunawaGame::ParseArgs()
 	bCamFollow = FParse::Param(Cmd, TEXT("camfollow"));
 	bFxGallery = FParse::Param(Cmd, TEXT("fxgallery"));
 	bAnimGallery = FParse::Param(Cmd, TEXT("animgallery"));
+	FParse::Value(Cmd, TEXT("meshgallery="), MeshGallery, false);   // false: keep the commas
 	FString Tod;
 	if (FParse::Value(Cmd, TEXT("tod="), Tod) && !DayLook::Parse(Tod, TimeOfDay))
 	{
@@ -295,6 +296,7 @@ void ABakunawaGame::BuildWorld()
 	BuildShore();
 	BuildDressing();
 	BuildAnimGallery();
+	BuildMeshGallery();
 	// village drum + drummer (the beat comes from here)
 	DrumMesh = Shapes::Cyl(this, nullptr, 1.1f, 1.1f, 1.4f, FVector(0, 1.0, 9.5), Shapes::Lit(this, FLinearColor(0.5f, 0.36f, 0.22f)));
 	Shapes::Cyl(this, nullptr, 0.9f, 0.9f, 0.05f, FVector(0, 1.73, 9.5), Shapes::Lit(this, FLinearColor(0.75f, 0.68f, 0.55f)));

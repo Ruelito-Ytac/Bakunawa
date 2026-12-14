@@ -2,6 +2,7 @@
 // Strikes repeat every 0.5 s with a lead, so a shot at a whole second always lands on the same stroke phase.
 #include "BakunawaGame.h"
 #include "KidAnim.h"
+#include "Look.h"
 #include "Mannequin.h"
 #include "Tune.h"
 #include "Components/PointLightComponent.h"
@@ -97,6 +98,42 @@ void ABakunawaGame::TickAnimGallery()
 				A->Strike(int32((Clock + S.Lead) / 0.5) % 4 == 0);   // every 4th an accent (both hands on the drum)
 			}
 			GalleryPh[I] = Ph;
+		}
+	}
+}
+
+void ABakunawaGame::BuildMeshGallery()
+{
+	TArray<FString> Paths;
+	MeshGallery.ParseIntoArray(Paths, TEXT(","));
+	for (int32 Row = 0; Row < Paths.Num(); ++Row)
+	{
+		FString Path = Paths[Row];   // a Look name (Look::Named) or a /Game path
+		for (const Look::FNamed& N : Look::Named)
+		{
+			if (Path == N.Name)
+			{
+				Path = N.Path;
+			}
+		}
+		UStaticMesh* Mesh = Look::Get<UStaticMesh>(*Path);
+		if (!Mesh)
+		{
+			UE_LOG(LogBakunawa, Warning, TEXT("meshgallery: missing %s"), *Paths[Row]);
+			continue;
+		}
+		const FString Short = Paths[Row].StartsWith(TEXT("/")) ? FPaths::GetBaseFilename(Path) : Paths[Row];
+		for (int32 K = 0; K < 4; ++K)
+		{
+			const FVector P(80.0f + 16.0f * K, 0.0f, 10.0f + 24.0f * Row);
+			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+			C->SetupAttachment(RootComponent);
+			C->SetStaticMesh(Mesh);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->RegisterComponent();
+			AddInstanceComponent(C);
+			C->SetWorldLocationAndRotation(G2U(P), FRotator(0, 90.0f * K, 0));
+			AddLabel(FString::Printf(TEXT("%s yaw %d"), *Short, 90 * K), P + FVector(0, 1.0, -7.0), FLinearColor::Yellow, 90, true);
 		}
 	}
 }

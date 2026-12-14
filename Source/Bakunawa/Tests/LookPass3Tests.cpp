@@ -2,6 +2,8 @@
 // Run: Tools/run.ps1 -Tests -Filter Bakunawa.Look (or Bakunawa.Logic.HouseDetour)
 #include "Misc/AutomationTest.h"
 #include "DayLook.h"
+#include "HouseKit.h"
+#include "Tune.h"
 
 #if WITH_AUTOMATION_TESTS
 
@@ -88,6 +90,76 @@ bool FBakunawaLookFogBudget::RunTest(const FString&)
 		}
 	}
 	TestTrue(TEXT("morning mist over the sea"), DayLook::Preset(ETime::Morning, 0).Mist > 0.0f);
+	return true;
+}
+
+namespace
+{
+	// distance between two axis-aligned ground rectangles (0 when they touch or overlap)
+	double RectGap(const FVector& CA, const FVector2D& HA, const FVector& CB, const FVector2D& HB)
+	{
+		const double DX = FMath::Max(0.0, FMath::Abs(CA.X - CB.X) - HA.X - HB.X);
+		const double DZ = FMath::Max(0.0, FMath::Abs(CA.Z - CB.Z) - HA.Y - HB.Y);
+		return FMath::Sqrt(DX * DX + DZ * DZ);
+	}
+	double PointGap(const FVector& P, const HouseKit::FPlaced& H)
+	{
+		return RectGap(P, FVector2D::ZeroVector, H.Centre, H.Half);
+	}
+}
+
+// The pack houses on the 12 spots: doors to the sea, every house at one scale (doors a head above the kids),
+// 3 m between houses, torches, the bell and the drum clear, the door point outside the house.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLookHouseFit, "Bakunawa.Look.HouseFit", Pass3Flags)
+bool FBakunawaLookHouseFit::RunTest(const FString&)
+{
+	TArray<HouseKit::FPlaced> Hs;
+	TSet<int32> Used;
+	int32 Witches = 0;
+	for (int32 I = 0; I < 12; ++I)
+	{
+		const HouseKit::FPlaced H = HouseKit::Place(I);
+		const HouseKit::FModel& M = HouseKit::Model(H.Model);
+		const FVector2D Spot = Tune::HOUSE_SPOTS[I];
+		Hs.Add(H);
+		Used.Add(H.Model);
+		Witches += H.Model == HouseKit::Witch ? 1 : 0;
+		const FString W = FString::Printf(TEXT("spot %d"), I);
+		TestTrue(W + TEXT(": a real house"), H.Half.X > 1.0 && H.Half.Y > 1.0);
+		TestTrue(W + TEXT(": footprint fits (Half <= 4.2 x 4.8)"), H.Half.X <= 4.2 && H.Half.Y <= 4.8);
+		TestTrue(W + TEXT(": yaw is a multiple of 90"), FMath::IsNearlyZero(FMath::Fmod(M.YawDeg, 90.0f)));
+		TestTrue(W + TEXT(": every house at one scale"), FMath::IsNearlyEqual(M.Scale, HouseKit::Model(0).Scale));
+		TestTrue(W + TEXT(": |DoorX| <= 1.5"), FMath::Abs(M.DoorX) <= 1.5f);
+		TestTrue(W + TEXT(": front wall at spot.z - 1.8"), FMath::IsNearlyEqual(H.Centre.Z - H.Half.Y, Spot.Y - 1.8, 0.01));
+		TestTrue(W + TEXT(": door point"), H.Door.Equals(FVector(H.Centre.X + M.DoorX, 0.0, Spot.Y - 3.0), 0.01));
+		TestTrue(W + TEXT(": centred on the spot"), FMath::IsNearlyEqual(H.Centre.X, Spot.X, 0.01));
+		TestTrue(W + TEXT(": the door point is >= 1 m outside the house"), PointGap(H.Door, H) >= 1.0);
+		for (const FVector& T : Tune::TORCH_SPOTS)
+		{
+			TestTrue(W + TEXT(": torches >= 1 m away"), PointGap(T, H) >= 1.0);
+		}
+		TestTrue(W + TEXT(": the bell is clear"), PointGap(Tune::BELL_POS, H) >= 3.0);
+		TestTrue(W + TEXT(": the drum is clear"), PointGap(FVector(0, 0, 10.2), H) >= 2.6);
+		TestTrue(W + TEXT(": InFootprint inside"), HouseKit::InFootprint(H.Centre, 0.0f));
+	}
+	for (int32 I = 0; I < 12; ++I)
+	{
+		for (int32 J = I + 1; J < 12; ++J)
+		{
+			TestTrue(FString::Printf(TEXT("houses %d and %d are >= 3 m apart"), I, J), RectGap(Hs[I].Centre, Hs[I].Half, Hs[J].Centre, Hs[J].Half) >= 3.0);
+		}
+	}
+	for (int32 I = 0; I < 11; ++I)
+	{
+		if (I != 5)   // 5 ends row 1, 6 starts row 2
+		{
+			TestTrue(FString::Printf(TEXT("neighbours %d and %d differ"), I, I + 1), Hs[I].Model != Hs[I + 1].Model);
+		}
+	}
+	TestTrue(TEXT("at least 3 different models"), Used.Num() >= 3);
+	TestTrue(TEXT("the witch house at most once"), Witches <= 1);
+	TestFalse(TEXT("InFootprint: the plaza is open"), HouseKit::InFootprint(FVector(0, 0, 10.2), 0.5f));
+	TestTrue(TEXT("InFootprint: the margin grows it"), HouseKit::InFootprint(Hs[0].Centre + FVector(Hs[0].Half.X + 0.3, 0, 0), 0.5f));
 	return true;
 }
 
