@@ -810,11 +810,148 @@ def import_logo():
     log("imported " + tex.get_path_name())
 
 
+# The user's Tripo models (Tripo/*.fbx, generated in Tripo for the jam; docs/tripo-assets.md): file id -> asset name
+TRIPO_DIR = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Tripo"))
+MODELS_DIR = ROOT + "/Models"
+TRIPO = {
+    "0d43c436": "SM_BahayKubo_A", "34c7a690": "SM_BahayKubo_B", "696a9bbb": "SM_BahayKubo_C",
+    "a5cf5694": "SM_BahayKubo_D", "18a36af2": "SM_Drum", "cdee4ab6": "SM_Bell", "50fa0cf0": "SM_BellFrame",
+    "3a2daf3f": "SM_Bangka", "cd92c2a5": "SM_CoconutPalm_A", "dc9dab62": "SM_CoconutPalm_B",
+    "415bcc0a": "SM_BananaPlant",
+}
+
+
+def mesh_points(mesh):
+    """Every vertex position of LOD 0 (cm, mesh space)."""
+    desc = mesh.get_static_mesh_description(0)
+    pts = []
+    for i in range(desc.get_vertex_count()):
+        pts.append(desc.get_vertex_position(unreal.VertexID(i)))
+    return pts
+
+
+def ladder_foot(pts):
+    """A bahay kubo's ladder foot: the side where the low vertices (bottom 12%) stick out past everything above half
+    height; the foot is the centroid of the low vertices within 15 cm of that side's extreme."""
+    zmin = min(p.z for p in pts)
+    zmax = max(p.z for p in pts)
+    low = [p for p in pts if p.z < zmin + 0.12 * (zmax - zmin)]
+    high = [p for p in pts if p.z > zmin + 0.5 * (zmax - zmin)]
+    best = None
+    for axis, sign in (("x", 1), ("x", -1), ("y", 1), ("y", -1)):
+        lo_ext = max(sign * getattr(p, axis) for p in low)
+        hi_ext = max(sign * getattr(p, axis) for p in high)
+        if best is None or lo_ext - hi_ext > best[0]:
+            best = (lo_ext - hi_ext, axis, sign, lo_ext)
+    margin, axis, sign, ext = best
+    foot = [p for p in low if sign * getattr(p, axis) > ext - 15.0]
+    cx = sum(p.x for p in foot) / len(foot)
+    cy = sum(p.y for p in foot) / len(foot)
+    return "ladder side %s%s (sticks out %.0f cm past the roof), foot at x %.1f y %.1f" % (
+        "+" if sign > 0 else "-", axis, margin, cx, cy)
+
+
+def make_tripo_material():
+    """M_Tripo: the Tripo models' one material - their baked colour texture, matte, instancing on (palms, bananas and
+    bangkas are instanced). The importer's own material instances sit on an engine plugin material we cannot flag."""
+    m = new_material("M_Tripo")
+    m.set_editor_property("used_with_instanced_static_meshes", True)
+    tex = node(m, unreal.MaterialExpressionTextureSampleParameter2D, -600, 0, parameter_name="BaseColor")
+    tint = vparam(m, "Tint", (1, 1, 1, 1), y=250)
+    mul = node(m, unreal.MaterialExpressionMultiply, -300, 100)
+    link(tex, "RGB", mul, "A")
+    link(tint, "", mul, "B")
+    to_prop(mul, "", MP.MP_BASE_COLOR)
+    to_prop(sparam(m, "Roughness", 0.8, y=350), "", MP.MP_ROUGHNESS)
+    to_prop(sparam(m, "Specular", 0.35, y=450), "", MP.MP_SPECULAR)
+    to_prop(sparam(m, "Metallic", 0.0, y=550), "", MP.MP_METALLIC)
+    finish(m)
+    return m
+
+
+# per model: Metallic, Roughness (the bronze bell shines a little; the rest is wood, thatch, leaves, paint)
+TRIPO_SURFACE = {"SM_Bell": (0.6, 0.45)}
+
+
+def import_tripo():
+    eal.make_directory(MODELS_DIR)
+    parent = make_tripo_material()
+    for f in sorted(os.listdir(TRIPO_DIR)):
+        if not f.endswith(".fbx"):
+            continue
+        key = f[len("tripo_convert_"):][:8]
+        name = TRIPO.get(key)
+        if not name:
+            log("tripo: unknown file " + f)
+            continue
+        short = name[3:]
+        # a clean slate: the last import's mesh, material instance, texture and the importer's material
+        for old in ("SM_", "MI_", "T_", "M_"):
+            if eal.does_asset_exist(MODELS_DIR + "/" + old + short):
+                eal.delete_asset(MODELS_DIR + "/" + old + short)
+        opts = unreal.FbxImportUI()
+        opts.set_editor_property("import_mesh", True)
+        opts.set_editor_property("import_as_skeletal", False)
+        opts.set_editor_property("import_materials", True)
+        opts.set_editor_property("import_textures", True)
+        opts.set_editor_property("import_animations", False)
+        smd = opts.get_editor_property("static_mesh_import_data")
+        smd.set_editor_property("combine_meshes", True)
+        smd.set_editor_property("auto_generate_collision", False)
+        t = unreal.AssetImportTask()
+        t.set_editor_property("filename", os.path.join(TRIPO_DIR, f))
+        t.set_editor_property("destination_path", MODELS_DIR)
+        t.set_editor_property("destination_name", name)
+        t.set_editor_property("automated", True)
+        t.set_editor_property("replace_existing", True)
+        t.set_editor_property("save", True)
+        t.set_editor_property("options", opts)
+        tools.import_asset_tasks([t])
+        mesh = unreal.load_asset(MODELS_DIR + "/" + name)
+        if not mesh:
+            log("tripo: FAILED " + f)
+            continue
+        # the texture takes the model's name (the FBX calls it tripo_image_<id>); the importer's material goes, an
+        # instance of M_Tripo with that texture takes its place
+        tex_path = MODELS_DIR + "/T_" + short
+        for path in eal.list_assets(MODELS_DIR, recursive=False):
+            base = path.split("/")[-1].split(".")[0]
+            if base.startswith("tripo_image_" + key):
+                eal.rename_asset(path, tex_path)
+        mi_name = "MI_" + short
+        mi = tools.create_asset(mi_name, MODELS_DIR, unreal.MaterialInstanceConstant,
+                                unreal.MaterialInstanceConstantFactoryNew())
+        mi.set_editor_property("parent", parent)
+        mel.set_material_instance_texture_parameter_value(mi, "BaseColor", unreal.load_asset(tex_path))
+        metal, rough = TRIPO_SURFACE.get(name, (0.0, 0.8))
+        mel.set_material_instance_scalar_parameter_value(mi, "Metallic", metal)
+        mel.set_material_instance_scalar_parameter_value(mi, "Roughness", rough)
+        mel.update_material_instance(mi)
+        eal.save_loaded_asset(mi)
+        mesh.set_material(0, mi)
+        eal.save_loaded_asset(mesh)
+        for path in eal.list_assets(MODELS_DIR, recursive=False):
+            base = path.split("/")[-1].split(".")[0]
+            if base.startswith("tripo_mat_") or base == "M_" + short:
+                eal.delete_asset(path)
+        box = mesh.get_bounding_box()
+        lo, hi = box.min, box.max
+        msg = "imported %s <- %s: bounds x %.1f..%.1f y %.1f..%.1f z %.1f..%.1f cm, %d tris" % (
+            name, key, lo.x, hi.x, lo.y, hi.y, lo.z, hi.z, mesh.get_num_triangles(0))
+        if name.startswith("SM_BahayKubo"):
+            try:
+                msg += "; " + ladder_foot(mesh_points(mesh))
+            except Exception as e:   # noqa: BLE001 - the measurement is a log line, not the import
+                msg += "; ladder foot not measured: %s" % e
+        log(msg)
+    eal.save_directory(MODELS_DIR)
+
+
 STEPS = [("lit", lambda: make_lit()), ("translucent", lambda: make_translucent()), ("unlit", lambda: make_unlit()),
          ("moon", lambda: make_moon()), ("sea", lambda: make_sea()), ("sky", lambda: make_sky()),
          ("painterly", lambda: make_painterly()), ("ground", lambda: make_ground()), ("planks", lambda: make_planks()),
          ("foliage", lambda: make_foliage()), ("sounds", lambda: import_sounds()), ("logo", lambda: import_logo()),
-         ("map", lambda: make_map())]
+         ("tripo", lambda: import_tripo()), ("map", lambda: make_map())]
 
 
 def main():
