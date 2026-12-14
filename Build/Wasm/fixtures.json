@@ -1,0 +1,78 @@
+{
+ "version": 1,
+ "about": "Bakunawa's web harness fixtures (Development stage: Dist\\Web-Development). Run: webrun.py run --stage Dist/Web-Development/Wasm --fixtures Build/Wasm/fixtures.json --fixture <name> --out <dir>",
+ "fixtures": {
+  "look_morning": {
+   "about": "morning light through a fixed camera on the village path, looking along the shore toward the sun (the white-beach report, 2026-12-14): lit, base colour only (unlit), no fog, no sky light, no specular",
+   "args": "-log {harness} {time_origin} {frame_log} {marker_log} -sim=good -tod=morning -shotview=15,3.5,8,-90,-12 -dpcvars=t.MaxFPS=60",
+   "stop_after_ready": 26,
+   "stop_after": 0,
+   "timeout": 300,
+   "page": [
+    "--input-anchor",
+    "READY",
+    "--input",
+    "8:shot=lit;9:exec=viewmode unlit;11:shot=unlit;12:exec=viewmode lit;12.5:exec=ShowFlag.Fog 0;14.5:shot=nofog;15:exec=ShowFlag.Fog 1;15.5:exec=ShowFlag.SkyLighting 0;17.5:shot=noskylight;18:exec=ShowFlag.SkyLighting 1;18.5:exec=ShowFlag.Specular 0;20.5:shot=nospec;21:exec=ShowFlag.Specular 1"
+   ],
+   "expect": {
+    "ready": true
+   },
+   "frames": false,
+   "net": "none"
+  },
+  "look_morning_lit": {
+   "about": "look_morning's camera and light, one lit shot at 8 s; pass the cvars to try with --args=-dpcvars=t.MaxFPS=60,<cvar>=<v> (the fixture sets no -dpcvars, so the run's own wins)",
+   "args": "-log {harness} {time_origin} {frame_log} {marker_log} -sim=good -tod=morning -shotview=15,3.5,8,-90,-12",
+   "stop_after_ready": 10,
+   "stop_after": 0,
+   "timeout": 300,
+   "page": [
+    "--input-anchor",
+    "READY",
+    "--input",
+    "8:shot=lit"
+   ],
+   "expect": {
+    "ready": true
+   },
+   "frames": false,
+   "net": "none"
+  },
+  "look_morning_time": {
+   "about": "look_morning's camera and light, a lit shot every 4 s from 2 to 30 s after READY (does the look settle or drift?)",
+   "args": "-log {harness} {time_origin} {frame_log} {marker_log} -sim=good -tod=morning -shotview=15,3.5,8,-90,-12",
+   "stop_after_ready": 32,
+   "stop_after": 0,
+   "timeout": 300,
+   "page": [
+    "--input-anchor",
+    "READY",
+    "--input",
+    "2:shot=t02;6:shot=t06;10:shot=t10;14:shot=t14;18:shot=t18;22:shot=t22;26:shot=t26;30:shot=t30"
+   ],
+   "expect": {
+    "ready": true
+   },
+   "frames": false,
+   "net": "none"
+  },
+  "look_lit20": {
+   "about": "the look_morning camera, one lit shot 20 s after READY (the sky light is captured by then); time of day and cvars from --args, e.g. --args=\"-tod=night -dpcvars=r.SkylightIntensityMultiplier=0.2\"",
+   "args": "-log {harness} {time_origin} {frame_log} {marker_log} -sim=good -shotview=15,3.5,8,-90,-12",
+   "stop_after_ready": 22,
+   "stop_after": 0,
+   "timeout": 300,
+   "page": [
+    "--input-anchor",
+    "READY",
+    "--input",
+    "20:shot=lit"
+   ],
+   "expect": {
+    "ready": true
+   },
+   "frames": false,
+   "net": "none"
+  }
+ }
+}

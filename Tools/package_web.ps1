@@ -1,6 +1,6 @@
 # Packages Bakunawa for the web (Wasm: WebAssembly + WebGPU) into Dist\Web.
 #   Tools/package_web.ps1                    Shipping: build + cook + stage + package to Dist\Web\Wasm, then check_stage.py
-#   Tools/package_web.ps1 -Config Development  a stage that accepts ?args= links (logs in the browser console); never publish it
+#   Tools/package_web.ps1 -Config Development  Dist\Web-Development: accepts ?args= links (logs in the browser console); never publish it
 #   Tools/package_web.ps1 -SkipCook          rebuild the code and restage only (no recook)
 # Play it locally: Dist\Web\Play_Bakunawa.bat (a local server with the headers the page needs; file:// never works).
 # Needs emscripten 6.0.10 (exactly): emsdk in D:\emsdk (emsdk install 6.0.10 + emsdk activate 6.0.10). The script sets
@@ -11,7 +11,8 @@ $ErrorActionPreference = "Stop"
 $UE = "D:\Epic Games\UE_5.9"
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $Proj = Join-Path $Root "Bakunawa.uproject"
-$Out = Join-Path $Root "Dist\Web"
+# Shipping goes to Dist\Web (the one to publish); other configs to Dist\Web-<Config>, so a test stage never replaces it
+$Out = Join-Path $Root $(if ($Config -eq "Shipping") { "Dist\Web" } else { "Dist\Web-$Config" })
 New-Item -ItemType Directory -Force $Out, (Join-Path $Root "Saved") | Out-Null
 $log = Join-Path $Root "Saved\package_web.log"
 
