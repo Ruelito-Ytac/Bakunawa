@@ -35,6 +35,10 @@ namespace DayLook
 		float Saturation = 0.0f;
 		float Contrast = 0.0f;
 		FLinearColor Gain = FLinearColor(0, 0, 0, 1);
+		// the shade (ground grill): gain and saturation on the darkest tones only (the grade's "shadows" range), so shade
+		// by day reads as cool, open colour instead of near-black green; 1 = untouched (night)
+		float ShadowLift = 1.0f;
+		float ShadowSat = 1.0f;
 	};
 
 	/** The look for a time of day; Eaten (0..1, the MOON bar) only matters at night. */

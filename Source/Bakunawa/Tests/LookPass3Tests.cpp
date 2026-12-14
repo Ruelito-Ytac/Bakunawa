@@ -427,6 +427,7 @@ bool FBakunawaLookCleanGrade::RunTest(const FString&)
 			TestTrue(W + TEXT(": gain 0.8..1.2"), L.Gain.R >= 0.8f && L.Gain.R <= 1.2f && L.Gain.G >= 0.8f && L.Gain.G <= 1.2f && L.Gain.B >= 0.8f && L.Gain.B <= 1.2f);
 		}
 	}
+	TestTrue(TEXT("day shade is lifted, night shade is not"), DayLook::Preset(ETime::Afternoon, 0.0f).ShadowLift > 1.3f && DayLook::Preset(ETime::Morning, 0.0f).ShadowLift > 1.3f && DayLook::Preset(ETime::Night, 1.0f).ShadowLift == 1.0f);
 	TestTrue(TEXT("day colour is rich"), DayLook::Preset(ETime::Afternoon, 0.0f).Saturation >= 1.1f && DayLook::Preset(ETime::Morning, 0.0f).Saturation >= 1.1f);
 	const DayLook::FLightSet A = DayLook::Preset(ETime::Afternoon, 0.0f), N = DayLook::Preset(ETime::Night, 0.0f);
 	TestTrue(TEXT("Blend 0 = A"), FMath::IsNearlyEqual(DayLook::Blend(A, N, 0.0f).Saturation, A.Saturation));

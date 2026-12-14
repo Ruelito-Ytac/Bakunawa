@@ -113,6 +113,11 @@ void ABakunawaGame::BuildEnv()
 	SkyLight->bLowerHemisphereIsBlack = false;
 	SkyLight->SetLowerHemisphereColor(FLinearColor(0.02f, 0.03f, 0.06f));
 	SkyLight->SetCastShadows(true);
+	// AddComp registered the light before the lines above, and the renderer reads bRealTimeCapture only when it makes
+	// the light's scene proxy: rebuild it (ground grill, 2026-12-14). Until then the light did a one-off capture, which
+	// leaves out everything nearer than SkyDistanceThreshold (1.5 km) - the 900 m sky dome too - so it lit nothing
+	// and every shadow was pure black.
+	SkyLight->MarkRenderStateDirty();
 
 	Fog = AddComp<UExponentialHeightFogComponent>(this, FVector(0, 0, -200));
 	Fog->SetFogDensity(0.035f);
@@ -208,8 +213,9 @@ UProceduralMeshComponent* ABakunawaGame::MakeSea()
 
 void ABakunawaGame::BakePathMask()
 {
-	// the paths baked into a mask the ground material reads (TPath): red Paths::Field (no grass there), green
-	// Paths::PavedField (fitted stones there, trodden dirt on the rest)
+	// the paths baked into a mask the ground material reads (TPath): red Paths::Dist, green Paths::PavedDist (signed
+	// metres from the edge, 0.5 + d / (2 * MASK_RANGE)), so the material can lay its bands - paving, trodden dirt, a
+	// soil margin, the grass's lip - at real widths (ground grill, 2026-12-14)
 	const int32 W = FMath::RoundToInt(Paths::MASK_W * Paths::PX_PER_M), H = FMath::RoundToInt(Paths::MASK_H * Paths::PX_PER_M);
 	// sRGB colour, like the material's placeholder (Black): stored sRGB-encoded so the shader reads the field itself
 	UTexture2D* Tex = UTexture2D::CreateTransient(W, H, PF_B8G8R8A8, TEXT("T_PathMask"));
@@ -228,7 +234,8 @@ void ABakunawaGame::BakePathMask()
 		for (int32 I = 0; I < W; ++I)
 		{
 			const float X = Paths::MASK_X0 + (I + 0.5f) / Paths::PX_PER_M, Z = Paths::MASK_Z0 + (J + 0.5f) / Paths::PX_PER_M;
-			Px[J * W + I] = FLinearColor(Paths::Field(X, Z), Paths::PavedField(X, Z), 0.0f, 1.0f).ToFColor(true);
+			auto Enc = [](float D) { return FMath::Clamp(0.5f + D / (2.0f * Paths::MASK_RANGE), 0.0f, 1.0f); };
+			Px[J * W + I] = FLinearColor(Enc(Paths::Dist(X, Z)), Enc(Paths::PavedDist(X, Z)), 0.0f, 1.0f).ToFColor(true);
 		}
 	}
 	Mip.BulkData.Unlock();
@@ -239,6 +246,8 @@ void ABakunawaGame::BakePathMask()
 	GroundMat->SetScalarParameterValue(TEXT("PathZ0"), Paths::MASK_Z0);
 	GroundMat->SetScalarParameterValue(TEXT("PathW"), Paths::MASK_W);
 	GroundMat->SetScalarParameterValue(TEXT("PathH"), Paths::MASK_H);
+	GroundMat->SetScalarParameterValue(TEXT("MaskRange"), Paths::MASK_RANGE);
+	GroundMat->SetScalarParameterValue(TEXT("GrassEdge"), Paths::GRASS_EDGE);
 }
 
 void ABakunawaGame::BuildWorld()
@@ -535,7 +544,10 @@ namespace
 	// green (M_VillageGround: T_Grass x GrassTint x Bright) to a lighter yellow-green at their tips; the bushes and the
 	// green trees take the same hues, darker low down and lighter where the light hits. Linear colours.
 	struct FLeafColour { FLinearColor Base, Top, Sss; };
-	const FLeafColour GRASS = { FLinearColor(0.085f, 0.18f, 0.032f), FLinearColor(0.23f, 0.42f, 0.07f), FLinearColor() };
+	// (ground grill: the painted ground grew lighter - working sky light, dry and worn stretches - and the clumps, far
+	// off all base colour, stood out as dark smudges along every path, sootiest at dusk: base x1.45, a little less
+	// saturated, tips x1.2)
+	const FLeafColour GRASS = { FLinearColor(0.125f, 0.26f, 0.058f), FLinearColor(0.28f, 0.5f, 0.1f), FLinearColor() };
 	const FLeafColour BUSH = { FLinearColor(0.06f, 0.14f, 0.028f), FLinearColor(0.22f, 0.42f, 0.065f), FLinearColor(0.07f, 0.12f, 0.018f) };
 	// tree leaves by Dressing tint: green (look pass 5), then look pass 4's groves: red, pink blossom, autumn gold
 	const FLeafColour LEAVES[Dressing::TINT_COUNT] = {
@@ -813,7 +825,8 @@ void ABakunawaGame::BuildTorches()
 	FlameMat = Shapes::Unlit(this, FLinearColor(1.0f, 0.55f, 0.15f), 2.5f);
 	for (const FVector& Tp : Tune::TORCH_SPOTS)
 	{
-		Shapes::Cyl(this, nullptr, 0.08f, 0.1f, 2.2f, Tp + FVector(0, 1.1, 0), MatWood);
+		// the post casts no shadow: its own torch, 0.3 m above its top, drew a dark disc round its foot at night
+		Shapes::Cyl(this, nullptr, 0.08f, 0.1f, 2.2f, Tp + FVector(0, 1.1, 0), MatWood)->SetCastShadow(false);
 		FTorch T;
 		T.Pos = Tp;
 		T.Flame = Shapes::Ball(this, nullptr, 0.22f, Tp + FVector(0, 2.35, 0), FlameMat);

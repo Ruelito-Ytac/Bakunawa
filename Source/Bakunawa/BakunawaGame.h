@@ -249,7 +249,7 @@ private:
 	void BuildDressing();
 	/** One instanced, collision-free mesh component (set dressing). */
 	UInstancedStaticMeshComponent* AddInstanced(UStaticMesh* Mesh);
-	/** Bakes Paths::Field into the ground material's path mask (ground blend pass). */
+	/** Bakes Paths::Dist and PavedDist into the ground material's path mask (ground blend pass; distances since the ground grill). */
 	void BakePathMask();
 	UPROPERTY() TObjectPtr<UTexture2D> PathMask;
 	void BuildMoon();

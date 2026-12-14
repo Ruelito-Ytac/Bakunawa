@@ -45,7 +45,7 @@ namespace DayLook
 			L.Clouds = 0.0f;
 			L.Stars = 1.0f;
 			L.Moon = 1.0f;
-			L.SkyLight = 7.5f;
+			L.SkyLight = 5.25f;
 			L.FogColor = L.SkyHorizon * 1.3f + FLinearColor(0.004f, 0.006f, 0.012f);
 			L.FogDensity = 0.05f;
 			L.Mist = 0.02f;
@@ -61,6 +61,8 @@ namespace DayLook
 			L.Saturation = FMath::Lerp(1.12f, 1.2f, E);   // the red eats the colour less than it eats the light
 			L.Contrast = 1.08f;
 			L.Gain = FLinearColor(0.94f, 0.98f, 1.08f);   // cool moonlight
+			L.ShadowLift = 1.0f;                           // night is meant to be dark
+			L.ShadowSat = 1.0f;
 			return L;
 		}
 
@@ -78,7 +80,7 @@ namespace DayLook
 			L.Band = FLinearColor(0.25f, 0.18f, 0.12f);
 			L.Clouds = 0.5f;
 			L.CloudColor = FLinearColor(1.0f, 0.88f, 0.78f);
-			L.SkyLight = 2.5f;
+			L.SkyLight = 2.3f;
 			// thin: the chapter's morning looks toward the low sun over the sea (a thick haze went white there)
 			L.FogColor = Hex(TEXT("e8d2b4")) * 0.6f;
 			L.FogDensity = 0.012f;
@@ -94,6 +96,8 @@ namespace DayLook
 			L.Saturation = 1.18f;
 			L.Contrast = 1.06f;
 			L.Gain = FLinearColor(1.05f, 1.0f, 0.95f);    // warm low sun
+			L.ShadowLift = 1.9f;
+			L.ShadowSat = 0.85f;
 			return L;
 		}
 
@@ -111,7 +115,7 @@ namespace DayLook
 			L.Band = FLinearColor(0.08f, 0.1f, 0.12f);
 			L.Clouds = 0.5f;
 			L.CloudColor = FLinearColor(1.0f, 1.0f, 1.0f);
-			L.SkyLight = 2.4f;
+			L.SkyLight = 2.2f;
 			L.FogColor = Hex(TEXT("b9dcf2")) * 0.7f;
 			L.FogDensity = 0.015f;
 			L.FogFalloff = 0.15f;
@@ -125,6 +129,8 @@ namespace DayLook
 			L.Saturation = 1.22f;
 			L.Contrast = 1.08f;
 			L.Gain = FLinearColor(1.02f, 1.0f, 0.97f);
+			L.ShadowLift = 2.1f;
+			L.ShadowSat = 0.85f;
 			return L;
 		}
 
@@ -144,7 +150,7 @@ namespace DayLook
 			L.CloudColor = FLinearColor(1.0f, 0.58f, 0.45f);
 			L.Stars = 0.3f;
 			L.Moon = 1.0f;
-			L.SkyLight = 2.5f;
+			L.SkyLight = 2.3f;
 			L.FogColor = Hex(TEXT("c0705a")) * 0.6f;
 			L.FogDensity = 0.03f;
 			L.FogFalloff = 0.15f;
@@ -160,10 +166,15 @@ namespace DayLook
 			L.Saturation = 1.2f;
 			L.Contrast = 1.1f;
 			L.Gain = FLinearColor(1.06f, 0.98f, 0.94f);
+			L.ShadowLift = 1.5f;
+			L.ShadowSat = 0.9f;
 			return L;
 		}
 	}
 
+	// Sky light strengths: look pass 4's were set while the sky light lit nothing (ground grill, 2026-12-14:
+	// BakunawaGame_World.cpp BuildEnv). With it working, shade is a cool fill instead of black: night is 0.7 of the old
+	// value, the day about 0.9 (shaded grass at about a quarter of sunlit grass; twice that bleached the sand).
 	FLightSet Preset(ETime T, float Eaten)
 	{
 		switch (T)
@@ -217,6 +228,8 @@ namespace DayLook
 		L.Saturation = F(A.Saturation, B.Saturation);
 		L.Contrast = F(A.Contrast, B.Contrast);
 		L.Gain = C(A.Gain, B.Gain);
+		L.ShadowLift = F(A.ShadowLift, B.ShadowLift);
+		L.ShadowSat = F(A.ShadowSat, B.ShadowSat);
 		return L;
 	}
 

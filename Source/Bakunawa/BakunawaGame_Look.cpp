@@ -91,6 +91,14 @@ void ABakunawaGame::UpdateLook(float Dt)
 	S.ColorContrast = FVector4(1.0, 1.0, 1.0, L.Contrast);
 	S.bOverride_ColorGain = true;
 	S.ColorGain = FVector4(L.Gain.R, L.Gain.G, L.Gain.B, 1.0);
+	// the shade, lifted by day and a touch cooler, a little less saturated (DayLook: ShadowLift, ShadowSat)
+	const float Cool = FMath::Clamp(L.ShadowLift - 1.0f, 0.0f, 1.0f);
+	S.bOverride_ColorGainShadows = true;
+	S.ColorGainShadows = FVector4(1.0 - 0.06 * Cool, 1.0, 1.0 + 0.1 * Cool, L.ShadowLift);
+	S.bOverride_ColorSaturationShadows = true;
+	S.ColorSaturationShadows = FVector4(1.0, 1.0, 1.0, L.ShadowSat);
+	// moonlit sand is the palest ground: dimmed at night so it does not outshine the village (M_VillageGround SandNight)
+	GroundMat->SetScalarParameterValue(TEXT("SandNight"), L.NightK);
 
 	for (FTorch& T : Torches)
 	{

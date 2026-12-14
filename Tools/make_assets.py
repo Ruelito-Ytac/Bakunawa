@@ -494,11 +494,15 @@ def make_painterly():
 # sea, grass everywhere inland (look pass 5: a green village, the user's reference), fitted paving stones on the street,
 # the walk and the drum's plaza, trodden dirt on the lanes and door steps. WP = absolute world position (cm);
 # Godot z = -WP.x / 100 is how far inland a point is, Godot |x| = |WP.y| / 100 how far from the village's centre line.
+# Ground grill (2026-12-14, the user's circled edges): every edge is a band, not a line - a path's trodden middle, a
+# margin of soil where its stones or dirt sit, the grass's shaded lip, the grass worn paler beside it - and every
+# boundary follows the textures (blade tips, pebbles, stone tops stand up) at clump and tuft scale. The lanes' dirt is
+# the paving's own pack (HandPainted Ground_1, pebbled), so stone and earth are painted alike. 11 textures: the web's
+# mobile renderer has few samplers to spare, so soil, dry grass and the sand's normal reuse the others.
 FAB_TEX = {
     "TSand": "/Game/Handpainted_Grass_and_Ground_Textures/Dirt/T_dirt_lighted",
     "TBank": "/Game/Handpainted_Grass_and_Ground_Textures/Rocks/T_dirt_lighted_rocks",
-    "TSandN": "/Game/Fantastic_Village_Pack/textures/T_ENV_TERRAIN_gravel_02_N",
-    "TDirt": "/Game/Handpainted_Grass_and_Ground_Textures/Dirt/T_dirt",
+    "TDirt": "/Game/HandPaintedEnvironment/Assets/Landscape/Textures/Summer_textures/Ground_1_texture",
     "TDirtN": "/Game/HandPaintedEnvironment/Assets/Landscape/Textures/Summer_textures/Ground_1_normal",
     "TGrass": "/Game/Handpainted_Grass_and_Ground_Textures/Grass/T_Grass",
     "TGrassN": "/Game/HandPaintedEnvironment/Assets/Landscape/Textures/Summer_textures/Grass_1_normal",
@@ -518,24 +522,48 @@ float2 w = top ? WP.xy / 100.0 : float2(WP.x + WP.y, WP.z) / 100.0;
 float n1 = Texture2DSample(TNoise, TNoiseSampler, w / 37.0).r;
 float n2 = Texture2DSample(TNoise, TNoiseSampler, w / 11.0 + 0.37).r;
 float n3 = Texture2DSample(TNoise, TNoiseSampler, w / 2.3 + 0.71).r;
-float2 uvS = w / 3.0, uvD = w / 3.5, uvG = w / 3.0, uvP = w / PaveTile;
+float n4 = Texture2DSample(TNoise, TNoiseSampler, w / 0.61 + 0.19).r;
+float2 uvS = w / 3.0, uvD = w / DirtTile, uvG = w / 3.0, uvP = w / PaveTile;
 float3 cS = Texture2DSample(TSand, TSandSampler, uvS).rgb;
 float3 cD = Texture2DSample(TDirt, TDirtSampler, uvD).rgb;
 float3 cG = Texture2DSample(TGrass, TGrassSampler, uvG).rgb;
 float3 cP = Texture2DSample(TPave, TPaveSampler, uvP).rgb;
 float lS = dot(cS, 0.333), lD = dot(cD, 0.333), lG = dot(cG, 0.333), lP = dot(cP, 0.333);
-// Ground::SandEdge (Source/Bakunawa/Ground.cpp), the same expression, plus a little texture noise
+// each texture's "height": its brightness as a z-score (measured means and spreads), so blade tips, pebbles and stone
+// tops stand up and an edge between two layers follows them
+float hG = clamp((lG - 0.080) / 0.009, -3.0, 3.0), hD = clamp((lD - 0.121) / 0.012, -3.0, 3.0);
+float hS = clamp((lS - 0.442) / 0.015, -3.0, 3.0);
+float rag = (n3 - 0.5) * 0.30 + (n4 - 0.5) * 0.14;   // metres: an edge wanders at clump and tuft scale
+float ragW = (n3 - 0.5) * 0.45 + (n4 - 0.5) * 0.2;   // ...wider along the paths
+// the beach: Ground::SandEdge (Source/Bakunawa/Ground.cpp), the same expression; the grass takes over at it, raggedly
 float sandEdge = SandTo + 1.2 * sin(gx * 0.21 + 0.6) + 0.5 * sin(gx * 0.53 + 2.1) + 0.2 * sin(gx * 1.37 + 0.3) + (n1 - 0.5) * 0.6;
-float sand = 1.0 - smoothstep(sandEdge - 0.7, sandEdge + 0.7, d);
+float ds = d - sandEdge;                               // metres inland of the sand's edge
+float ts = smoothstep(-0.35, 0.35, ds + rag * 0.9);  // a band under a metre wide, wandering at clump scale
+float sandK = 1.0 - smoothstep(0.3, 0.7, ts + hG * 0.12);   // ...in which the blades decide
 // the footpaths (Source/Bakunawa/Paths.h) baked into TPath over the rectangle PathX0, PathZ0, PathW, PathH (metres; a
-// vector parameter reaches a Custom node as float3, so four scalars): red = Paths::Field (every path), green =
-// Paths::PavedField. Ground::GrassAt = 1 - the paths, the same as here.
+// vector parameter reaches a Custom node as float3, so four scalars): red = Paths::Dist, green = Paths::PavedDist,
+// signed metres from the edge (negative on the path) stored as 0.5 + d / (2 * MaskRange)
 float2 pm = Texture2DSample(TPath, TPathSampler, float2((gx - PathX0) / PathW, (d - PathZ0) / PathH)).rg;
-// grass meets a dirt path in a ragged line broken up at clump size (Dressing's edge fringe stands on its 0.5 line)
-float grass = saturate((0.5 - pm.r) * 6.0 + 0.5 + (n3 - 0.5) * 1.4 + (lG - lD) * 0.8);
-// the paving: at its edge the grout goes first, so the stones stand out into the grass one by one
-float paved = saturate((pm.g - 0.5) * 5.0 + 0.5 + (lP - PaveMid) * PaveEdge);
-float sandW = saturate((sand - 0.5) * 3.0 + 0.5 + (lS - lG) * 0.8) * (1.0 - paved);
+float dA = (pm.r - 0.5) * 2.0 * MaskRange;
+float dP = (pm.g - 0.5) * 2.0 * MaskRange;
+// the grass begins GrassEdge beyond a path's edge (Paths::GRASS_EDGE: Dressing's edge clumps stand on that line) and
+// thins out over a band either side of it: the bare earth shows between the blades first (a height blend on the
+// painted strokes), so grass and path meet in patches, not along a line
+// along the paving the strip of bare earth before the grass comes and goes (none at all, to half a metre)
+float nearPave = 1.0 - smoothstep(0.05, 0.5, dP - dA);
+float rim = GrassEdge * lerp(1.0, lerp(-0.8, 2.6, saturate(n3 * 1.8 - 0.4)), nearPave);
+float e = dA - rim + ragW;
+float tg = smoothstep(-GrassBand, GrassBand, e);
+float grassIn = smoothstep(0.4, 0.6, tg + hG * 0.1);   // grass against the paths (the sand is laid over it after)
+float grass = grassIn * (1.0 - sandK);                  // ...and as it shows
+// bare ground: a lane's trodden dirt, a little darker toward its edges (no stripe: a gradient)
+float soilK = smoothstep(-SoilIn, 0.3, dA + rag * 0.6 + hD * 0.02);
+// the paving: at its edge the stones go one by one - the grout first, then the stones' rims, their bright tops last
+float pin = -dP;                                         // metres inside the paving
+float paved = saturate((pin + 0.05 + (n4 - 0.5) * 0.12) * 7.0 + (lP - PaveMid) * PaveEdge);
+float n5 = Texture2DSample(TNoise, TNoiseSampler, w / 0.43 + 0.53).r;
+paved *= 1.0 - (1.0 - smoothstep(0.15, 0.55, pin)) * smoothstep(0.6, 0.66, n5);   // a few outer stones gone
+float stone = smoothstep(PaveMid - 0.025, PaveMid + 0.02, lP);
 // the bank: the beach's sand curving down into the sea (Shore.h), damp toward the water, lit by its own curve
 float slope = saturate((0.97 - VN.z) * 8.0);
 float wet = 1.0 - smoothstep(-1.15, -0.45, WP.z / 100.0 + (n2 - 0.5) * 0.2);
@@ -550,30 +578,59 @@ float2 wb = float2(WP.y, WP.x - WP.z) / 141.0;
 
 GROUND_COLOR = GROUND_MASKS + r"""
 float mac = Texture2DSample(TMacro, TMacroSampler, w / 23.0).r;
-cS = lerp(cS, lS * SandTint.rgb * 1.35, SandPale);
-cD = lerp(cD, lD * DirtTint.rgb * 1.2, DirtGrey) * DirtBright * lerp(0.88, 1.06, n2);   // trodden earth, a bit uneven
-cG *= GrassTint.rgb * lerp(0.86, 1.06, n1);          // lusher and drier stretches of grass
-cP = lerp(PaveAvg.rgb, cP, PaveContrast);                 // softer grout: worn, sun-bleached stones
-cP = lerp(cP, dot(cP, 0.333).xxx, PaveGrey) * PaveTint.rgb;   // stone, not gold
-float3 col = lerp(cD, cG, grass);
+float mac2 = Texture2DSample(TMacro, TMacroSampler, w / 17.0 + 0.43).r;
+// grass: lusher and drier stretches (the same painting at another scale, sun-dried), worn paler beside the paths and
+// drier toward the sand; warm and cool patches
+float3 cGD = Texture2DSample(TGrass, TGrassSampler, w / 5.3 + 0.27).rgb;
+cGD = dot(cGD, 0.333) * DryTint.rgb * 2.6;
+float dry = saturate(smoothstep(0.4, 0.7, mac2 + (n1 - 0.5) * 0.5) * DryAmt
+                     + (1.0 - smoothstep(0.0, WearW, e)) * WearAmt + (1.0 - smoothstep(0.0, 1.6, ds)) * 0.3);
+cG = lerp(cG * GrassTint.rgb, cGD, dry) * lerp(0.88, 1.06, n1) * lerp(float3(1.04, 1.0, 0.92), float3(0.95, 1.0, 1.05), mac);
+cG *= lerp(0.85, 1.12, Texture2DSample(TMacro, TMacroSampler, w / 31.0 + 0.71).r);   // lighter and darker stretches
+cG *= 1.0 - RootDark * (1.0 - tg);   // the thinning blades' roots are in their own shade
+// bare ground: the pebbled dirt, paler where it is trodden down the middle, darker soil toward its edges
+cD = lerp(cD, dot(cD, 0.333) * DirtTint.rgb * 1.8, DirtGrey) * DirtTint.rgb * DirtBright * lerp(0.9, 1.06, n2);
+cD *= lerp(1.0, WornBright, smoothstep(-0.15, -0.8, dA));
+float3 cO = lerp(cD, dot(cD, 0.333).xxx, 0.25) * SoilTint.rgb;
+float3 col = lerp(lerp(cD, cO, soilK), cG, grassIn);
+// the sand: the painting's grain drawn out (it is faint), drifts of paler and darker sand, wind ripples parallel to the
+// shore, duller where the grass's litter blows onto it, dimmer by moonlight
+cS = lerp(cS, lS * SandTint.rgb * 1.02, SandPale);
+cS *= (1.0 + hS * SandGrain) * lerp(0.92, 1.05, n2) * lerp(float3(1.02, 1.0, 0.96), float3(0.98, 1.0, 1.03), n1);
+float rip = sin(d * 5.2 + gx * 0.35 + (n3 - 0.5) * 4.0 + (n1 - 0.5) * 6.0);
+cS *= 1.0 - SandRipple * smoothstep(0.55, 1.0, rip) * smoothstep(0.3, 0.7, n2);
+cS *= 1.0 - SandNightDim * SandNight;
+float dirty = smoothstep(-1.4, -0.05, ds + rag);
+cS = lerp(cS, lerp(cS, cD, 0.35) * 0.82, dirty * DirtySand);
+col = lerp(col, cS, sandK);
+// the paving: softer grout, stone not gold; the outer stones sit lower in the soil, and their grout fills with what
+// lies beside it (grass along the grass, dirt where a lane comes in, sand on the beach)
+cP = lerp(PaveAvg.rgb, cP, PaveContrast);
+cP = lerp(cP, dot(cP, 0.333).xxx, PaveGrey) * PaveTint.rgb;
+cP *= lerp(0.94, 1.0, smoothstep(0.0, 0.45, pin)) * lerp(0.9, 1.08, n4) * lerp(float3(1.03, 1.0, 0.95), float3(0.96, 1.0, 1.04), n3);
+float fillK = (1.0 - stone) * (1.0 - smoothstep(0.05, 0.6, pin + (n3 - 0.5) * 0.4));
+float3 fill = lerp(lerp(cD, cO, 0.6), cG, smoothstep(-0.9, -0.2, dA));
+cP = lerp(cP, lerp(fill, cS * 0.72, sandK), fillK);   // sand in the joints sits in their shade
 col = lerp(col, cP, paved);
-col = lerp(col, cS, sandW);
+// bare earth between grass patches lies in the blades' shade: holes in the turf read as dips (not on the sand)
+col *= 1.0 - LipDark * smoothstep(0.15, 0.75, tg) * (1.0 - grassIn) * (1.0 - sandK) * (1.0 - paved * stone);
 float3 cB = Texture2DSample(TBank, TBankSampler, wb / BankTile).rgb;
 cB = lerp(cB, dot(cB, 0.333) * SandTint.rgb * 1.35, BankPale) * BankBright;
 col = lerp(col, cB, bed);
 col *= lerp(1.0, 1.0 - WetDark, wet);
 col *= lerp(0.85, 1.08, mac) * Bright;
-return float4(col, lerp(lerp(0.95, PaveRough, paved), 0.42, wet));
+return float4(col, lerp(lerp(0.95, PaveRough, paved * stone), 0.42, wet));
 """
 
 GROUND_NORMAL = GROUND_MASKS + r"""
 if (!top || slope > 0.99) { return VN; }   // the bank is lit as the curve it is
-float2 nS = Texture2DSample(TSandN, TSandNSampler, uvS).rg * 2.0 - 1.0;
 float2 nD = Texture2DSample(TDirtN, TDirtNSampler, uvD).rg * 2.0 - 1.0;
+float2 nS = Texture2DSample(TDirtN, TDirtNSampler, uvS * 1.7).rg * 2.0 - 1.0;   // sand: the dirt's ripples, faint
 float2 nG = Texture2DSample(TGrassN, TGrassNSampler, uvG).rg * 2.0 - 1.0;
 float2 nP = Texture2DSample(TPaveN, TPaveNSampler, uvP).rg * 2.0 - 1.0;
-float2 n = lerp(lerp(nD * DirtNormalK, nG * GrassNormalK, grass), nP * PaveNormalK, paved);
-n = lerp(n, nS * SandNormalK, sandW) * NormalK * (1.0 - wet * 0.7);
+float2 n = lerp(nD * DirtNormalK, nG * GrassNormalK, grass);
+n = lerp(n, nS * SandNormalK, sandK);
+n = lerp(n, nP * PaveNormalK * lerp(0.5, 1.0, stone), paved) * NormalK * (1.0 - wet * 0.7);
 return normalize(lerp(normalize(float3(n.x, -n.y, 1.0)), VN, slope));
 """
 
@@ -657,16 +714,19 @@ def world_mapped(name, color_code, normal_code, textures, scalars, vectors):
 def make_ground():
     # M_VillageGround (was M_Ground until the ground blend pass, 2026-12-14: a stuck process held M_Ground's file)
     world_mapped("M_VillageGround", GROUND_COLOR, GROUND_NORMAL,
-                 ["TSand", "TSandN", "TBank", "TDirt", "TDirtN", "TGrass", "TGrassN", "TPave", "TPaveN", "TNoise", "TMacro",
-                  "TPath"],
+                 ["TSand", "TBank", "TDirt", "TDirtN", "TGrass", "TGrassN", "TPave", "TPaveN", "TNoise", "TMacro", "TPath"],
                  {"SandTo": 7.6,   # Ground::SAND_TO
-                  "SandPale": 0.6, "DirtGrey": 0.3, "DirtBright": 0.8, "Bright": 1.5, "NormalK": 0.8,
-                  "PaveTile": 2.0, "PaveMid": 0.17, "PaveEdge": 5.0, "PaveContrast": 0.7, "PaveGrey": 0.4, "PaveRough": 0.8, "PaveNormalK": 0.6,
-                  "PathX0": -48.0, "PathZ0": 4.0, "PathW": 96.0, "PathH": 36.0,   # Paths::MASK_*; the game sets them too
-                  "BankTile": 1.6, "BankPale": 0.2, "BankBright": 0.7, "WetDark": 0.4, "SandNormalK": 0.3,
-                  "DirtNormalK": 0.3, "GrassNormalK": 0.3},
-                 {"SandTint": (1.0, 0.9, 0.72, 1), "DirtTint": (1.0, 0.86, 0.7, 1), "GrassTint": (0.9, 1.0, 0.85, 1),
-                  "PaveTint": (1.0, 0.95, 0.88, 1),
+                  "SandPale": 0.5, "Bright": 1.5, "NormalK": 0.8,
+                  "DirtTile": 4.2, "DirtGrey": 0.3, "DirtBright": 1.1, "DirtySand": 0.9, "SandGrain": 0.05, "SandRipple": 0.07, "SandNightDim": 0.3, "SandNight": 0.0, "WornBright": 1.1, "SoilIn": 0.6, "GrassBand": 0.32,
+                  "GrassEdge": 0.2,   # Paths::GRASS_EDGE
+                  "DryAmt": 0.55, "WearW": 1.0, "WearAmt": 0.45, "RootDark": 0.15, "LipDark": 0.25,
+                  "PaveTile": 2.0, "PaveMid": 0.14, "PaveEdge": 5.0, "PaveContrast": 0.7, "PaveGrey": 0.32, "PaveRough": 0.8, "PaveNormalK": 0.6,
+                  "PathX0": -48.0, "PathZ0": 4.0, "PathW": 96.0, "PathH": 36.0, "MaskRange": 2.0,   # Paths::MASK_*; the game sets them too
+                  "BankTile": 1.6, "BankPale": 0.2, "BankBright": 0.7, "WetDark": 0.4, "SandNormalK": 0.2,
+                  "DirtNormalK": 0.5, "GrassNormalK": 0.3},
+                 {"SandTint": (1.0, 0.85, 0.6, 1), "DirtTint": (1.0, 0.88, 0.7, 1), "SoilTint": (0.82, 0.76, 0.66, 1),
+                  "GrassTint": (0.9, 1.0, 0.85, 1), "DryTint": (0.55, 0.62, 0.22, 1),
+                  "PaveTint": (0.92, 0.85, 0.74, 1),
                   "PaveAvg": (0.29, 0.175, 0.06, 1)})   # Ground_2_texture's mean colour (linear)
 
 

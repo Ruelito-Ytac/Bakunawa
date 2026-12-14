@@ -145,14 +145,21 @@ namespace Dressing
 
 	namespace
 	{
+		/** Flowers grow in patches (a few metres across), not dotted evenly or in a row along an edge. */
+		bool FlowerPatch(float X, float Z)
+		{
+			return FMath::Sin(X * 0.9f + Z * 0.4f) + FMath::Sin(X * 0.37f - Z * 0.8f + 1.3f) > 1.2f;
+		}
+
 		struct FBuilder
 		{
 			FRandomStream R{ 20261213 };
 			TArray<FDressItem> Items;
 
-			bool Try(int32 Kind, const FVector& P, float Scale, float Yaw = -1.0f)
+			/** MaxField: how far onto a path's edge it may stand (Paths::Field); low grass may lean over the edge. */
+			bool Try(int32 Kind, const FVector& P, float Scale, float Yaw = -1.0f, float MaxField = 0.35f)
 			{
-				if (!IsClear(P, FMath::Max(0.3f, Info(Kind).Radius * Scale)) || Paths::Field(P.X, P.Z) >= 0.35f)
+				if (!IsClear(P, FMath::Max(0.3f, Info(Kind).Radius * Scale)) || Paths::Field(P.X, P.Z) >= MaxField)
 				{
 					return false;   // nothing stands on a footpath (Paths.h)
 				}
@@ -242,14 +249,14 @@ namespace Dressing
 			}
 		}
 
-		// inside the play area: only low tufts on the grass, 1.5 m apart, off every gameplay spot (look pass 5: the whole
-		// village is grass now, so these cover it lightly)
-		for (float Z = Ground::SAND_MIN_Z; Z <= 36.5f; Z += 1.5f)
+		// inside the play area: only low tufts on the grass, 1.2 m apart, off every gameplay spot (look pass 5: the whole
+		// village is grass now; ground grill: denser, so the lawn reads as grass further off), flowers in patches
+		for (float Z = Ground::SAND_MIN_Z; Z <= 36.5f; Z += 1.2f)
 		{
-			for (float X = -42.5f; X <= 42.5f; X += 1.5f)
+			for (float X = -42.5f; X <= 42.5f; X += 1.2f)
 			{
-				const FVector P(X + B.R.FRandRange(-0.3f, 0.3f), 0, Z + B.R.FRandRange(-0.3f, 0.3f));
-				const int32 Kind = B.Pick({ int32(SGrass3), int32(SGrass5), int32(SGrass3), int32(SFlower2) });
+				const FVector P(X + B.R.FRandRange(-0.35f, 0.35f), 0, Z + B.R.FRandRange(-0.35f, 0.35f));
+				const int32 Kind = FlowerPatch(P.X, P.Z) && B.R.FRand() < 0.6f ? B.Pick(Flowers) : B.Pick({ int32(SGrass3), int32(SGrass5) });
 				const float Scale = B.R.FRandRange(0.8f, 1.0f);
 				if (FMath::Abs(P.X) <= 42.5f && P.Z <= 36.5f && Ground::GrassAt(P.X, P.Z) >= 0.6f)
 				{
@@ -262,6 +269,7 @@ namespace Dressing
 		// gets a fringe of clumps, so grass meets path or sand in tufts instead of a painted line; the odd rock sits just
 		// inside the grass. Cells of EDGE_CELL m: one whose corners straddle 0.5 holds the edge, a clump at its middle.
 		constexpr float EDGE_CELL = 0.4f;
+		constexpr float EDGE_FIELD = 0.75f;   // edge clumps may stand this far onto the soil margin (Field ~0.13 m out)
 		auto Low = [](int32 Kind, float Scale) { return FMath::Min(Scale, 0.6f / Info(Kind).SizeM); };   // knee-high at most
 		for (float Z = Ground::SAND_MIN_Z; Z <= 36.6f; Z += EDGE_CELL)
 		{
@@ -276,10 +284,11 @@ namespace Dressing
 					continue;
 				}
 				const FVector P(X + 0.5f * EDGE_CELL + B.R.FRandRange(-0.05f, 0.05f), 0, Z + 0.5f * EDGE_CELL + B.R.FRandRange(-0.05f, 0.05f));
-				const int32 Kind = B.R.RandRange(0, 6) == 0 ? B.Pick(Flowers) : B.Pick({ int32(SGrass1), int32(SGrass2), int32(SGrass4), int32(SGrass5) });
+				const int32 Kind = FlowerPatch(P.X, P.Z) && B.R.FRand() < 0.5f ? B.Pick(Flowers) : B.Pick({ int32(SGrass1), int32(SGrass2), int32(SGrass4), int32(SGrass5) });
 				if (Ground::GrassAt(P.X, P.Z) >= 0.15f)   // a sharp corner can leave the cell's middle off the green
 				{
-					B.Try(Kind, P, Low(Kind, B.R.FRandRange(0.6f, 0.95f)));
+					// on the grass's line itself (Paths::GRASS_EDGE), leaning over the soil margin
+					B.Try(Kind, P, Low(Kind, B.R.FRandRange(0.6f, 0.95f)), -1.0f, EDGE_FIELD);
 				}
 				// a second, fuller clump a step into the green
 				const FVector2D Up = FVector2D(G10 + G11 - G00 - G01, G01 + G11 - G00 - G10).GetSafeNormal();
@@ -303,7 +312,7 @@ namespace Dressing
 				const float G = Ground::GrassAt(P.X, P.Z);
 				if (G >= 0.12f && G < 0.45f && B.R.FRand() < 0.5f)
 				{
-					B.Try(B.Pick({ int32(SGrass3), int32(SGrass5) }), P, B.R.FRandRange(0.5f, 0.75f));
+					B.Try(B.Pick({ int32(SGrass3), int32(SGrass5) }), P, B.R.FRandRange(0.5f, 0.75f), -1.0f, EDGE_FIELD);
 				}
 			}
 		}
@@ -369,7 +378,10 @@ namespace Dressing
 			}
 		}
 
-		// around the houses: the family's things at the sides and back; three houses cook outside (unlit fire pit)
+		// around the houses: the family's things at the sides and back; three houses cook outside (unlit fire pit). The
+		// things go round in turn (a placed one moves on), so every kind turns up however the paths fall
+		const TArray<int32> ClutterTurn(Clutter);
+		int32 NextClutter = 0;
 		for (int32 Hi = 0; Hi < UE_ARRAY_COUNT(Tune::HOUSE_SPOTS); ++Hi)
 		{
 			const HouseKit::FPlaced H = HouseKit::Place(Hi);   // along the side walls, front half
@@ -378,7 +390,10 @@ namespace Dressing
 			for (int32 I = 0; I < N; ++I)
 			{
 				const float Side = (I % 2) ? 1.0f : -1.0f;
-				B.Try(B.Pick(Clutter), FVector(H.Centre.X + Side * (H.Half.X + B.R.FRandRange(0.6f, 1.1f)), 0, Front + B.R.FRandRange(0.8f, 3.0f)), B.R.FRandRange(0.9f, 1.1f));
+				if (B.Try(ClutterTurn[NextClutter % ClutterTurn.Num()], FVector(H.Centre.X + Side * (H.Half.X + B.R.FRandRange(0.6f, 1.1f)), 0, Front + B.R.FRandRange(0.8f, 3.0f)), B.R.FRandRange(0.9f, 1.1f)))
+				{
+					++NextClutter;
+				}
 			}
 			if (Hi % 4 == 1)
 			{
