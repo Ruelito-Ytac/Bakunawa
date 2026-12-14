@@ -4,6 +4,7 @@
 #include "Mannequin.h"
 #include "Shapes.h"
 #include "Tune.h"
+#include "HouseKit.h"
 #include "VillageGeo.h"
 #include "Shore.h"
 #include "Camera/CameraComponent.h"
@@ -363,10 +364,16 @@ FVector AKid::Brain() const
 		Target = *Esc;
 	}
 	const FVector P = GPos();
-	const FVector Wp = VillageGeo::Waypoint(P, Target);
+	const FVector Way = VillageGeo::Waypoint(P, Target);
+	const FVector Wp = HouseKit::Detour(P, Way, 0.6f);   // round the houses
 	FVector D = Wp - P;
 	D.Y = 0.0;
 	const double L = D.Size();
+	if (!Wp.Equals(Way))
+	{
+		// a corner on the way round a house: full speed through it (stopping short of a corner would stall here)
+		return L > 1e-4 ? D / L : FVector::ZeroVector;
+	}
 	if (L < 0.35)
 	{
 		return FVector::ZeroVector;

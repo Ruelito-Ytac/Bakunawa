@@ -1,4 +1,5 @@
 #include "BakunawaGame.h"
+#include "HouseKit.h"
 #include "BakunawaHUD.h"
 #include "BakunawaPlayerController.h"
 #include "Look.h"
@@ -711,7 +712,7 @@ void ABakunawaGame::UpdateVillagers(float Dt)
 		case EVillagerState::Walking:
 		{
 			const FVector Target = V.Spot >= 0 ? Spots[V.Spot].Pos : H.Door + FVector(0, 0, -3);
-			V.Pos = FMath::VInterpConstantTo(V.Pos, Target, Dt, 4.5f);
+			V.Pos = FMath::VInterpConstantTo(V.Pos, HouseKit::Detour(V.Pos, Target, 0.5f), Dt, 4.5f);   // round the houses
 			if (FVector::Dist(V.Pos, Target) < 0.05)
 			{
 				V.State = EVillagerState::Banging;
@@ -719,7 +720,7 @@ void ABakunawaGame::UpdateVillagers(float Dt)
 			break;
 		}
 		case EVillagerState::Fleeing:
-			V.Pos = FMath::VInterpConstantTo(V.Pos, H.Door, Dt, 7.0f);
+			V.Pos = FMath::VInterpConstantTo(V.Pos, HouseKit::Detour(V.Pos, H.Door, 0.5f), Dt, 7.0f);
 			if (FVector::Dist(V.Pos, H.Door) < 0.05)
 			{
 				V.State = EVillagerState::Home;
@@ -747,7 +748,7 @@ void ABakunawaGame::UpdateVillagers(float Dt)
 		else if (V.State == EVillagerState::Walking || V.State == EVillagerState::Fleeing)
 		{
 			const FVector Dest = (V.State == EVillagerState::Walking && V.Spot >= 0) ? Spots[V.Spot].Pos : H.Door;
-			const FVector To = Dest - V.Pos;
+			const FVector To = HouseKit::Detour(V.Pos, Dest, 0.5f) - V.Pos;   // face the way you walk
 			if (To.Size() > 0.1)
 			{
 				V.Node->SetWorldRotation(FRotator(0, GYawToUYaw(FMath::Atan2(-To.X, -To.Z)), 0));

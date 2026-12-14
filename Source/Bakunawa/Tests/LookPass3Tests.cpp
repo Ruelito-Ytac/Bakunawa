@@ -204,4 +204,86 @@ bool FBakunawaLookDressingClearOfHouses::RunTest(const FString&)
 	return true;
 }
 
+// Bots and villagers walk around the pack houses: from anywhere in the village to every door, torch, banging-row
+// spot and the back of every house, 0.25 m steps toward Detour, never through a house.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLogicHouseDetour, "Bakunawa.Logic.HouseDetour", Pass3Flags)
+bool FBakunawaLogicHouseDetour::RunTest(const FString&)
+{
+	// a segment that misses every house
+	const FVector A(0, 0, 4), B(0, 0, 9);
+	TestEqual(TEXT("clear segment: To exactly"), HouseKit::Detour(A, B, 0.6f), B);
+	// straight through house 0
+	const HouseKit::FPlaced H0 = HouseKit::Place(0);
+	const FVector Front = H0.Centre - FVector(0, 0, H0.Half.Y + 2.0), Back = H0.Centre + FVector(0, 0, H0.Half.Y + 2.0);
+	const FVector D = HouseKit::Detour(Front, Back, 0.6f);
+	TestFalse(TEXT("through house 0: the detour point is outside"), HouseKit::InFootprint(D, 0.6f));
+	bool bCross = false;
+	for (float U = 0.0f; U <= 1.0f; U += 0.01f)
+	{
+		bCross |= HouseKit::InFootprint(FMath::Lerp(Front, D, U), 0.0f);
+	}
+	TestFalse(TEXT("through house 0: From -> detour point crosses no house"), bCross);
+
+	// the walk test
+	TArray<FVector> Targets;
+	for (int32 I = 0; I < 12; ++I)
+	{
+		const HouseKit::FPlaced H = HouseKit::Place(I);
+		Targets.Add(H.Door);
+		Targets.Add(FVector(H.Centre.X, 0, H.Centre.Z + H.Half.Y + 1.5));
+	}
+	for (const FVector& T : Tune::TORCH_SPOTS)
+	{
+		Targets.Add(FVector(T.X, 0, T.Z));
+	}
+	for (float X = -38.0f; X <= 38.0f; X += 6.0f)
+	{
+		Targets.Add(FVector(X, 0, 5.6));
+	}
+	int32 Walks = 0, Inside = 0, Short = 0;
+	FString FirstFail;
+	for (float SX = -40.0f; SX <= 40.0f; SX += 4.0f)
+	{
+		for (float SZ = 0.0f; SZ <= 34.0f; SZ += 4.0f)
+		{
+			const FVector Start(SX, 0, SZ);
+			if (HouseKit::InFootprint(Start, 0.0f))
+			{
+				continue;
+			}
+			for (const FVector& T : Targets)
+			{
+				if (HouseKit::InFootprint(T, 0.0f))
+				{
+					continue;
+				}
+				++Walks;
+				FVector P = Start;
+				bool bIn = false;
+				for (int32 K = 0; K < 600 && FVector::Dist(P, T) > 0.5f; ++K)
+				{
+					const FVector W = HouseKit::Detour(P, T, 0.6f);
+					const FVector Step = W - P;
+					P += Step.GetSafeNormal() * FMath::Min(0.25, Step.Size());
+					bIn |= HouseKit::InFootprint(P, 0.0f);
+				}
+				Inside += bIn ? 1 : 0;
+				Short += FVector::Dist(P, T) > 0.5f ? 1 : 0;
+				if ((bIn || FVector::Dist(P, T) > 0.5f) && FirstFail.IsEmpty())
+				{
+					FirstFail = FString::Printf(TEXT("(%.0f,%.0f) -> (%.1f,%.1f) ended (%.1f,%.1f)%s"), Start.X, Start.Z, T.X, T.Z, P.X, P.Z, bIn ? TEXT(" through a house") : TEXT(""));
+				}
+			}
+		}
+	}
+	if (!FirstFail.IsEmpty())
+	{
+		AddError(FString::Printf(TEXT("%d walks, first fail: %s"), Walks, *FirstFail));
+	}
+	TestTrue(TEXT("many walks"), Walks > 5000);
+	TestEqual(TEXT("walks that went through a house"), Inside, 0);
+	TestEqual(TEXT("walks that never arrived"), Short, 0);
+	return true;
+}
+
 #endif

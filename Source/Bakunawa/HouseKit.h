@@ -33,4 +33,9 @@ namespace HouseKit
 	FPlaced Place(int32 Spot);
 	/** Inside any placed house's footprint grown by Margin (ground plane, Y ignored). */
 	bool InFootprint(const FVector& P, float Margin);
+	/** Where to head next to get from From to To without walking through a house. To itself when the segment misses
+	 *  every footprint grown by Margin; else the corner (grown by Margin + 0.15) of the first footprint hit, the one
+	 *  with the shorter way round that From can see; from inside a grown footprint, the nearest point just outside.
+	 *  Near To a house's margin shrinks so a target close to a wall stays reachable. */
+	FVector Detour(const FVector& From, const FVector& To, float Margin);
 }
