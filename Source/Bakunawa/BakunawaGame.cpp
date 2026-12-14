@@ -1,4 +1,6 @@
 #include "BakunawaGame.h"
+#include "Misc/Parse.h"
+#include "Misc/CommandLine.h"
 #include "HouseKit.h"
 #include "BakunawaHUD.h"
 #include "BakunawaPlayerController.h"
@@ -49,6 +51,12 @@ void ABakunawaGame::BeginPlay()
 {
 	Super::BeginPlay();
 	ParseArgs();
+	{
+		FString UrlMode = GetWorld()->URL.GetOption(TEXT("mode="), TEXT(""));
+		FParse::Value(FCommandLine::Get(), TEXT("-mode="), UrlMode);   // test runs: -mode=day|night|match
+		Mode = PlayMode::Resolve(Sim, UrlMode);
+		UE_LOG(LogBakunawa, Display, TEXT("play mode %d (sim '%s', mode '%s')"), int32(Mode), *Sim, *UrlMode);
+	}
 	BuildEnv();
 	BuildWorld();
 	BuildMoon();
@@ -99,8 +107,13 @@ ABakunawaHUD* ABakunawaGame::Hud() const
 
 void ABakunawaGame::Restart()
 {
+	Go(Mode);
+}
+
+void ABakunawaGame::Go(EPlayMode M)
+{
 	UGameplayStatics::SetGlobalTimeDilation(this, 1.0f);
-	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)));
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, PlayMode::Option(M));
 }
 
 // ------------------------------------------------------------------ beat clock

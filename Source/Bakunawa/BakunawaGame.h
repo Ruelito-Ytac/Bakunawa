@@ -7,6 +7,7 @@
 #include "GameFramework/Actor.h"
 #include "BeatClock.h"
 #include "DayLook.h"
+#include "PlayMode.h"
 #include "BakunawaGame.generated.h"
 
 DECLARE_LOG_CATEGORY_EXTERN(LogBakunawa, Log, All);
@@ -145,7 +146,9 @@ public:
 	double SinceRise = 0.0;
 	float UserOffsetMs = 0.0f;
 	bool bCamFollow = false;
-	FString Sim;               // "", "none", "ok", "good"
+	FString Sim;               // "", "none", "ok", "good", "story", "menu"
+	/** What this level load plays (PlayMode::Resolve from -sim and the URL option ?mode=, or -mode= for test runs). */
+	EPlayMode Mode = EPlayMode::Match;
 	/** The light: night for the match; -tod=morning|afternoon|dusk|night for shots (and the chapter's day). */
 	DayLook::ETime TimeOfDay = DayLook::ETime::Night;
 
@@ -171,7 +174,10 @@ public:
 	void SplashAt(const FVector& PG);
 	void PlayPot(AKid* Kid, float Pitch);
 	void Banner(const FString& Text, const FLinearColor& Col, float Dur = 3.2f);
+	/** Reopens the level in the current mode (R: play the match / the night again). */
 	void Restart();
+	/** Reopens the level in mode M (a fresh world: the menu, the chapter's day or night, the match). */
+	void Go(EPlayMode M);
 
 	ABakunawaHUD* Hud() const;
 	int32 AwakeCount() const;
