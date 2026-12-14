@@ -435,4 +435,17 @@ bool FBakunawaStoryNight::RunTest(const FString&)
 	return true;
 }
 
+// The story sim: three nights at most, and one result line.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaStorySim, "Bakunawa.Story.Sim", StoryFlags)
+bool FBakunawaStorySim::RunTest(const FString&)
+{
+	TestTrue(TEXT("one lost night: try again"), Story::RetryNight(1));
+	TestTrue(TEXT("two lost nights: try again"), Story::RetryNight(2));
+	TestFalse(TEXT("three lost nights: give up"), Story::RetryNight(Story::MAX_NIGHTS));
+	TestEqual(TEXT("done"), Story::SimResult(true, 99.6f, 1), FString(TEXT("CHAPTER DONE day=1:39 nights=1")));
+	TestEqual(TEXT("failed"), Story::SimResult(false, 70.0f, 3), FString(TEXT("CHAPTER FAILED day=1:10 nights=3")));
+	TestEqual(TEXT("a short day"), Story::SimResult(true, 9.0f, 2), FString(TEXT("CHAPTER DONE day=0:09 nights=2")));
+	return true;
+}
+
 #endif

@@ -30,21 +30,32 @@ $Staged = Join-Path $Out "Windows"
 if (-not (Test-Path (Join-Path $Staged "Bakunawa.exe"))) { Write-Host "No Bakunawa.exe in $Staged"; exit 1 }
 if (Test-Path $Zip) { Remove-Item $Zip -Force }
 @"
-BAKUNAWA - Wake the Village
-===========================
+BAKUNAWA - Kabanata 0: Ang Ikapitong Buwan (Chapter 0: The Seventh Moon)
+=========================================================================
 Start: double-click Bakunawa.exe.
 If it does not start, run Engine\Extras\Redist\en-us\vc_redist.x64.exe once, then try again.
 
-The Bakunawa is swallowing the moon. Wake the sleeping village and bang your pots ON THE DRUM BEAT
-so the whole village makes enough noise to make it give the moon back.
+The menu
+  1 / Enter / click   Kabanata 0 - Ang Ikapitong Buwan: the story chapter. Start here.
+  2 / click           Bantay Buwan: the eclipse on its own. It unlocks when you finish the chapter.
+  The three cards (Manananggal, Tikbalang, Kapre) are coming soon.
+
+Kabanata 0
+  Morning    Lola needs help pulling her bangka up the beach. Then she tells the legend of the
+             Bakunawa (Space / Enter / click skips it).
+  Afternoon  Learn the drum with Ana and Ben, wake a house, relight a torch, pull Caloy out of the
+             sea... and watch the water.
+  Night      The Bakunawa rises and swallows the moon. Wake the sleeping village and bang your pots
+             ON THE DRUM BEAT, so the whole village makes enough noise to make it give the moon back.
+             Lola gives you tips as it happens. Lose the night? Press R to try it again.
 
 Controls
   WASD          move
   Mouse         look
   Space         jump
-  Left click/J  bang your pot (on the beat!)
+  Left click/J  bang your pot (on the beat!), pull, relight
   Esc           free the mouse (click to grab it again)
-  R             restart
+  R             try again (the night, Bantay Buwan)
   [  ]          move the beat timing earlier / later if your hits feel off
 "@ | Out-File -Encoding ascii (Join-Path $Staged "README.txt")
 # Windows' tar (bsdtar) writes real ZIPs and has no 2 GB limit, unlike Compress-Archive in PowerShell 5.1.

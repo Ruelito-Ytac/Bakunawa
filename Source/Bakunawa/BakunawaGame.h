@@ -192,7 +192,8 @@ public:
 	/** Reopens the level in the current mode (R: play the match / the night again). */
 	void Restart();
 	/** Reopens the level in mode M (a fresh world: the menu, the chapter's day or night, the match). */
-	void Go(EPlayMode M);
+	/** Opens the level again in mode M; Extra adds URL options ("day=40.5?nights=1"). */
+	void Go(EPlayMode M, const FString& Extra = FString());
 	/** Title menu: the player picked item Index (Menu::Items order); locked items and cards do nothing. */
 	void MenuPick(int32 Index);
 
@@ -295,6 +296,11 @@ private:
 	double WonAt = 0.0, UnlockAt = 0.0;
 	FRotator EndFrom, EndTo;
 	uint32 EndShots = 0;       // shot runs: which of the ending's pictures were taken
+	// the story sim, carried from level to level in the URL: how long the day took, how many nights were lost
+	float StoryDaySecs = 0.0f;
+	int32 NightsLost = 0;
+	void StoryResult(bool bDone);
+	void LogFps();
 	UPROPERTY() TObjectPtr<ACameraActor> EndCam;
 	void NightTip(ETip T);
 	void BeginNightWin();

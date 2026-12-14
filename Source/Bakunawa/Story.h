@@ -111,4 +111,12 @@ namespace Story
 	/** The unlock card stays up "for good" (until Enter or a click), but a frame must still count it down: the HUD
 	 *  fades a card in from its elapsed time, and a float this big cannot lose a frame. */
 	constexpr float UNLOCK_CARD_SECS = 3600.0f;
+
+	// ---- the story sim (-sim=story) ----
+	/** A story sim gives up after this many lost nights. */
+	constexpr int32 MAX_NIGHTS = 3;
+	/** After NightsLost lost nights, is there another try? */
+	bool RetryNight(int32 NightsLost);
+	/** The result line's words after "SIM RESULT sim=story ": CHAPTER DONE|FAILED day=m:ss nights=N. */
+	FString SimResult(bool bDone, float DaySecs, int32 Nights);
 }

@@ -765,7 +765,9 @@ void ABakunawaGame::SpawnKids()
 	if (!Sim.IsEmpty())
 	{
 		Player->bAuto = true;
-		if (Sim == TEXT("good") || Sim == TEXT("story"))   // the story sim plays like a good player
+		// checks: -storyidle makes a story sim's night play like -sim none, to lose it on purpose (retries, FAILED)
+		const bool bIdleNight = Sim == TEXT("story") && Mode == EPlayMode::Night && FParse::Param(FCommandLine::Get(), TEXT("storyidle"));
+		if ((Sim == TEXT("good") || Sim == TEXT("story")) && !bIdleNight)   // the story sim plays like a good player
 		{
 			Player->PHit = 0.92f;
 			Player->TimingSd = 0.045f;

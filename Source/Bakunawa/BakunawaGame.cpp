@@ -53,6 +53,8 @@ void ABakunawaGame::BeginPlay()
 	ParseArgs();
 	{
 		FString UrlMode = GetWorld()->URL.GetOption(TEXT("mode="), TEXT(""));
+		StoryDaySecs = FCString::Atof(GetWorld()->URL.GetOption(TEXT("day="), TEXT("0")));
+		NightsLost = FCString::Atoi(GetWorld()->URL.GetOption(TEXT("nights="), TEXT("0")));
 		FParse::Value(FCommandLine::Get(), TEXT("-mode="), UrlMode);   // test runs: -mode=day|night|match
 		Mode = PlayMode::Resolve(Sim, UrlMode);
 		UE_LOG(LogBakunawa, Display, TEXT("play mode %d (sim '%s', mode '%s')"), int32(Mode), *Sim, *UrlMode);
@@ -121,10 +123,11 @@ void ABakunawaGame::Restart()
 	Go(Mode);
 }
 
-void ABakunawaGame::Go(EPlayMode M)
+void ABakunawaGame::Go(EPlayMode M, const FString& Extra)
 {
 	UGameplayStatics::SetGlobalTimeDilation(this, 1.0f);
-	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, PlayMode::Option(M));
+	const FString Options = PlayMode::Option(M) + (Extra.IsEmpty() ? FString() : TEXT("?") + Extra);
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, Options);
 }
 
 // ------------------------------------------------------------------ beat clock
@@ -708,6 +711,10 @@ void ABakunawaGame::Tick(float Dt)
 		UpdateLook(Dt);
 		TickMenu(Dt);
 		Automation();
+		if (!Sim.IsEmpty() && int32(Clock / 5.0) != int32((Clock - Dt) / 5.0))
+		{
+			LogFps();
+		}
 		return;
 	}
 	if (Mode == EPlayMode::Day)
@@ -727,6 +734,10 @@ void ABakunawaGame::Tick(float Dt)
 		TickDay(Dt);
 		UpdateLook(Dt);
 		Automation();
+		if (!Sim.IsEmpty() && int32(Clock / 5.0) != int32((Clock - Dt) / 5.0))
+		{
+			LogFps();
+		}
 		return;
 	}
 	UpdateBeat();
@@ -778,9 +789,14 @@ void ABakunawaGame::SimLog()
 	static const TCHAR* Names[] = { TEXT("WARMUP"), TEXT("RISE"), TEXT("BITE"), TEXT("CALL"), TEXT("SPIT"), TEXT("LOST") };
 	UE_LOG(LogBakunawa, Display, TEXT("t=%3d %-6s moon_eaten=%.2f ibalik=%.2f awake=%2d banging=%2d frozen=%d torches=%d swimming=%d"),
 		int32(Clock), Names[uint8(State)], Eaten, CallMeter, AwakeCount(), BangingCount(), FrozenCount(), Lit, Sw);
+	LogFps();
+}
+
+void ABakunawaGame::LogFps()
+{
 	if (FApp::CanEverRender() && FpsN > 0)
 	{
-		UE_LOG(LogBakunawa, Display, TEXT("fps avg=%.0f low=%.0f"), FpsN / FpsSum, 1.0 / FpsWorst);
+		UE_LOG(LogBakunawa, Display, TEXT("fps avg=%.0f low=%.0f (mode %d)"), FpsN / FpsSum, 1.0 / FpsWorst, int32(Mode));
 	}
 	FpsN = 0;
 	FpsSum = 0.0;
@@ -1043,6 +1059,21 @@ void ABakunawaGame::End(const FString& Title)
 	if (ABakunawaPlayerController* PC = Cast<ABakunawaPlayerController>(GetWorld()->GetFirstPlayerController()))
 	{
 		PC->ReleaseMouse();
+	}
+	if (!Sim.IsEmpty() && Mode == EPlayMode::Night)
+	{
+		// the story sim lost a night: Lola says try again, up to Story::MAX_NIGHTS
+		NightsLost += 1;
+		UE_LOG(LogBakunawa, Display, TEXT("story: night %d lost (%s, eclipse %d:%02d)"), NightsLost, *Title, Mins, Secs);
+		if (Story::RetryNight(NightsLost))
+		{
+			Go(EPlayMode::Night, FString::Printf(TEXT("day=%.1f?nights=%d"), StoryDaySecs, NightsLost));
+		}
+		else
+		{
+			StoryResult(false);
+		}
+		return;
 	}
 	if (!Sim.IsEmpty())
 	{

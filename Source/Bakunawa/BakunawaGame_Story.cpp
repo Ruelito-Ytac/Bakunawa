@@ -293,7 +293,7 @@ void ABakunawaGame::TickDay(float Dt)
 		EnterStep(Day.Step);
 		if (Day.Step == EStep::Done)
 		{
-			Go(EPlayMode::Night);
+			Go(EPlayMode::Night, FString::Printf(TEXT("day=%.1f"), Clock));
 			return;
 		}
 	}
@@ -477,13 +477,19 @@ void ABakunawaGame::TickNight(float Dt)
 	if (bUnlockShown && !Sim.IsEmpty() && QuitAt <= 0.0 && Clock - UnlockAt >= Story::UNLOCK_SIM_SECS)
 	{
 		// a story sim does not go to the menu (it would start the day again): it reports and quits
-		const FString Line = FString::Printf(TEXT("SIM RESULT sim=%s CHAPTER DONE"), *Sim);
-		UE_LOG(LogBakunawa, Display, TEXT("%s"), *Line);
-		if (!SimOut.IsEmpty())
-		{
-			FFileHelper::SaveStringToFile(Line + TEXT("\n"), *SimOut, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
-				&IFileManager::Get(), FILEWRITE_Append);
-		}
-		QuitAt = Clock + 0.1;
+		StoryResult(true);
 	}
+}
+
+void ABakunawaGame::StoryResult(bool bDone)
+{
+	const FString Line = FString::Printf(TEXT("SIM RESULT sim=%s %s"), *Sim,
+		*Story::SimResult(bDone, StoryDaySecs, NightsLost + (bDone ? 1 : 0)));
+	UE_LOG(LogBakunawa, Display, TEXT("%s"), *Line);
+	if (!SimOut.IsEmpty())
+	{
+		FFileHelper::SaveStringToFile(Line + TEXT("\n"), *SimOut, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
+			&IFileManager::Get(), FILEWRITE_Append);
+	}
+	QuitAt = Clock + 0.1;
 }

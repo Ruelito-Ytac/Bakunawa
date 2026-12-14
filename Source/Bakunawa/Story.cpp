@@ -205,6 +205,17 @@ namespace Story
 		return FMath::Clamp((T - SPOTS_FROM) / SPOTS_SECS, 0.0f, 1.0f);
 	}
 
+	bool RetryNight(int32 NightsLost)
+	{
+		return NightsLost < MAX_NIGHTS;
+	}
+
+	FString SimResult(bool bDone, float DaySecs, int32 Nights)
+	{
+		const int32 S = FMath::FloorToInt(DaySecs);
+		return FString::Printf(TEXT("CHAPTER %s day=%d:%02d nights=%d"), bDone ? TEXT("DONE") : TEXT("FAILED"), S / 60, S % 60, Nights);
+	}
+
 	FVector ShadowSeg(float T, int32 I)
 	{
 		// the head crosses the bay at a steady speed; the body follows the same wavy line behind it
