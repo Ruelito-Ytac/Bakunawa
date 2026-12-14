@@ -43,4 +43,18 @@ namespace Shore
 
 	/** Rock clusters on the bank near the waterline (Kinds 0 .. NumKinds-1); none in front of a dock. */
 	TArray<FRock> Rocks(int32 NumKinds);
+
+	/** Look pass 4: StyleHex pebbles and stones along the waterline and in the clear shallows (the reference picture's
+	 *  pebble shore). Kind indexes PEBBLE_KINDS = { Stone1, Stone2, Stone3, Boulder }; boulders only flank the village. */
+	struct FPebble
+	{
+		int32 Kind = 0;
+		FVector PosG = FVector::ZeroVector;    // centre of the stone's bottom, Godot metres (half sunk into the bank)
+		float YawDeg = 0.0f;
+		float Size = 0.3f;                     // width, metres
+	};
+	constexpr int32 PEBBLE_KINDS = 4;
+
+	/** Fixed layout (same every run): x -150 .. 150, waterline -3 m .. +1.5 m, clear of the docks and climb-out spots. */
+	TArray<FPebble> Pebbles();
 }

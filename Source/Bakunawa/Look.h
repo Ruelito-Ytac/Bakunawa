@@ -33,6 +33,11 @@ namespace Look
 	inline constexpr const TCHAR* Broadleaf2 = TEXT("/Game/StyleHex_Studio/Free_Packs/FREE_Stylized_Forest_Sample/Meshes/Trees/SM_Tree_Broadleaf_2.SM_Tree_Broadleaf_2");
 	inline constexpr const TCHAR* Birch1 = TEXT("/Game/StyleHex_Studio/Free_Packs/FREE_Stylized_Forest_Sample/Meshes/Trees/SM_Tree_Birch_1.SM_Tree_Birch_1");
 	inline constexpr const TCHAR* Birch2 = TEXT("/Game/StyleHex_Studio/Free_Packs/FREE_Stylized_Forest_Sample/Meshes/Trees/SM_Tree_Birch_2.SM_Tree_Birch_2");
+	// the pebble shore (Shore::Pebbles, look pass 4): StyleHex stones, in Shore::PEBBLE_KINDS order
+	inline constexpr const TCHAR* Stone1 = TEXT("/Game/StyleHex_Studio/Free_Packs/FREE_Stylized_Forest_Sample/Meshes/Stones/SM_Stone_1.SM_Stone_1");
+	inline constexpr const TCHAR* Stone2 = TEXT("/Game/StyleHex_Studio/Free_Packs/FREE_Stylized_Forest_Sample/Meshes/Stones/SM_Stone_2.SM_Stone_2");
+	inline constexpr const TCHAR* Stone3 = TEXT("/Game/StyleHex_Studio/Free_Packs/FREE_Stylized_Forest_Sample/Meshes/Stones/SM_Stone_3.SM_Stone_3");
+	inline constexpr const TCHAR* Boulder = TEXT("/Game/StyleHex_Studio/Free_Packs/FREE_Stylized_Forest_Sample/Meshes/Stones/SM_Stone_Boulder_1.SM_Stone_Boulder_1");
 
 	// FANTASTIC - Village Pack (Tidal Flask Studios): boats and fishing-village props
 	inline constexpr const TCHAR* Rowboat = TEXT("/Game/Fantastic_Village_Pack/meshes/props/vehicles/SM_PROP_rowboat.SM_PROP_rowboat");
@@ -79,7 +84,7 @@ namespace Look
 	inline constexpr const TCHAR* All[] = { HouseSmall, HouseBaker, HouseLarge, HouseTavern, HouseWitch, Lamppost, Mill, MillWings, Woodmill,
 		DockBridge, DockDeck, DockPiling, DockMooring, KidPot, KidSpoon, FxShockwave, FxLevelUp, Rock1, Rock2, Rock3, Rock4,
 		Log, SGrass1, SGrass2, SGrass3, SGrass4, SGrass5, SFlower1, SFlower2, SFlower3, Bush1, Bush2, Broadleaf1, Broadleaf2,
-		Birch1, Birch2, Rowboat, Paddle, Basket1, Basket2, Basket3, Bucket, Crate, Barrel, Fish, Sack, Coconut, BigPot,
+		Birch1, Birch2, Stone1, Stone2, Stone3, Boulder, Rowboat, Paddle, Basket1, Basket2, Basket3, Bucket, Crate, Barrel, Fish, Sack, Coconut, BigPot,
 		Firepit, Woodpile };
 
 	/** Debug lookups by name (-meshgallery=HouseSmall,...). */

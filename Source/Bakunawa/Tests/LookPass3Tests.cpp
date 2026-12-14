@@ -4,7 +4,10 @@
 #include "DayLook.h"
 #include "Dressing.h"
 #include "Ground.h"
+#include "Hills.h"
 #include "HouseKit.h"
+#include "Shore.h"
+#include "VillageGeo.h"
 #include "Tune.h"
 
 #if WITH_AUTOMATION_TESTS
@@ -361,6 +364,78 @@ bool FBakunawaLookCleanGrade::RunTest(const FString&)
 	const DayLook::FLightSet A = DayLook::Preset(ETime::Afternoon, 0.0f), N = DayLook::Preset(ETime::Night, 0.0f);
 	TestTrue(TEXT("Blend 0 = A"), FMath::IsNearlyEqual(DayLook::Blend(A, N, 0.0f).Saturation, A.Saturation));
 	TestTrue(TEXT("Blend 1 = B"), FMath::IsNearlyEqual(DayLook::Blend(A, N, 1.0f).Contrast, N.Contrast));
+	return true;
+}
+
+// The far hills (look pass 4): never in the village, the bay or the near meadows (they stay under the land and the
+// seabed there), and really hills far out (tall enough to show over the back trees through the fog).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLookFarHills, "Bakunawa.Look.FarHills", Pass3Flags)
+bool FBakunawaLookFarHills::RunTest(const FString&)
+{
+	int32 Bad = 0, Low = 0;
+	for (float X = -Hills::X_HALF; X <= Hills::X_HALF; X += 2.5f)
+	{
+		for (float Z = Hills::Z_MIN; Z <= Hills::Z_MAX; Z += 2.5f)
+		{
+			const float H = Hills::Height(X, Z);
+			if (FMath::Abs(X) < 150.0f && Z < 100.0f && H > -4.5f)
+			{
+				if (++Bad <= 3) AddError(FString::Printf(TEXT("hill up at (%.0f, %.0f): %.1f m (village / bay / near meadow)"), X, Z, H));
+			}
+			if (Hills::Depth(X, Z) > 200.0f && H < 15.0f)
+			{
+				if (++Low <= 3) AddError(FString::Printf(TEXT("hill too low far out at (%.0f, %.0f): %.1f m"), X, Z, H));
+			}
+		}
+	}
+	// the headlands slope down into the sea and end under it: the mesh's sea-side edge is never a cliff you can see
+	for (float X = -Hills::X_HALF; X <= Hills::X_HALF; X += 5.0f)
+	{
+		if (Hills::Height(X, Hills::Z_MIN) > Tune::SEA_Y - 3.0f)
+		{
+			if (++Bad <= 6) AddError(FString::Printf(TEXT("hill edge above the sea at (%.0f, %.0f): %.1f m"), X, Hills::Z_MIN, Hills::Height(X, Hills::Z_MIN)));
+		}
+	}
+	TestTrue(TEXT("the land behind the back trees (z 120) is still low (< 8 m)"), Hills::Height(0.0f, 120.0f) < 8.0f);
+	TestTrue(TEXT("never above 90 m"), Hills::Height(300.0f, 400.0f) < 90.0f && Hills::Height(-420.0f, 450.0f) < 90.0f);
+	return true;
+}
+
+// The pebble shore (look pass 4): plenty of stones along the waterline and in the shallows, never on a dock's
+// walkway or piles, never on the sand where swimmers climb out, and the big boulders only beside the village.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLookPebbleShore, "Bakunawa.Look.PebbleShore", Pass3Flags)
+bool FBakunawaLookPebbleShore::RunTest(const FString&)
+{
+	const TArray<Shore::FPebble> Ps = Shore::Pebbles();
+	TestTrue(FString::Printf(TEXT("plenty of pebbles (%d)"), Ps.Num()), Ps.Num() >= 300);
+	TArray<FVector> Climb;
+	for (float X = -40.0f; X <= 40.0f; X += 0.5f)
+	{
+		Climb.Add(VillageGeo::ClimbPoint(FVector(X, Tune::SEA_Y, Shore::Waterline(X) - 1.5f)));
+	}
+	int32 Bad = 0;
+	auto Fail = [&](const FString& W) { if (++Bad <= 6) AddError(W); };
+	for (const Shore::FPebble& P : Ps)
+	{
+		const FVector& G = P.PosG;
+		if (P.Kind < 0 || P.Kind >= Shore::PEBBLE_KINDS) Fail(FString::Printf(TEXT("kind %d"), P.Kind));
+		const float Wl = Shore::Waterline(G.X);
+		if (G.Z < Wl - 3.0f || G.Z > Wl + 1.5f) Fail(FString::Printf(TEXT("pebble at (%.1f, %.1f) off the waterline band (waterline %.1f)"), G.X, G.Z, Wl));
+		for (float D : Tune::DOCK_XS)
+		{
+			if (FMath::Abs(G.X - D) < 2.6f + P.Size * 0.5f) Fail(FString::Printf(TEXT("pebble at x %.1f on the dock at %.0f"), G.X, D));
+		}
+		for (const FVector& C : Climb)
+		{
+			if (FVector2D(G.X - C.X, G.Z - C.Z).Size() < 1.5f)
+			{
+				Fail(FString::Printf(TEXT("pebble at (%.1f, %.1f) on the climb-out spot (%.1f, %.1f)"), G.X, G.Z, C.X, C.Z));
+				break;
+			}
+		}
+		if (P.Size > 1.0f && FMath::Abs(G.X) <= 44.0f) Fail(FString::Printf(TEXT("boulder (%.1f m) at x %.1f in front of the village"), P.Size, G.X));
+		if (G.Y > Shore::BankHeight(G.X, G.Z) + 0.01f) Fail(FString::Printf(TEXT("pebble at (%.1f, %.1f) floating"), G.X, G.Z));
+	}
 	return true;
 }
 

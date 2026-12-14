@@ -3,6 +3,7 @@
 #include "BakunawaPlayerController.h"
 #include "Dressing.h"
 #include "HouseKit.h"
+#include "Hills.h"
 #include "Kid.h"
 #include "KidAnim.h"
 #include "Look.h"
@@ -208,9 +209,11 @@ void ABakunawaGame::BuildWorld()
 	// land (top at y=0, from the shore z=0 back to z=36)
 	Shapes::Box(this, nullptr, FVector(84, 4, 36), FVector(0, -2, 18), GroundMat, true);
 	BuildLand();
+	BuildHills();
 	BuildBank();
 	SeaMat = UMaterialInstanceDynamic::Create(Shapes::Load(TEXT("/Game/Bakunawa/Materials/M_Sea.M_Sea")), this);
 	MakeSea()->SetMaterial(0, SeaMat);
+	BuildSeabed();
 	// docks: the walkway + platform boxes stay as their collision, hidden; the pack's bridge pieces, plank decks and
 	// posts dress them (DockLayout)
 	PlankMat = UMaterialInstanceDynamic::Create(Shapes::Load(TEXT("/Game/Bakunawa/Materials/M_Planks.M_Planks")), this);
@@ -307,6 +310,83 @@ void ABakunawaGame::BuildLand()
 	}
 }
 
+void ABakunawaGame::BuildSeabed()
+{
+	// Look pass 4: the sea is clear now, so it needs a floor: the bank's pebbly sand (GroundMat paints it, being below
+	// the land's top) from just under the bank's last point (-2.74 m) out and down into the deep, where absorption
+	// turns it blue-green. No collision (swimming is not physics), no shadow.
+	constexpr float X_HALF = 220.0f, Z_FAR = -420.0f, STEP = 4.0f;
+	auto Y = [](float Z) { return -2.8f - FMath::Max(0.0f, -6.0f - Z) * 0.1f; };   // -2.8 to z -6, then 1 in 10 down
+	const int32 Cols = FMath::RoundToInt(2.0f * X_HALF / STEP) + 1;
+	const int32 Rows = FMath::RoundToInt(-Z_FAR / STEP) + 1;
+	TArray<FVector> V;
+	TArray<FVector> Nrm;
+	TArray<int32> Tri;
+	for (int32 J = 0; J < Rows; ++J)
+	{
+		const float Z = -J * STEP;   // 0 (under the bank) out to sea
+		const FVector N = FVector(Y(Z + 0.5f) - Y(Z - 0.5f), 0.0f, 1.0f).GetSafeNormal();   // leans out to sea (+X) where it drops
+		for (int32 I = 0; I < Cols; ++I)
+		{
+			V.Add(G2U(FVector(-X_HALF + I * STEP, Y(Z), Z)));
+			Nrm.Add(N);
+		}
+	}
+	for (int32 J = 0; J + 1 < Rows; ++J)
+	{
+		for (int32 I = 0; I + 1 < Cols; ++I)
+		{
+			// rows run toward -Z (Unreal +X): the reverse of the hills' rows, so the winding flips to keep facing up
+			const int32 A = J * Cols + I, B = A + 1, C = A + Cols, D = C + 1;
+			Tri.Append({ A, B, C, B, D, C });
+		}
+	}
+	UProceduralMeshComponent* Mesh = AddComp<UProceduralMeshComponent>(this);
+	Mesh->CreateMeshSection_LinearColor(0, V, Tri, Nrm, {}, {}, {}, false);
+	Mesh->SetMaterial(0, GroundMat);
+	Mesh->SetCastShadow(false);
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+}
+
+void ABakunawaGame::BuildHills()
+{
+	// One mesh over the Hills grid (Hills.h); Hills::Height keeps it far under the land and the seabed near the
+	// village, so only the far hills show. No collision, no shadow (a low sun would darken the village), plain green:
+	// the fog does the rest (soft blue-grey shapes, as in the reference).
+	const int32 Cols = FMath::RoundToInt(2.0f * Hills::X_HALF / Hills::STEP) + 1;
+	const int32 Rows = FMath::RoundToInt((Hills::Z_MAX - Hills::Z_MIN) / Hills::STEP) + 1;
+	TArray<FVector> V;
+	TArray<FVector> Nrm;
+	TArray<int32> Tri;
+	V.Reserve(Cols * Rows);
+	Nrm.Reserve(Cols * Rows);
+	for (int32 J = 0; J < Rows; ++J)
+	{
+		const float Z = Hills::Z_MIN + J * Hills::STEP;
+		for (int32 I = 0; I < Cols; ++I)
+		{
+			const float X = -Hills::X_HALF + I * Hills::STEP;
+			V.Add(G2U(FVector(X, Hills::Height(X, Z), Z)));
+			const float Dx = (Hills::Height(X + 1.0f, Z) - Hills::Height(X - 1.0f, Z)) * 0.5f;
+			const float Dz = (Hills::Height(X, Z + 1.0f) - Hills::Height(X, Z - 1.0f)) * 0.5f;
+			Nrm.Add(FVector(Dz, -Dx, 1.0f).GetSafeNormal());   // Godot (-dH/dx, 1, -dH/dz) in Unreal axes
+		}
+	}
+	for (int32 J = 0; J + 1 < Rows; ++J)
+	{
+		for (int32 I = 0; I + 1 < Cols; ++I)
+		{
+			const int32 A = J * Cols + I, B = A + 1, C = A + Cols, D = C + 1;
+			Tri.Append({ A, C, B, B, C, D });   // facing up (same winding as the bank)
+		}
+	}
+	UProceduralMeshComponent* Mesh = AddComp<UProceduralMeshComponent>(this);
+	Mesh->CreateMeshSection_LinearColor(0, V, Tri, Nrm, {}, {}, {}, false);
+	Mesh->SetMaterial(0, Shapes::Lit(this, FLinearColor(0.07f, 0.16f, 0.08f), 1.0f));
+	Mesh->SetCastShadow(false);
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+}
+
 void ABakunawaGame::BuildBank()
 {
 	// The sand bank (Shore.h) from the land's top edge into the sea, so the land's vertical face never shows. Section 0
@@ -377,6 +457,34 @@ void ABakunawaGame::BuildShore()
 		const float Z = P.Z - float(B.Origin.Z - B.BoxExtent.Z) * Scale.Z;
 		Ism[Rk.Kind]->AddInstance(FTransform(FRotator(Tilt.FRandRange(-8.0f, 8.0f), Rk.YawDeg, Tilt.FRandRange(-8.0f, 8.0f)),
 			FVector(P.X, P.Y, Z), Scale), true);
+	}
+
+	// the pebble shore (look pass 4, Shore::Pebbles): StyleHex stones along the waterline and in the clear shallows
+	UStaticMesh* Stones[Shore::PEBBLE_KINDS] = { Look::Get<UStaticMesh>(Look::Stone1), Look::Get<UStaticMesh>(Look::Stone2),
+		Look::Get<UStaticMesh>(Look::Stone3), Look::Get<UStaticMesh>(Look::Boulder) };
+	TArray<FTransform> Xf[Shore::PEBBLE_KINDS];
+	for (const Shore::FPebble& Pb : Shore::Pebbles())
+	{
+		UStaticMesh* M = Stones[Pb.Kind];
+		if (!M)
+		{
+			continue;
+		}
+		const FBoxSphereBounds B = M->GetBounds();
+		const float S = Pb.Size * 100.0f / FMath::Max(1.0f, 2.0f * float(FMath::Max(B.BoxExtent.X, B.BoxExtent.Y)));
+		const FVector Scale(S, S, S * Tilt.FRandRange(0.55f, 0.9f));   // flattish, like river stones
+		const FVector P = G2U(Pb.PosG);
+		const float Z = P.Z - float(B.Origin.Z - B.BoxExtent.Z) * Scale.Z;
+		Xf[Pb.Kind].Add(FTransform(FRotator(Tilt.FRandRange(-10.0f, 10.0f), Pb.YawDeg, Tilt.FRandRange(-10.0f, 10.0f)), FVector(P.X, P.Y, Z), Scale));
+	}
+	for (int32 K = 0; K < Shore::PEBBLE_KINDS; ++K)
+	{
+		if (Stones[K] && Xf[K].Num() > 0)
+		{
+			UInstancedStaticMeshComponent* C = AddInstanced(Stones[K]);
+			C->SetCastShadow(K == 3);   // only the boulders: hundreds of tiny shadows cost more than they show
+			C->AddInstances(Xf[K], false, true);
+		}
 	}
 }
 

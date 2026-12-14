@@ -235,6 +235,9 @@ return saturate(max(edge, roll * 0.85) * side * Foam);
 def make_sea():
     m = new_material("M_Sea")
     m.set_editor_property("tangent_space_normal", False)
+    # Look pass 4: clear water (Single Layer Water): you see the seabed and pebbles in the shallows, the deep goes
+    # blue-green from absorption. The foam is the "surface" layer on top (Opacity = foam).
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_SINGLE_LAYER_WATER)
     wp = world_pos(m, -1000, 0, exclude_offsets=True)
     t = node(m, unreal.MaterialExpressionTime, -1000, 150)
     amp = sparam(m, "Amp", 0.16, y=250)
@@ -274,6 +277,27 @@ def make_sea():
     link(fcol, "", lerp_f, "B")
     link(foam, "", lerp_f, "Alpha")
     to_prop(lerp_f, "", MP.MP_BASE_COLOR)
+    to_prop(foam, "", MP.MP_OPACITY)
+    # the water volume: scattering from the time-of-day tint (Deep..Tint by wave height), absorption mostly red.
+    # Both are per centimetre (Unreal's unit): 0.0035 / cm = 0.35 / m.
+    wout = node(m, unreal.MaterialExpressionSingleLayerWaterMaterialOutput, 200, 600)
+    scat = node(m, unreal.MaterialExpressionMultiply, 0, 600)
+    link(lerp, "", scat, "A")
+    link(sparam(m, "ScatterK", 0.0025, y=1550), "", scat, "B")
+    absorb = vparam(m, "Absorb", (0.0035, 0.0008, 0.0006, 1), y=1650)
+    for pin_a, pin_b in (("ScatteringCoefficients", "Scattering Coefficients"),):
+        try:
+            link(scat, "", wout, pin_a)
+        except RuntimeError:
+            link(scat, "", wout, pin_b)
+    try:
+        link(absorb, "", wout, "AbsorptionCoefficients")
+    except RuntimeError:
+        link(absorb, "", wout, "Absorption Coefficients")
+    try:
+        link(sparam(m, "PhaseG", 0.1, y=1750), "", wout, "PhaseG")
+    except RuntimeError:
+        link(sparam(m, "PhaseG2", 0.1, y=1800), "", wout, "Phase G")
     # a faint glow so the foam reads under the moon, far from the torches
     glow = node(m, unreal.MaterialExpressionMultiply, -150, 1350)
     link(foam, "", glow, "A")
@@ -289,15 +313,15 @@ def make_sea():
     link(rip, "", n, "Ripple")
     to_prop(n, "", MP.MP_NORMAL)
     rough = node(m, unreal.MaterialExpressionLinearInterpolate, -150, 900)
-    link(sparam(m, "Roughness", 0.08, y=900), "", rough, "A")
+    link(sparam(m, "Roughness", 0.04, y=900), "", rough, "A")
     link(sparam(m, "FoamRoughness", 0.75, y=950), "", rough, "B")
     link(foam, "", rough, "Alpha")
     to_prop(rough, "", MP.MP_ROUGHNESS)
     metal = node(m, unreal.MaterialExpressionLinearInterpolate, -150, 1000, const_b=0.0)
-    link(sparam(m, "Metallic", 0.25, y=1000), "", metal, "A")
+    link(sparam(m, "Metallic", 0.0, y=1000), "", metal, "A")
     link(foam, "", metal, "Alpha")
     to_prop(metal, "", MP.MP_METALLIC)
-    to_prop(sparam(m, "Specular", 0.9, y=1100), "", MP.MP_SPECULAR)
+    to_prop(sparam(m, "Specular", 0.5, y=1100), "", MP.MP_SPECULAR)
     finish(m)
 
 
@@ -314,18 +338,47 @@ c += Band * exp(-abs(e) * 14.0);
 // the sun by day: a soft painted disc (SunCol is black at night; the moon is a mesh)
 float s = saturate(dot(Dir, normalize(SunDir)));
 c += SunCol * smoothstep(1.0 - SunSize * 1.6, 1.0 - SunSize, s);
-// painted clouds: two noise octaves projected on the dome above the horizon, drifting slowly
+// soft cumulus (look pass 4): smooth value-noise fbm on a plane above the dome, drifting slowly. Each cloud is lit
+// by the sun: a second look-up a little toward the sun says how much cloud stands in front of the light (shaded
+// undersides, bright sunny tops), and the thin edges glow when you look toward the sun (silver lining).
 if (Clouds > 0.001 && e > -0.05)
 {
-    float2 uv = Dir.xy / (e + 0.22) * 0.18 + float2(Time * 0.0035, Time * 0.0012);
-    float n = Texture2DSample(TNoise, TNoiseSampler, uv).r * 0.65
-            + Texture2DSample(TNoise, TNoiseSampler, uv * 2.7 + 0.31).r * 0.35;
-    float edge = 1.0 - Clouds;
-    float cov = smoothstep(edge, edge + 0.16, n) * smoothstep(-0.03, 0.14, e);
-    float shade = lerp(0.72, 1.0, smoothstep(0.0, 0.3, n - edge));            // darker, flatter undersides
-    float lit = 0.8 + 0.35 * pow(s, 4.0);                                   // brighter toward the sun
-    float3 cc = CloudCol * (0.35 + 0.75 * dot(Horizon, float3(0.3, 0.5, 0.2))) * shade * lit;
-    c = lerp(c, cc, cov * 0.92);
+    float2 uv = Dir.xy / (e + 0.2) * 0.42 + float2(Time * 0.006, Time * 0.0022);
+    float2 toSun = normalize(SunDir.xy + float2(1e-4, 0)) * 0.09;
+    float n = 0, ns = 0, amp = 0.55, sum = 0;
+    float2 p = uv, q = uv + toSun;
+    for (int o = 0; o < 5; o++)
+    {
+        float2 ip = floor(p), fp = frac(p), iq = floor(q), fq = frac(q);
+        fp = fp * fp * (3.0 - 2.0 * fp);
+        fq = fq * fq * (3.0 - 2.0 * fq);
+        float a = frac(sin(dot(ip, float2(127.1, 311.7))) * 43758.55);
+        float b = frac(sin(dot(ip + float2(1, 0), float2(127.1, 311.7))) * 43758.55);
+        float cc0 = frac(sin(dot(ip + float2(0, 1), float2(127.1, 311.7))) * 43758.55);
+        float d = frac(sin(dot(ip + float2(1, 1), float2(127.1, 311.7))) * 43758.55);
+        n += amp * lerp(lerp(a, b, fp.x), lerp(cc0, d, fp.x), fp.y);
+        a = frac(sin(dot(iq, float2(127.1, 311.7))) * 43758.55);
+        b = frac(sin(dot(iq + float2(1, 0), float2(127.1, 311.7))) * 43758.55);
+        cc0 = frac(sin(dot(iq + float2(0, 1), float2(127.1, 311.7))) * 43758.55);
+        d = frac(sin(dot(iq + float2(1, 1), float2(127.1, 311.7))) * 43758.55);
+        ns += amp * lerp(lerp(a, b, fq.x), lerp(cc0, d, fq.x), fq.y);
+        sum += amp;
+        amp *= 0.5;
+        p = p * 2.03 + float2(17.3, 5.1);
+        q = q * 2.03 + float2(17.3, 5.1);
+    }
+    n /= sum;
+    ns /= sum;
+    float edge = 1.0 - Clouds * 0.85;
+    float cov = smoothstep(edge - 0.05, edge + 0.22, n) * smoothstep(-0.03, 0.18, e);
+    float lit = saturate(0.62 + (n - ns) * 4.5);                             // sun side bright, far side in shade
+    float sunny = dot(SunCol, float3(0.3, 0.5, 0.2)) > 0.001 ? 1.0 : 0.0;    // no sun at night: flat moonlit clouds
+    lit = lerp(0.8, lit, sunny);
+    float bright = 0.35 + 0.75 * dot(Horizon, float3(0.3, 0.5, 0.2));          // dimmer clouds in a dark sky
+    float3 shadowCol = lerp(Top, Horizon, 0.5) * 1.1;
+    float3 cloud = lerp(shadowCol, CloudCol * 1.05, lit) * bright;
+    cloud += CloudCol * pow(s, 10.0) * (1.0 - cov) * 2.5 * sunny * bright;  // silver lining toward the sun
+    c = lerp(c, cloud, cov * 0.95);
 }
 return c;
 """
@@ -464,6 +517,10 @@ float patch = smoothstep(0.62, 0.72, pp);
 float grass = saturate((max(max(back, side), patch) - 0.5) * 2.5 + 0.5 + (lG - lD) * 1.2);   // painted edges
 float sandW = saturate((sand - 0.5) * 3.0 + 0.5 + (lS - lD) * 0.8);
 float wet = 1.0 - smoothstep(-0.95, -0.35, WP.z / 100.0 + (n2 - 0.5) * 0.25);   // the sand bank near the water
+// under the sea (-1.2 m) the sand is not a shiny wet film any more: seen through the clear water (look pass 4) a glossy
+// seabed mirrors the moon into a cyan glow, so it goes back to rough and only a little darker
+float under = smoothstep(-1.15, -1.7, WP.z / 100.0);
+wet *= 1.0 - under * 0.75;
 // the sand bank below the land's top: pebbly sand mapped along the coast x down the slope (true scale at 30-55 deg)
 float bank = 1.0 - smoothstep(-0.12, -0.02, WP.z / 100.0 + (n1 - 0.5) * 0.06);
 float2 wb = float2(WP.y, WP.x - WP.z) / 141.0;

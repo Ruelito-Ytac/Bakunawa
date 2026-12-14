@@ -132,3 +132,62 @@ FVector Shore::SwimEntry(const FVector& P)
 	const double Clear = Prof[DryPoints - 1].X - Tune::KID_RADIUS - 0.05;   // the capsule just off the solid part
 	return FVector(P.X, P.Y, FMath::Min(P.Z, Clear));
 }
+
+TArray<Shore::FPebble> Shore::Pebbles()
+{
+	// Stones every ~0.45 m along the coast in slow clusters (0..3 per step), weighted toward the waterline, half sunk.
+	// Clear of the docks by 3.6 m: the walkway and piles, and the dock-side spots swimmers climb out at (1.6 m off the
+	// walkway). Never above z -0.6: the sand lip is where kids walk and climb out of the water.
+	TArray<FPebble> Out;
+	FRandomStream R(4242);
+	auto NearDock = [](float X, float Clear)
+	{
+		for (float D : Tune::DOCK_XS)
+		{
+			if (FMath::Abs(X - D) < Clear)
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+	auto Place = [&Out](int32 Kind, float X, float Z, float Size, float Sink, float Yaw)
+	{
+		FPebble P;
+		P.Kind = Kind;
+		P.Size = Size;
+		P.YawDeg = Yaw;
+		P.PosG = FVector(X, BankHeight(X, Z) - Sink * Size, Z);
+		Out.Add(P);
+	};
+	for (float X = -150.0f; X <= 150.0f; X += 0.45f)
+	{
+		if (NearDock(X, 3.6f))
+		{
+			continue;
+		}
+		const float Wl = Waterline(X);
+		const float Dens = 0.5f + 0.5f * FMath::Sin(X * 0.21f + 0.8f) * FMath::Sin(X * 0.053f + 2.0f);
+		const int32 N = FMath::Max(0, FMath::RoundToInt(Dens * 3.0f + R.FRandRange(-0.4f, 0.6f)));
+		for (int32 I = 0; I < N; ++I)
+		{
+			const float Px = X + R.FRandRange(-0.2f, 0.2f);
+			const float Pz = FMath::Min(Wl - 2.8f + 4.2f * FMath::Pow(R.FRand(), 0.6f), -0.6f);
+			Place(R.RandRange(0, 2), Px, Pz, R.FRandRange(0.18f, 0.55f), 0.35f, R.FRandRange(0.0f, 360.0f));
+		}
+	}
+	// a few big boulders flanking the village, at the water's edge
+	for (float X = 47.0f; X <= 150.0f; X += 5.5f)
+	{
+		for (float Sgn : { -1.0f, 1.0f })
+		{
+			if (R.FRand() < 0.45f)
+			{
+				const float Px = Sgn * (X + R.FRandRange(-1.5f, 1.5f));
+				const float Pz = FMath::Min(Waterline(Px) + R.FRandRange(-1.5f, 0.6f), -0.6f);
+				Place(3, Px, Pz, R.FRandRange(1.2f, 2.4f), 0.4f, R.FRandRange(0.0f, 360.0f));
+			}
+		}
+	}
+	return Out;
+}

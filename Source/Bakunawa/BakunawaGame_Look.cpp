@@ -76,6 +76,9 @@ void ABakunawaGame::UpdateLook(float Dt)
 
 	SeaMat->SetVectorParameterValue(TEXT("Deep"), L.SeaDeep);
 	SeaMat->SetVectorParameterValue(TEXT("Tint"), L.SeaTint);
+	// clear water (Single Layer Water): by day light scatters in it (teal shallows); at night the moon would light the
+	// water volume into a cyan glow under the glitter path, so the water scatters far less and stays deep blue
+	SeaMat->SetScalarParameterValue(TEXT("ScatterK"), FMath::Lerp(0.0025f, 0.0004f, L.NightK));
 
 	FPostProcessSettings& S = Post->Settings;
 	S.bOverride_SceneColorTint = true;
