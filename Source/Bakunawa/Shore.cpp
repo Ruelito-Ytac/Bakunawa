@@ -4,10 +4,12 @@
 
 namespace
 {
-	// Slope after the lip, for BankScale 1: rounded shoulder, ~50 degrees down past the waterline, gentler under water.
+	// Slope after the lip, for BankScale 1 (look pass 5, the user's "arc"): the beach rounds over into the sea along
+	// y = -0.3 s^2 (s metres past the lip), from flat at the top to ~50 degrees at the water 2 m out, then levels off
+	// under water. The first point under the water is the solid part's last (Shore::DryPoints).
 	const FVector2D SLOPE[] = {
-		{ -0.07, -0.12 }, { -0.27, -0.40 }, { -0.59, -0.84 }, { -0.89, -1.26 },
-		{ -1.27, -1.66 }, { -2.07, -2.14 }, { -3.37, -2.74 } };
+		{ -0.3, -0.027 }, { -0.6, -0.108 }, { -0.9, -0.243 }, { -1.2, -0.432 }, { -1.5, -0.675 }, { -1.8, -0.972 },
+		{ -2.1, -1.323 }, { -2.6, -1.75 }, { -3.4, -2.3 }, { -4.8, -2.9 } };
 }
 
 float Shore::BankScale(float X)
@@ -34,10 +36,11 @@ void Shore::BankProfile(float X, TArray<FVector2D>& Out)
 	Out.Reset(2 + UE_ARRAY_COUNT(SLOPE));
 	Out.Add(FVector2D(0.0, 0.0));
 	const double Lip = FMath::Min(E, -0.01);
-	Out.Add(FVector2D(Lip, 0.05 * Lip));   // ~3 degrees: walkable, drains toward the sea
+	const double LipY = 0.05 * Lip;          // ~3 degrees: walkable, drains toward the sea
+	Out.Add(FVector2D(Lip, LipY));
 	for (const FVector2D& P : SLOPE)
 	{
-		Out.Add(FVector2D(Lip + P.X * K, P.Y));
+		Out.Add(FVector2D(Lip + P.X * K, LipY + P.Y));   // the arc starts where the lip ends
 	}
 }
 
@@ -96,10 +99,10 @@ TArray<Shore::FRock> Shore::Rocks(int32 NumKinds)
 			{
 				bClear &= FMath::Abs(Xr - D) >= 2.6f + Size * 0.5f;
 			}
-			const float W = Waterline(Xr), Lip = FMath::Min(LipEdge(Xr), -0.01f);
-			// 40% on the lip's edge, overhanging the shoulder (they break the edge's outline from the play camera), the
-			// rest at the waterline; bedded at their seaward side, where the bank is lowest under them
-			const float Z = R.FRand() < 0.4f ? Lip + R.FRandRange(0.05f, 0.22f) * Size : FMath::Lerp(W - 0.5f, W + 0.2f, R.FRand());
+			const float W = Waterline(Xr);
+			// at the waterline, half in the water (look pass 5: none up on the sand's curve, which stays clean); bedded at
+			// their seaward side, where the bank is lowest under them
+			const float Z = FMath::Lerp(W - 0.5f, W + 0.15f, R.FRand());
 			const float Yaw = R.FRandRange(0.0f, 360.0f);
 			const int32 Kind = R.RandRange(0, NumKinds - 1);
 			if (bClear)
@@ -135,9 +138,9 @@ FVector Shore::SwimEntry(const FVector& P)
 
 TArray<Shore::FPebble> Shore::Pebbles()
 {
-	// Stones every ~0.45 m along the coast in slow clusters (0..3 per step), weighted toward the waterline, half sunk.
-	// Clear of the docks by 3.6 m: the walkway and piles, and the dock-side spots swimmers climb out at (1.6 m off the
-	// walkway). Never above z -0.6: the sand lip is where kids walk and climb out of the water.
+	// Stones every ~0.45 m along the coast in slow clusters (0..3 per step), in the shallows and at the waterline, half
+	// sunk; none on the dry sand's curve above it (look pass 5). Clear of the docks by 3.6 m: the walkway and piles,
+	// and the dock-side spots swimmers climb out at (1.6 m off the walkway).
 	TArray<FPebble> Out;
 	FRandomStream R(4242);
 	auto NearDock = [](float X, float Clear)
@@ -172,7 +175,7 @@ TArray<Shore::FPebble> Shore::Pebbles()
 		for (int32 I = 0; I < N; ++I)
 		{
 			const float Px = X + R.FRandRange(-0.2f, 0.2f);
-			const float Pz = FMath::Min(Wl - 2.8f + 4.2f * FMath::Pow(R.FRand(), 0.6f), -0.6f);
+			const float Pz = FMath::Min(Wl - 2.8f + 3.2f * FMath::Pow(R.FRand(), 0.6f), -0.6f);
 			Place(R.RandRange(0, 2), Px, Pz, R.FRandRange(0.18f, 0.55f), 0.35f, R.FRandRange(0.0f, 360.0f));
 		}
 	}

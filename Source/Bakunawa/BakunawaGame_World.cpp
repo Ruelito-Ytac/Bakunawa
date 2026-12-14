@@ -208,7 +208,8 @@ UProceduralMeshComponent* ABakunawaGame::MakeSea()
 
 void ABakunawaGame::BakePathMask()
 {
-	// Paths::Field baked into a mask the ground material reads (TPath): trodden earth there, and no grass
+	// the paths baked into a mask the ground material reads (TPath): red Paths::Field (no grass there), green
+	// Paths::PavedField (fitted stones there, trodden dirt on the rest)
 	const int32 W = FMath::RoundToInt(Paths::MASK_W * Paths::PX_PER_M), H = FMath::RoundToInt(Paths::MASK_H * Paths::PX_PER_M);
 	// sRGB colour, like the material's placeholder (Black): stored sRGB-encoded so the shader reads the field itself
 	UTexture2D* Tex = UTexture2D::CreateTransient(W, H, PF_B8G8R8A8, TEXT("T_PathMask"));
@@ -227,8 +228,7 @@ void ABakunawaGame::BakePathMask()
 		for (int32 I = 0; I < W; ++I)
 		{
 			const float X = Paths::MASK_X0 + (I + 0.5f) / Paths::PX_PER_M, Z = Paths::MASK_Z0 + (J + 0.5f) / Paths::PX_PER_M;
-			const float F = Paths::Field(X, Z);
-			Px[J * W + I] = FLinearColor(F, F, F, 1.0f).ToFColor(true);
+			Px[J * W + I] = FLinearColor(Paths::Field(X, Z), Paths::PavedField(X, Z), 0.0f, 1.0f).ToFColor(true);
 		}
 	}
 	Mip.BulkData.Unlock();
@@ -244,7 +244,7 @@ void ABakunawaGame::BakePathMask()
 void ABakunawaGame::BuildWorld()
 {
 	MatWood = Shapes::Lit(this, FLinearColor(0.36f, 0.30f, 0.24f));
-	// painted ground (M_VillageGround: sand on the shore, dirt in the village, grass at the edges; world-aligned)
+	// painted ground (M_VillageGround: sand on the shore, grass inland, paved and dirt paths; world-aligned)
 	GroundMat = UMaterialInstanceDynamic::Create(Shapes::Load(TEXT("/Game/Bakunawa/Materials/M_VillageGround.M_VillageGround")), this);
 	BakePathMask();
 	// land (top at y=0, from the shore z=0 back to z=36)
@@ -529,16 +529,27 @@ void ABakunawaGame::BuildShore()
 	}
 }
 
+namespace
+{
+	// Look pass 5: one family of greens (the user's reference picture): grass blades rise from the painted ground's
+	// green (M_VillageGround: T_Grass x GrassTint x Bright) to a lighter yellow-green at their tips; the bushes and the
+	// green trees take the same hues, darker low down and lighter where the light hits. Linear colours.
+	struct FLeafColour { FLinearColor Base, Top, Sss; };
+	const FLeafColour GRASS = { FLinearColor(0.085f, 0.18f, 0.032f), FLinearColor(0.23f, 0.42f, 0.07f), FLinearColor() };
+	const FLeafColour BUSH = { FLinearColor(0.06f, 0.14f, 0.028f), FLinearColor(0.22f, 0.42f, 0.065f), FLinearColor(0.07f, 0.12f, 0.018f) };
+	// tree leaves by Dressing tint: green (look pass 5), then look pass 4's groves: red, pink blossom, autumn gold
+	const FLeafColour LEAVES[Dressing::TINT_COUNT] = {
+		{ FLinearColor(0.045f, 0.11f, 0.03f), FLinearColor(0.22f, 0.42f, 0.07f), FLinearColor(0.07f, 0.12f, 0.02f) },
+		{ FLinearColor(0.20f, 0.015f, 0.01f), FLinearColor(0.80f, 0.09f, 0.03f), FLinearColor(0.35f, 0.03f, 0.01f) },
+		{ FLinearColor(0.40f, 0.13f, 0.24f), FLinearColor(0.95f, 0.50f, 0.68f), FLinearColor(0.50f, 0.18f, 0.30f) },
+		{ FLinearColor(0.28f, 0.11f, 0.01f), FLinearColor(0.90f, 0.52f, 0.04f), FLinearColor(0.35f, 0.16f, 0.02f) } };
+}
+
 void ABakunawaGame::BuildDressing()
 {
 	UStaticMesh* Meshes[Dressing::Count] = {};
 	TArray<FTransform> Xf[Dressing::Count][Dressing::TINT_COUNT];   // per kind and leaf colour (only trees get a tint)
-	TArray<Dressing::FDressItem> Items = Dressing::Layout();
-	for (const Paths::FStone& S : Paths::Stones())   // the footpaths' flagstones, sunk (Paths.h)
-	{
-		Items.Add({ Dressing::Flag1 + S.Kind, S.PosG, S.YawDeg, S.Scale });
-	}
-	for (const Dressing::FDressItem& It : Items)
+	for (const Dressing::FDressItem& It : Dressing::Layout())
 	{
 		const Dressing::FKindInfo& K = Dressing::Info(It.Kind);
 		if (!Meshes[It.Kind])
@@ -554,22 +565,53 @@ void ABakunawaGame::BuildDressing()
 		const FBoxSphereBounds B = Meshes[It.Kind]->GetBounds();
 		const float Ref = K.bByHeight ? 2.0f * float(B.BoxExtent.Z) : 2.0f * float(FMath::Max(B.BoxExtent.X, B.BoxExtent.Y));
 		const float S = K.SizeM * It.Scale * 100.0f / FMath::Max(1.0f, Ref);
-		const float Sz = K.HeightM > 0.0f ? K.HeightM * It.Scale * 100.0f / FMath::Max(1.0f, 2.0f * float(B.BoxExtent.Z)) : S;
 		FVector P = G2U(It.PosG);
 		if (!K.bDense)
 		{
-			P.Z -= float(B.Origin.Z - B.BoxExtent.Z) * Sz;
+			P.Z -= float(B.Origin.Z - B.BoxExtent.Z) * S;
 		}
-		Xf[It.Kind][FMath::Clamp(It.Tint, 0, Dressing::TINT_COUNT - 1)].Add(FTransform(FRotator(0, It.YawDeg, 0), P, FVector(S, S, Sz)));
+		Xf[It.Kind][FMath::Clamp(It.Tint, 0, Dressing::TINT_COUNT - 1)].Add(FTransform(FRotator(0, It.YawDeg, 0), P, FVector(S)));
 	}
-	// leaf colours (StyleHex leaf material: "Color Base" low in the crown, "Color Top" high up, plus the light through
-	// the leaves): red, pink blossom, autumn gold
-	struct FLeaf { FLinearColor Base, Top, Sss; };
-	const FLeaf Leaves[Dressing::TINT_COUNT] = {
-		{},
-		{ FLinearColor(0.20f, 0.015f, 0.01f), FLinearColor(0.80f, 0.09f, 0.03f), FLinearColor(0.35f, 0.03f, 0.01f) },
-		{ FLinearColor(0.40f, 0.13f, 0.24f), FLinearColor(0.95f, 0.50f, 0.68f), FLinearColor(0.50f, 0.18f, 0.30f) },
-		{ FLinearColor(0.28f, 0.11f, 0.01f), FLinearColor(0.90f, 0.52f, 0.04f), FLinearColor(0.35f, 0.16f, 0.02f) } };
+	// the StyleHex foliage materials, recoloured once each (Palette above): the grass on MI_Grass (Tools/make_assets.py:
+	// the pack's grass with its terrain-colour switch off), bushes and tree leaves on tinted copies of their own
+	UMaterialInterface* GrassMI = Shapes::Load(TEXT("/Game/Bakunawa/Materials/MI_Grass.MI_Grass"));
+	TMap<TPair<UMaterialInterface*, int32>, UMaterialInstanceDynamic*> Recoloured;
+	auto Recolour = [this, GrassMI, &Recoloured](UMaterialInterface* Src, int32 Tint) -> UMaterialInterface*
+	{
+		const FString Name = Src ? Src->GetName() : FString();
+		const bool bGrass = Name == TEXT("MI_Fol_Grass_Atlas");
+		const bool bBush = Name == TEXT("MI_Fol_Bushes");
+		const bool bLeaves = Name.StartsWith(TEXT("MI_Tree_Leaves"));
+		if (!bGrass && !bBush && !bLeaves)
+		{
+			return nullptr;   // trunks, flowers, stones: as the pack made them
+		}
+		const TPair<UMaterialInterface*, int32> Key(Src, Tint);
+		if (UMaterialInstanceDynamic* const* Hit = Recoloured.Find(Key))
+		{
+			return *Hit;
+		}
+		UMaterialInstanceDynamic* M = nullptr;
+		if (bGrass)
+		{
+			if (GrassMI)
+			{
+				M = UMaterialInstanceDynamic::Create(GrassMI, this);
+				M->SetVectorParameterValue(TEXT("Base Color"), GRASS.Base);
+				M->SetVectorParameterValue(TEXT("Top Color"), GRASS.Top);
+			}
+		}
+		else
+		{
+			const FLeafColour& L = bBush ? BUSH : LEAVES[FMath::Clamp(Tint, 0, Dressing::TINT_COUNT - 1)];
+			M = UMaterialInstanceDynamic::Create(Src, this);
+			M->SetVectorParameterValue(TEXT("Color Base"), L.Base);
+			M->SetVectorParameterValue(TEXT("Color Top"), L.Top);
+			M->SetVectorParameterValue(TEXT("Subsurface Color"), L.Sss);
+		}
+		Recoloured.Add(Key, M);
+		return M;
+	};
 	for (int32 Kind = 0; Kind < Dressing::Count; ++Kind)
 	for (int32 Tint = 0; Tint < Dressing::TINT_COUNT; ++Tint)
 	{
@@ -594,14 +636,15 @@ void ABakunawaGame::BuildDressing()
 			C = AddInstanced(Meshes[Kind]);
 		}
 		C->SetCastShadow(K.bShadow);
-		if (Tint != 0)
+		if (Dressing::IsPlant(Kind))
 		{
-			// slot 0 is the leaves on every StyleHex tree (probed): a tinted copy for this grove colour
-			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Meshes[Kind]->GetMaterial(0), this);
-			M->SetVectorParameterValue(TEXT("Color Base"), Leaves[Tint].Base);
-			M->SetVectorParameterValue(TEXT("Color Top"), Leaves[Tint].Top);
-			M->SetVectorParameterValue(TEXT("Subsurface Color"), Leaves[Tint].Sss);
-			C->SetMaterial(0, M);
+			for (int32 Slot = 0; Slot < Meshes[Kind]->GetStaticMaterials().Num(); ++Slot)
+			{
+				if (UMaterialInterface* M = Recolour(Meshes[Kind]->GetMaterial(Slot), Tint))
+				{
+					C->SetMaterial(Slot, M);
+				}
+			}
 		}
 		C->AddInstances(Xf[Kind][Tint], false, true);
 	}

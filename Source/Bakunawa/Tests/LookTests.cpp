@@ -68,10 +68,6 @@ bool FBakunawaLookDressingClear::RunTest(const FString&)
 	}
 	for (int32 K = 0; K < Dressing::Count; ++K)
 	{
-		if (K >= Dressing::Flag1 && K <= Dressing::Flag4)
-		{
-			continue;   // the paths' flagstones come from Paths::Stones (Bakunawa.Ground.Stones)
-		}
 		TestTrue(FString::Printf(TEXT("kind %d is used"), K), Kinds[K] > 0);
 	}
 	TestEqual(TEXT("same layout every run"), Dressing::Layout().Num(), Items.Num());
@@ -138,8 +134,9 @@ bool FBakunawaLookDockMeetsShore::RunTest(const FString&)
 	return true;
 }
 
-// The land must never show its vertical face: a bank from the land's top edge to under the water. Above the water it
-// is steeper than a kid can stand on (they slide in, as they fell in before), apart from a small rounded lip.
+// The land must never show its vertical face: a bank from the land's top edge to under the water. Look pass 5: above
+// the water it is an arc (the user's sketch): flat at the lip, steeper at every point, no sharp break between two
+// pieces, and too steep to stand on below SLIDE_BELOW (kids slide in there, as they fell in before).
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLookBankProfile, "Bakunawa.Look.BankProfile", LookTestFlags)
 bool FBakunawaLookBankProfile::RunTest(const FString&)
 {
@@ -154,6 +151,7 @@ bool FBakunawaLookBankProfile::RunTest(const FString&)
 		TestTrue(TEXT("starts at the land's top edge"), P[0].Equals(FVector2D(0, 0), 1e-4));
 		TestTrue(TEXT("ends well under the water"), P.Last().Y < Tune::SEA_Y - 1.2);
 		TestTrue(TEXT("the dry points reach the water"), P[Shore::DryPoints - 1].Y <= Tune::SEA_Y);
+		double PrevDeg = -1.0;
 		for (int32 I = 1; I < P.Num(); ++I)
 		{
 			TestTrue(TEXT("goes out and down"), P[I].X < P[I - 1].X && P[I].Y < P[I - 1].Y);
@@ -161,9 +159,16 @@ bool FBakunawaLookBankProfile::RunTest(const FString&)
 			if (bDry)
 			{
 				const double Deg = FMath::RadiansToDegrees(FMath::Atan2(P[I - 1].Y - P[I].Y, P[I - 1].X - P[I].X));
-				TestTrue(FString::Printf(TEXT("steeper than walkable at x %.1f (%.0f deg)"), X, Deg), Deg > 46.0);
+				TestTrue(FString::Printf(TEXT("an arc: steeper at every point at x %.1f (%.0f after %.0f deg)"), X, Deg, PrevDeg), Deg > PrevDeg);
+				TestTrue(FString::Printf(TEXT("no sharp break at x %.1f (%.0f after %.0f deg)"), X, Deg, PrevDeg), Deg - FMath::Max(PrevDeg, 0.0) <= 15.0);
+				if (P[I - 1].Y < -Shore::SLIDE_BELOW)
+				{
+					TestTrue(FString::Printf(TEXT("too steep to stand on near the water at x %.1f (%.0f deg)"), X, Deg), Deg > 34.0);
+				}
+				PrevDeg = Deg;
 			}
 		}
+		TestTrue(FString::Printf(TEXT("steep where it meets the water at x %.1f (%.0f deg)"), X, PrevDeg), PrevDeg > 40.0);
 		// the walkable sand lip past the old straight edge: nearly flat, out 0.1 .. 0.7 m, none in front of a dock
 		const double LipDeg = FMath::RadiansToDegrees(FMath::Atan2(-P[1].Y, -P[1].X));
 		TestTrue(TEXT("lip is walkable"), LipDeg < 10.0);
@@ -303,8 +308,8 @@ bool FBakunawaLookShoreRocks::RunTest(const FString&)
 	return true;
 }
 
-// The bank's solid part: kids can stand on the sand lip (it looks like ground), slide down the slope past it, and the
-// follow camera stops at the sand instead of ending up behind it.
+// The bank's solid part: kids can stand on the sand lip and the arc's gentle top (it looks like ground), slide down
+// the steep part near the water, and the follow camera stops at the sand instead of ending up behind it.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLookBankCollision, "Bakunawa.Look.BankCollision", LookTestFlags)
 bool FBakunawaLookBankCollision::RunTest(const FString&)
 {
@@ -319,10 +324,15 @@ bool FBakunawaLookBankCollision::RunTest(const FString&)
 		Shore::BankProfile(X, P);
 		const double LipNz = FMath::Cos(FMath::Atan2(-P[1].Y, -P[1].X));
 		TestTrue(FString::Printf(TEXT("lip walkable at x %.1f"), X), LipNz >= FloorZ);
+		TestTrue(FString::Printf(TEXT("the arc's first piece walkable at x %.1f"), X),
+			FMath::Cos(FMath::Atan2(P[1].Y - P[2].Y, P[1].X - P[2].X)) >= FloorZ);
 		for (int32 I = 2; I < Shore::DryPoints; ++I)
 		{
-			const double Nz = FMath::Cos(FMath::Atan2(P[I - 1].Y - P[I].Y, P[I - 1].X - P[I].X));
-			TestTrue(FString::Printf(TEXT("slope not walkable at x %.1f"), X), Nz < FloorZ - 0.03);
+			if (P[I - 1].Y < -Shore::SLIDE_BELOW)
+			{
+				const double Nz = FMath::Cos(FMath::Atan2(P[I - 1].Y - P[I].Y, P[I - 1].X - P[I].X));
+				TestTrue(FString::Printf(TEXT("slope near the water not walkable at x %.1f"), X), Nz < FloorZ - 0.03);
+			}
 		}
 	}
 	return true;

@@ -6,6 +6,7 @@
 #       -Extra "-fxgallery"                    extra game arguments (-fxgallery: every effect plays every 2 s by the drum)
 #   Tools/run.ps1 -Tests                       automation tests (Bakunawa.*), prints TEST COMPLETE. EXIT CODE: 0
 #   Tools/run.ps1 -MakeAssets                  (re)creates the script-made materials, map and sounds
+#       -Only "ground,foliage"                 ...just those steps (make_assets.py STEPS)
 #   Tools/run.ps1 -FabAssets                   (re)makes the cook label + material flags for the Fab assets in Look.h
 param(
     [string]$Sim = "",
@@ -19,6 +20,7 @@ param(
     [string]$Filter = "Bakunawa",
     [switch]$MakeAssets,
     [switch]$FabAssets,
+    [string]$Only = "",
     [int]$ResX = 1600,
     [int]$ResY = 900
 )
@@ -30,6 +32,7 @@ New-Item -ItemType Directory -Force (Join-Path $Root "Saved") | Out-Null
 if ($MakeAssets -or $FabAssets) {
     $name = $(if ($MakeAssets) { "make_assets" } else { "fab_assets" })
     $log = Join-Path $Root "Saved\$name.log"
+    $env:BAKUNAWA_MAKE_ONLY = $Only
     & "$UE\UnrealEditor-Cmd.exe" (Join-Path $Root "BakunawaAssets.uproject") -run=pythonscript `
         "-script=$Root\Tools\$name.py" -AllowCommandletRendering -unattended -nop4 -nosplash -stdout *> $log
     Select-String -Path $log -Pattern "\[$name\]|LogPython: Error" | ForEach-Object { $_.Line }

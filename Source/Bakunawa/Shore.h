@@ -9,7 +9,11 @@ class UPrimitiveComponent;
 namespace Shore
 {
 	/** Bank points from the top (the land's edge) through the first one under the water: they get collision. */
-	constexpr int32 DryPoints = 6;
+	constexpr int32 DryPoints = 9;
+
+	/** Look pass 5: the bank is a rounded arc. Kids can walk on its gentle top; from this depth (metres below the land)
+	 *  down it is too steep to stand on, so a kid who goes further slides into the sea. */
+	constexpr float SLIDE_BELOW = 0.6f;
 
 	/** How far the walkable sand lip reaches past the land's straight edge at X (negative z; 0 in front of docks). */
 	float LipEdge(float X);
@@ -18,7 +22,7 @@ namespace Shore
 	float BankScale(float X);
 
 	/** The bank's cross-section at X: (z, y) points from (0, 0) down to below the water, both strictly decreasing.
-	 *  Point 1 ends the nearly flat lip (walkable); after it the bank is steeper than a kid can stand on. */
+	 *  Point 1 ends the nearly flat lip; after it the bank curves down, steeper with every point (SLIDE_BELOW). */
 	void BankProfile(float X, TArray<FVector2D>& Out);
 
 	/** z where the bank meets the calm sea (y = SEA_Y) at X. */

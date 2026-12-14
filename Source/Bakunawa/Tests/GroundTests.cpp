@@ -97,44 +97,55 @@ bool FBakunawaGroundPaths::RunTest(const FString&)
 	return true;
 }
 
-// Flagstones: on the paths, out of the houses, off the drum and the torch poles, never on the beach's sand, never
-// two on top of each other, sunk so they stand SHOW out of the ground.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaGroundStones, "Bakunawa.Ground.Stones", GroundFlags)
-bool FBakunawaGroundStones::RunTest(const FString&)
+// Look pass 5 (the user picked "paved main street, dirt lanes"): the street, the front walk and the drum's plaza are
+// paved, the lanes and door steps are dirt; the paving is part of the path field; the land is green everywhere but the
+// paths and the beach's sand, and the sand ends along the coast's wobble.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaGroundPaving, "Bakunawa.Ground.Paving", GroundFlags)
+bool FBakunawaGroundPaving::RunTest(const FString&)
 {
-	const TArray<Paths::FStone> Stones = Paths::Stones();
-	TestTrue(TEXT("a few hundred stones"), Stones.Num() >= 200 && Stones.Num() <= 3000);
-	int32 Kinds[4] = {};
-	for (int32 I = 0; I < Stones.Num(); ++I)
+	int32 Paved = 0, Dirt = 0;
+	for (const Paths::FSeg& S : Paths::Segments())
 	{
-		const Paths::FStone& S = Stones[I];
-		const FVector& P = S.PosG;
-		const FString Tag = FString::Printf(TEXT("stone %d at (%.1f, %.1f)"), I, P.X, P.Z);
-		const float Side = Paths::TILE_M * S.Scale;
-		TestTrue(Tag + TEXT(" on a path"), Paths::Field(P.X, P.Z) >= 0.5f);
-		TestFalse(Tag + TEXT(" out of the houses"), HouseKit::InFootprint(P, Side * 0.5f));
-		TestTrue(Tag + TEXT(" off the drum"), FlatDist(P, FVector(0, 0, 10.2)) > 1.4f);
-		TestTrue(Tag + TEXT(" not on the sand"), P.Z >= 8.0f);
-		TestTrue(Tag + TEXT(" a known tile"), S.Kind >= 0 && S.Kind <= 3);
-		++Kinds[FMath::Clamp(S.Kind, 0, 3)];
-		TestTrue(Tag + TEXT(" stone sized"), Side >= 0.5f && Side <= 0.8f);
-		TestTrue(Tag + TEXT(" sunk to show a little"), FMath::IsNearlyEqual(P.Y + Paths::TILE_THICK * S.Scale, Paths::SHOW, 0.005));
-		for (const FVector& T : Tune::TORCH_SPOTS)
+		const FVector2D M = (S.A + S.B) * 0.5f;
+		if (S.bPaved)
 		{
-			TestTrue(Tag + TEXT(" clear of a torch pole"), FlatDist(P, T) > 0.55f);
+			++Paved;
+			TestTrue(FString::Printf(TEXT("paved at (%.1f, %.1f)"), M.X, M.Y), Paths::PavedField(M.X, M.Y) > 0.99f);
 		}
-		TestTrue(Tag + TEXT(" clear of the bell's posts"), FlatDist(P, Tune::BELL_POS + FVector(1.6, 0, 0)) > 0.5f && FlatDist(P, Tune::BELL_POS - FVector(1.6, 0, 0)) > 0.5f);
-		for (int32 J = I + 1; J < Stones.Num(); ++J)
+		else
 		{
-			if (FlatDist(P, Stones[J].PosG) < 0.45f)
+			++Dirt;
+		}
+		TestTrue(TEXT("a path is a path"), Paths::Field(M.X, M.Y) > 0.99f);
+	}
+	TestTrue(TEXT("paved stretches: the street (9), the walk (7), the plaza"), Paved == 17);
+	TestTrue(TEXT("dirt stretches: 5 lanes and the door steps"), Dirt >= 5);
+	TestTrue(TEXT("the drum's plaza is paved"), Paths::PavedField(0.0f, 10.2f) > 0.99f);
+	TestTrue(TEXT("the street is paved"), Paths::PavedField(0.0f, 24.0f) > 0.99f);
+	TestTrue(TEXT("a lane's middle is dirt"), Paths::PavedField(-27.1f, 14.0f) < 0.01f && Paths::Field(-27.1f, 14.0f) > 0.99f);
+	for (float X = -46.0f; X <= 46.0f; X += 0.37f)
+	{
+		for (float Z = 4.0f; Z <= 39.0f; Z += 0.37f)
+		{
+			if (Paths::PavedField(X, Z) > Paths::Field(X, Z) + 1e-4f)
 			{
-				AddError(Tag + FString::Printf(TEXT(" overlaps stone %d"), J));
+				AddError(FString::Printf(TEXT("paving outside the path field at (%.1f, %.1f)"), X, Z));
+				return true;
 			}
 		}
 	}
-	for (int32 K = 0; K < 4; ++K)
+	// the paving's edge is short: the stones stop in a line (the material breaks it up stone by stone)
+	TestTrue(TEXT("paving ends within PAVED_FADE"), Paths::PavedField(0.0f, 10.2f + 3.2f + Paths::PAVED_FADE + 0.01f) < 0.001f);
+
+	// a green village: grass between the houses and behind them, none on the sand
+	TestTrue(TEXT("green between the rows"), Ground::GrassAt(10.0f, 16.5f) > 0.9f || Paths::Field(10.0f, 16.5f) > 0.1f);
+	TestTrue(TEXT("green behind the village"), Ground::GrassField(0.0f, 33.0f) > 0.99f);
+	for (float X = -60.0f; X <= 60.0f; X += 0.5f)
 	{
-		TestTrue(FString::Printf(TEXT("flagstone kind %d is used"), K), Kinds[K] > 0);
+		const float E = Ground::SandEdge(X);
+		TestTrue(TEXT("the sand's edge within its wobble"), FMath::Abs(E - Ground::SAND_TO) <= Ground::SAND_WOBBLE);
+		TestTrue(TEXT("sand seaward of the edge"), Ground::SandAt(X, E - Ground::SAND_BLEND) > 0.99f && Ground::GrassField(X, Ground::SAND_MIN_Z) < 0.01f);
+		TestTrue(TEXT("grass inland of it"), Ground::SandAt(X, E + Ground::SAND_BLEND) < 0.01f && Ground::GrassField(X, Ground::SAND_MAX_Z) > 0.99f);
 	}
 	return true;
 }

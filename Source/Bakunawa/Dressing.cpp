@@ -42,11 +42,6 @@ namespace Dressing
 			/* Woodpile   */ { Look::Woodpile,   0.9f,  false, 0.5f,  true },
 			/* Log        */ { Look::Log,        2.0f,  false, 1.0f,  true },
 			/* Coconut    */ { Look::Coconut,    0.2f,  false, 0.15f, true },
-			// the paths' flagstones: the shore's StyleHex stones flattened into slabs (Paths::TILE_M wide, TILE_THICK thick)
-			/* Flag1      */ { Look::Stone1,     1.25f, false, 0.3f,  false, false, 0.3f },
-			/* Flag2      */ { Look::Stone2,     1.25f, false, 0.3f,  false, false, 0.3f },
-			/* Flag3      */ { Look::Stone3,     1.25f, false, 0.3f,  false, false, 0.3f },
-			/* Flag4      */ { Look::Stone1,     1.25f, false, 0.3f,  false, false, 0.3f },
 			/* Pebble1    */ { Look::Stone1,     0.3f,  false, 0.15f, true },
 			/* Pebble2    */ { Look::Stone2,     0.3f,  false, 0.15f, true },
 			/* Rock1      */ { Look::Rock1,      0.7f,  false, 0.35f, true },
@@ -228,11 +223,11 @@ namespace Dressing
 			B.Try(B.Pick(Bush), P, B.R.FRandRange(0.7f, 1.3f));
 		}
 
-		// the carpet: grass clumps on a jittered 0.8 m grid wherever the ground is painted green outside the play
-		// area (1 in 6 a flower clump), stopping at the beach's sand
+		// the carpet: grass clumps on a jittered 0.8 m grid wherever the ground is green outside the play area (1 in 6 a
+		// flower clump), stopping at the beach's sand
 		const auto Carpet = { int32(SGrass1), int32(SGrass2), int32(SGrass3), int32(SGrass4), int32(SGrass5) };
 		const auto Flowers = { int32(SFlower1), int32(SFlower2), int32(SFlower3) };
-		for (float Z = Ground::SAND_MAX_Z; Z <= 95.0f; Z += 0.8f)
+		for (float Z = Ground::SAND_MIN_Z; Z <= 95.0f; Z += 0.8f)
 		{
 			for (float X = -85.0f; X <= 85.0f; X += 0.8f)
 			{
@@ -247,8 +242,9 @@ namespace Dressing
 			}
 		}
 
-		// inside the play area: only low tufts on the painted green patches, 2 m apart, off every gameplay spot
-		for (float Z = Ground::SAND_MAX_Z; Z <= 36.5f; Z += 1.5f)
+		// inside the play area: only low tufts on the grass, 1.5 m apart, off every gameplay spot (look pass 5: the whole
+		// village is grass now, so these cover it lightly)
+		for (float Z = Ground::SAND_MIN_Z; Z <= 36.5f; Z += 1.5f)
 		{
 			for (float X = -42.5f; X <= 42.5f; X += 1.5f)
 			{
@@ -262,12 +258,12 @@ namespace Dressing
 			}
 		}
 
-		// ground blend pass: every edge of the green in the play area (the painted grass's 0.5 line, the paths' sides
-		// included) gets a fringe of clumps, so grass meets dirt in tufts instead of a painted line; the odd rock sits in
-		// it. Cells of EDGE_CELL m: one whose corners straddle 0.5 holds the edge, and a clump goes at its middle.
+		// ground blend pass: every edge of the green in the play area (look pass 5: the paths' sides and the beach's)
+		// gets a fringe of clumps, so grass meets path or sand in tufts instead of a painted line; the odd rock sits just
+		// inside the grass. Cells of EDGE_CELL m: one whose corners straddle 0.5 holds the edge, a clump at its middle.
 		constexpr float EDGE_CELL = 0.4f;
 		auto Low = [](int32 Kind, float Scale) { return FMath::Min(Scale, 0.6f / Info(Kind).SizeM); };   // knee-high at most
-		for (float Z = Ground::SAND_MAX_Z; Z <= 36.6f; Z += EDGE_CELL)
+		for (float Z = Ground::SAND_MIN_Z; Z <= 36.6f; Z += EDGE_CELL)
 		{
 			for (float X = -42.6f; X <= 42.6f; X += EDGE_CELL)
 			{
@@ -294,12 +290,12 @@ namespace Dressing
 				}
 				if (B.R.RandRange(0, 45) == 0)
 				{
-					B.Try(B.Pick({ int32(Rock1), int32(Rock3) }), P - FVector(Up.X, 0, Up.Y) * 0.35f, B.R.FRandRange(0.5f, 1.0f));
+					B.Try(B.Pick({ int32(Rock1), int32(Rock3) }), P + FVector(Up.X, 0, Up.Y) * 0.5f, B.R.FRandRange(0.5f, 1.0f));
 				}
 			}
 		}
 		// stray tufts on the dirt just outside the green: the grass thins out instead of stopping
-		for (float Z = Ground::SAND_MAX_Z; Z <= 36.5f; Z += 1.0f)
+		for (float Z = Ground::SAND_MIN_Z; Z <= 36.5f; Z += 1.0f)
 		{
 			for (float X = -42.5f; X <= 42.5f; X += 1.0f)
 			{
@@ -311,31 +307,24 @@ namespace Dressing
 				}
 			}
 		}
-		// small stones scattered along the paths' sides
+		// a few small stones along the dirt lanes' sides (look pass 5: none by the paved paths, whose fitted stones end
+		// in the grass)
 		for (const Paths::FSeg& S : Paths::Segments())
 		{
 			const FVector2D AB = S.B - S.A;
 			const float Len = AB.Size();
-			const bool bRound = Len < 1e-3f;
-			const float Around = bRound ? 2.0f * PI * S.HalfW : Len;
-			for (float T = 0.0f; T < Around; T += B.R.FRandRange(0.9f, 1.8f))
+			if (S.bPaved || Len < 1e-3f)
 			{
-				FVector2D At, Out;
-				if (bRound)
+				continue;
+			}
+			const FVector2D Dir = AB / Len;
+			for (float T = 0.0f; T < Len; T += B.R.FRandRange(1.5f, 3.0f))
+			{
+				const FVector2D Out = FVector2D(-Dir.Y, Dir.X) * (B.R.FRand() < 0.5f ? -1.0f : 1.0f);
+				if (B.R.FRand() < 0.4f)
 				{
-					Out = FVector2D(FMath::Cos(T / S.HalfW), FMath::Sin(T / S.HalfW));
-					At = S.A + Out * S.HalfW;
-				}
-				else
-				{
-					const FVector2D Dir = AB / Len;
-					Out = FVector2D(-Dir.Y, Dir.X) * (B.R.FRand() < 0.5f ? -1.0f : 1.0f);
-					At = S.A + Dir * T + Out * S.HalfW;
-				}
-				if (B.R.FRand() < 0.5f)
-				{
-					const FVector2D P = At + Out * B.R.FRandRange(0.5f, 0.8f);
-					B.Try(B.Pick({ int32(Pebble1), int32(Pebble2) }), FVector(P.X, 0, P.Y), B.R.FRandRange(0.6f, 1.3f));
+					const FVector2D P = S.A + Dir * T + Out * (S.HalfW + B.R.FRandRange(0.5f, 0.8f));
+					B.Try(B.Pick({ int32(Pebble1), int32(Pebble2) }), FVector(P.X, 0, P.Y), B.R.FRandRange(0.6f, 1.2f));
 				}
 			}
 		}

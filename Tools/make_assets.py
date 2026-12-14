@@ -490,17 +490,20 @@ def make_painterly():
 
 
 # ---------------------------------------------------------------- M_VillageGround / M_Planks (Fab pack textures)
-# World-aligned painted ground: sand along the shore (the villagers' banging rows stand on it), packed dirt in the
-# village, grass at the back, the sides and in patches. WP = absolute world position (cm); Godot z = -WP.x / 100 is
-# how far inland a point is, Godot |x| = |WP.y| / 100 how far from the village's centre line.
+# World-aligned painted ground: sand along the shore (the villagers' banging rows stand on it) and down the bank into the
+# sea, grass everywhere inland (look pass 5: a green village, the user's reference), fitted paving stones on the street,
+# the walk and the drum's plaza, trodden dirt on the lanes and door steps. WP = absolute world position (cm);
+# Godot z = -WP.x / 100 is how far inland a point is, Godot |x| = |WP.y| / 100 how far from the village's centre line.
 FAB_TEX = {
     "TSand": "/Game/Handpainted_Grass_and_Ground_Textures/Dirt/T_dirt_lighted",
     "TBank": "/Game/Handpainted_Grass_and_Ground_Textures/Rocks/T_dirt_lighted_rocks",
     "TSandN": "/Game/Fantastic_Village_Pack/textures/T_ENV_TERRAIN_gravel_02_N",
-    "TDirt": "/Game/Handpainted_Grass_and_Ground_Textures/Dirt/T_dirt_clay",
+    "TDirt": "/Game/Handpainted_Grass_and_Ground_Textures/Dirt/T_dirt",
     "TDirtN": "/Game/HandPaintedEnvironment/Assets/Landscape/Textures/Summer_textures/Ground_1_normal",
     "TGrass": "/Game/Handpainted_Grass_and_Ground_Textures/Grass/T_Grass",
     "TGrassN": "/Game/HandPaintedEnvironment/Assets/Landscape/Textures/Summer_textures/Grass_1_normal",
+    "TPave": "/Game/HandPaintedEnvironment/Assets/Landscape/Textures/Summer_textures/Ground_2_texture",
+    "TPaveN": "/Game/HandPaintedEnvironment/Assets/Landscape/Textures/Summer_textures/Ground_2_normal",
     "TNoise": "/Game/StyleHex_Studio/Shared_Resources/Free_Packs/Shared_Textures/Nosies/T_Noise_1_Mask",
     "TMacro": "/Game/StyleHex_Studio/Shared_Resources/Free_Packs/Shared_Textures/Nosies/T_Macro_Variation",
     "TPlank": "/Game/Fantastic_Village_Pack/textures/T_wood_planks_02_BC",
@@ -509,72 +512,69 @@ FAB_TEX = {
 
 GROUND_MASKS = r"""
 float d = -WP.x / 100.0;
-float ax = abs(WP.y) / 100.0;
+float gx = WP.y / 100.0;
 bool top = abs(VN.z) > 0.5;
 float2 w = top ? WP.xy / 100.0 : float2(WP.x + WP.y, WP.z) / 100.0;
 float n1 = Texture2DSample(TNoise, TNoiseSampler, w / 37.0).r;
 float n2 = Texture2DSample(TNoise, TNoiseSampler, w / 11.0 + 0.37).r;
-float2 uvS = w / 3.0, uvD = w / 4.0, uvD2 = w / 10.8 + 0.5, uvG = w / 3.0;
-float3 cS = Texture2DSample(TSand, TSandSampler, uvS).rgb;
-float3 cD = lerp(Texture2DSample(TDirt, TDirtSampler, uvD).rgb, Texture2DSample(TDirt, TDirtSampler, uvD2).rgb, 0.35);
-float3 cG = Texture2DSample(TGrass, TGrassSampler, uvG).rgb;
-float lS = dot(cS, 0.333), lD = dot(cD, 0.333), lG = dot(cG, 0.333);
-float sandEdge = SandTo + (n1 - 0.5) * 4.0;
-float sand = 1.0 - smoothstep(sandEdge - 0.7, sandEdge + 0.7, d);
-// Ground::GrassField (Source/Bakunawa/Ground.cpp), the same expression: the plants grow where this paints green
-float gx = WP.y / 100.0;
-float wob = 1.3 * sin(gx * 0.29 + 1.3) + 0.9 * sin(d * 0.23 + gx * 0.11 + 0.7) + 0.6 * sin(gx * 0.83 - d * 0.57 + 2.1);
-float pp = 0.5 + 0.22 * sin(gx * 0.19 + d * 0.13 + 0.4) + 0.16 * sin(gx * 0.07 - d * 0.31 + 1.9) + 0.12 * sin(gx * 0.47 + d * 0.37 + 3.3);
-float back = smoothstep(31.0, 34.0, d + wob);
-float side = smoothstep(37.5, 40.5, ax + wob);
-float patch = smoothstep(0.62, 0.72, pp);
-// the footpaths (Source/Bakunawa/Paths.h): Paths::Field baked into TPath over the rectangle PathX0, PathZ0, PathW,
-// PathH (metres; a vector parameter reaches a Custom node as float3, so four scalars);
-// Ground::GrassAt = the grass field with the paths cut out, the same as gF here
-float pathF = Texture2DSample(TPath, TPathSampler, float2((gx - PathX0) / PathW, (d - PathZ0) / PathH)).r;
-float gF = max(max(back, side), patch) * (1.0 - pathF);
-// ground blend pass: grass meets dirt in a narrow ragged line broken up at clump size (Dressing's edge fringe of
-// clumps stands on gF = 0.5), not a wide painted blur; the soil just outside the grass is darker
 float n3 = Texture2DSample(TNoise, TNoiseSampler, w / 2.3 + 0.71).r;
-float grass = saturate((gF - 0.5) * 7.0 + 0.5 + (n3 - 0.5) * 1.6 + (lG - lD) * 0.8);
-float rim = saturate(1.0 - abs(gF - 0.4) * 6.0) * (1.0 - grass);
-float path = saturate((pathF - 0.5) * 4.0 + 0.5 + (n3 - 0.5) * 1.2) * (1.0 - grass);
-float sandW = saturate((sand - 0.5) * 3.0 + 0.5 + (lS - lD) * 0.8);
-float wet = 1.0 - smoothstep(-0.95, -0.35, WP.z / 100.0 + (n2 - 0.5) * 0.25);   // the sand bank near the water
+float2 uvS = w / 3.0, uvD = w / 3.5, uvG = w / 3.0, uvP = w / PaveTile;
+float3 cS = Texture2DSample(TSand, TSandSampler, uvS).rgb;
+float3 cD = Texture2DSample(TDirt, TDirtSampler, uvD).rgb;
+float3 cG = Texture2DSample(TGrass, TGrassSampler, uvG).rgb;
+float3 cP = Texture2DSample(TPave, TPaveSampler, uvP).rgb;
+float lS = dot(cS, 0.333), lD = dot(cD, 0.333), lG = dot(cG, 0.333), lP = dot(cP, 0.333);
+// Ground::SandEdge (Source/Bakunawa/Ground.cpp), the same expression, plus a little texture noise
+float sandEdge = SandTo + 1.2 * sin(gx * 0.21 + 0.6) + 0.5 * sin(gx * 0.53 + 2.1) + 0.2 * sin(gx * 1.37 + 0.3) + (n1 - 0.5) * 0.6;
+float sand = 1.0 - smoothstep(sandEdge - 0.7, sandEdge + 0.7, d);
+// the footpaths (Source/Bakunawa/Paths.h) baked into TPath over the rectangle PathX0, PathZ0, PathW, PathH (metres; a
+// vector parameter reaches a Custom node as float3, so four scalars): red = Paths::Field (every path), green =
+// Paths::PavedField. Ground::GrassAt = 1 - the paths, the same as here.
+float2 pm = Texture2DSample(TPath, TPathSampler, float2((gx - PathX0) / PathW, (d - PathZ0) / PathH)).rg;
+// grass meets a dirt path in a ragged line broken up at clump size (Dressing's edge fringe stands on its 0.5 line)
+float grass = saturate((0.5 - pm.r) * 6.0 + 0.5 + (n3 - 0.5) * 1.4 + (lG - lD) * 0.8);
+// the paving: at its edge the grout goes first, so the stones stand out into the grass one by one
+float paved = saturate((pm.g - 0.5) * 5.0 + 0.5 + (lP - PaveMid) * PaveEdge);
+float sandW = saturate((sand - 0.5) * 3.0 + 0.5 + (lS - lG) * 0.8) * (1.0 - paved);
+// the bank: the beach's sand curving down into the sea (Shore.h), damp toward the water, lit by its own curve
+float slope = saturate((0.97 - VN.z) * 8.0);
+float wet = 1.0 - smoothstep(-1.15, -0.45, WP.z / 100.0 + (n2 - 0.5) * 0.2);
 // under the sea (-1.2 m) the sand is not a shiny wet film any more: seen through the clear water (look pass 4) a glossy
 // seabed mirrors the moon into a cyan glow, so it goes back to rough and only a little darker
 float under = smoothstep(-1.15, -1.7, WP.z / 100.0);
 wet *= 1.0 - under * 0.75;
-// the sand bank below the land's top: pebbly sand mapped along the coast x down the slope (true scale at 30-55 deg)
-float bank = 1.0 - smoothstep(-0.12, -0.02, WP.z / 100.0 + (n1 - 0.5) * 0.06);
+// deeper down the sea floor turns to pebbly sand (look pass 4's clear water over stones), mapped along the coast
+float bed = smoothstep(-1.3, -1.9, WP.z / 100.0 + (n1 - 0.5) * 0.15);
 float2 wb = float2(WP.y, WP.x - WP.z) / 141.0;
 """
 
 GROUND_COLOR = GROUND_MASKS + r"""
 float mac = Texture2DSample(TMacro, TMacroSampler, w / 23.0).r;
 cS = lerp(cS, lS * SandTint.rgb * 1.35, SandPale);
-cD = lerp(cD, lD * DirtTint.rgb * 1.2, DirtGrey);   // dusty, less orange: reads under blue moonlight
-cD *= lerp(0.86, 1.08, n2);                         // trodden and bare patches
-float3 cP = lerp(cD, lD * float3(1.0, 0.95, 0.88), 0.45) * PathBright;   // the paths: packed earth, greyer, a little paler
-cG *= GrassTint.rgb * lerp(0.82, 1.06, n1);          // lusher and drier stretches of grass
-float3 col = lerp(lerp(cD, cG, grass), cP, path);
-col *= 1.0 - RimDark * rim;
+cD = lerp(cD, lD * DirtTint.rgb * 1.2, DirtGrey) * DirtBright * lerp(0.88, 1.06, n2);   // trodden earth, a bit uneven
+cG *= GrassTint.rgb * lerp(0.86, 1.06, n1);          // lusher and drier stretches of grass
+cP = lerp(PaveAvg.rgb, cP, PaveContrast);                 // softer grout: worn, sun-bleached stones
+cP = lerp(cP, dot(cP, 0.333).xxx, PaveGrey) * PaveTint.rgb;   // stone, not gold
+float3 col = lerp(cD, cG, grass);
+col = lerp(col, cP, paved);
 col = lerp(col, cS, sandW);
 float3 cB = Texture2DSample(TBank, TBankSampler, wb / BankTile).rgb;
 cB = lerp(cB, dot(cB, 0.333) * SandTint.rgb * 1.35, BankPale) * BankBright;
-col = lerp(col, cB, bank);
-col *= lerp(1.0, 0.55, wet);
-col *= lerp(0.82, 1.1, mac) * Bright;
-return float4(col, lerp(0.95, 0.42, wet));
+col = lerp(col, cB, bed);
+col *= lerp(1.0, 1.0 - WetDark, wet);
+col *= lerp(0.85, 1.08, mac) * Bright;
+return float4(col, lerp(lerp(0.95, PaveRough, paved), 0.42, wet));
 """
 
 GROUND_NORMAL = GROUND_MASKS + r"""
-if (!top || bank > 0.99) { return VN; }   // the bank is lit as the slope it is
+if (!top || slope > 0.99) { return VN; }   // the bank is lit as the curve it is
 float2 nS = Texture2DSample(TSandN, TSandNSampler, uvS).rg * 2.0 - 1.0;
 float2 nD = Texture2DSample(TDirtN, TDirtNSampler, uvD).rg * 2.0 - 1.0;
 float2 nG = Texture2DSample(TGrassN, TGrassNSampler, uvG).rg * 2.0 - 1.0;
-float2 n = lerp(lerp(lerp(nD * DirtNormalK, nG * GrassNormalK, grass), nD * DirtNormalK * 0.4, path), nS * SandNormalK, sandW) * NormalK * (1.0 - wet * 0.7);
-return normalize(lerp(normalize(float3(n.x, -n.y, 1.0)), VN, bank));
+float2 nP = Texture2DSample(TPaveN, TPaveNSampler, uvP).rg * 2.0 - 1.0;
+float2 n = lerp(lerp(nD * DirtNormalK, nG * GrassNormalK, grass), nP * PaveNormalK, paved);
+n = lerp(n, nS * SandNormalK, sandW) * NormalK * (1.0 - wet * 0.7);
+return normalize(lerp(normalize(float3(n.x, -n.y, 1.0)), VN, slope));
 """
 
 PLANK_COLOR = r"""
@@ -657,18 +657,47 @@ def world_mapped(name, color_code, normal_code, textures, scalars, vectors):
 def make_ground():
     # M_VillageGround (was M_Ground until the ground blend pass, 2026-12-14: a stuck process held M_Ground's file)
     world_mapped("M_VillageGround", GROUND_COLOR, GROUND_NORMAL,
-                 ["TSand", "TSandN", "TBank", "TDirt", "TDirtN", "TGrass", "TGrassN", "TNoise", "TMacro", "TPath"],
-                 {"SandTo": 7.6, "SandPale": 0.6, "DirtGrey": 0.42, "Bright": 1.5, "NormalK": 0.8,
-                  "PathBright": 1.1, "RimDark": 0.22,
+                 ["TSand", "TSandN", "TBank", "TDirt", "TDirtN", "TGrass", "TGrassN", "TPave", "TPaveN", "TNoise", "TMacro",
+                  "TPath"],
+                 {"SandTo": 7.6,   # Ground::SAND_TO
+                  "SandPale": 0.6, "DirtGrey": 0.3, "DirtBright": 0.8, "Bright": 1.5, "NormalK": 0.8,
+                  "PaveTile": 2.0, "PaveMid": 0.17, "PaveEdge": 5.0, "PaveContrast": 0.7, "PaveGrey": 0.4, "PaveRough": 0.8, "PaveNormalK": 0.6,
                   "PathX0": -48.0, "PathZ0": 4.0, "PathW": 96.0, "PathH": 36.0,   # Paths::MASK_*; the game sets them too
-                  "BankTile": 1.6, "BankPale": 0.2, "BankBright": 0.7, "SandNormalK": 0.3,
+                  "BankTile": 1.6, "BankPale": 0.2, "BankBright": 0.7, "WetDark": 0.4, "SandNormalK": 0.3,
                   "DirtNormalK": 0.3, "GrassNormalK": 0.3},
-                 {"SandTint": (1.0, 0.9, 0.72, 1), "DirtTint": (1.0, 0.9, 0.78, 1), "GrassTint": (0.9, 1.0, 0.85, 1)})
+                 {"SandTint": (1.0, 0.9, 0.72, 1), "DirtTint": (1.0, 0.86, 0.7, 1), "GrassTint": (0.9, 1.0, 0.85, 1),
+                  "PaveTint": (1.0, 0.95, 0.88, 1),
+                  "PaveAvg": (0.29, 0.175, 0.06, 1)})   # Ground_2_texture's mean colour (linear)
 
 
 def make_planks():
     world_mapped("M_Planks", PLANK_COLOR, PLANK_NORMAL, ["TPlank", "TPlankN"],
                  {"Weather": 0.35, "Bright": 0.9, "NormalK": 0.6}, {})
+
+
+# ---------------------------------------------------------------- MI_Grass (look pass 5)
+# The StyleHex grass instance takes its base colour from a runtime virtual texture its demo terrain writes ("Use RVT as
+# Base Color?"). The game has no such terrain, so the RVT reads black: dark blades, and grass far off (where the top
+# colour fades out) nearly black. MI_Grass is the same instance with that switch off; the game sets its Base Color /
+# Top Color to the ground's green (ABakunawaGame::BuildDressing, Palette in Dressing.h).
+GRASS_SRC = "/Game/StyleHex_Studio/Free_Packs/FREE_Stylized_Forest_Sample/Materials/Mat_Foliage/MI_Fol_Grass_Atlas"
+
+
+def make_foliage():
+    path = MAT_DIR + "/MI_Grass"
+    if eal.does_asset_exist(path):
+        eal.delete_asset(path)
+    parent = unreal.load_asset(GRASS_SRC)
+    if not parent:
+        raise RuntimeError("missing " + GRASS_SRC)
+    mi = tools.create_asset("MI_Grass", MAT_DIR, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    mi.set_editor_property("parent", parent)
+    mel.set_material_instance_static_switch_parameter_value(mi, "Use RVT as Base Color?", False)
+    mel.update_material_instance(mi)
+    if mel.get_material_instance_static_switch_parameter_value(mi, "Use RVT as Base Color?"):
+        raise RuntimeError("MI_Grass: the RVT switch did not turn off")
+    eal.save_loaded_asset(mi)
+    log("saved " + mi.get_path_name())
 
 
 # ---------------------------------------------------------------- map + sounds
@@ -721,21 +750,21 @@ def import_logo():
     log("imported " + tex.get_path_name())
 
 
+STEPS = [("lit", lambda: make_lit()), ("translucent", lambda: make_translucent()), ("unlit", lambda: make_unlit()),
+         ("moon", lambda: make_moon()), ("sea", lambda: make_sea()), ("sky", lambda: make_sky()),
+         ("painterly", lambda: make_painterly()), ("ground", lambda: make_ground()), ("planks", lambda: make_planks()),
+         ("foliage", lambda: make_foliage()), ("sounds", lambda: import_sounds()), ("logo", lambda: import_logo()),
+         ("map", lambda: make_map())]
+
+
 def main():
+    # BAKUNAWA_MAKE_ONLY=ground,foliage remakes just those steps (Tools/run.ps1 -MakeAssets -Only ground,foliage)
+    only = [s for s in os.environ.get("BAKUNAWA_MAKE_ONLY", "").split(",") if s]
     for d in (MAT_DIR, ROOT + "/Maps", AUDIO_DIR):
         eal.make_directory(d)
-    make_lit()
-    make_translucent()
-    make_unlit()
-    make_moon()
-    make_sea()
-    make_sky()
-    make_painterly()
-    make_ground()
-    make_planks()
-    import_sounds()
-    import_logo()
-    make_map()
+    for name, step in STEPS:
+        if not only or name in only:
+            step()
     log("ALL DONE")
 
 

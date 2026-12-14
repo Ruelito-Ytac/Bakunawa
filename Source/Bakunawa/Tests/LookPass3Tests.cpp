@@ -405,7 +405,8 @@ bool FBakunawaLookDenseFoliage::RunTest(const FString&)
 	// instead: Bakunawa.Ground.Edges)
 	TestTrue(TEXT("some tufts inside the play area"), Inside.Num() > 20);
 	TestTrue(TEXT("GrassField: green behind the village"), Ground::GrassField(0, 45) >= 0.9f);
-	TestTrue(TEXT("GrassField: the plaza is bare"), Ground::GrassField(0, 9) < 0.5f);
+	TestTrue(TEXT("GrassAt: the drum's plaza is bare"), Ground::GrassAt(0, 10.2f) < 0.05f);
+	TestTrue(TEXT("GrassField: green between the houses (look pass 5)"), Ground::GrassField(10, 18) >= 0.9f);
 	TestTrue(TEXT("GrassField: green past the side"), Ground::GrassField(60, 10) >= 0.9f);
 	return true;
 }

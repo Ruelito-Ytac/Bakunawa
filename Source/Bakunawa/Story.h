@@ -55,7 +55,8 @@ namespace Story
 	inline const FVector LOLA_DRUM(-3.0, 0.0, 10.6);
 	inline const FVector ANA_DRUM(-1.9, 0.0, 7.6);
 	inline const FVector BEN_DRUM(1.9, 0.0, 7.6);
-	inline const FVector CALOY_SEA(9.0, -1.2, -2.7);   // in the water, a pull's reach from the sand's lip
+	// in the water clear of the bank's sand (look pass 5: the waterline moved ~0.8 m out), a pull's reach from the lip
+	inline const FVector CALOY_SEA(9.0, -1.2, -3.3);
 	constexpr float SHADOW_Z = -14.0f;
 	constexpr float CARD_SECS = 3.0f;
 	constexpr float LEGEND_SECS = 24.0f;

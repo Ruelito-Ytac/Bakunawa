@@ -16,9 +16,9 @@ namespace Dressing
 		SGrass1, SGrass2, SGrass3, SGrass4, SGrass5, SFlower1, SFlower2, SFlower3,   // the carpet (IsCarpet)
 		Bush1, Bush2, Broadleaf1, Broadleaf2, Birch1, Birch2,                         // plants end here (IsPlant)
 		Rowboat, Paddle, Basket1, Basket2, Basket3, Fish, Bucket, Crate, Barrel, Sack, BigPot, Firepit, Woodpile, Log, Coconut,
-		// ground blend pass: the paths' flagstones (Paths::Stones, not in Layout), stones by the paths and on the grass
-		// edges, the fences along the village's sides
-		Flag1, Flag2, Flag3, Flag4, Pebble1, Pebble2, Rock1, Rock3, Fence,
+		// ground blend pass: stones by the dirt lanes and on the grass edges, the fences along the village's sides (look
+		// pass 5 dropped the flagstone kinds: the paved paths are painted fitted stones now, Paths.h)
+		Pebble1, Pebble2, Rock1, Rock3, Fence,
 		Count
 	};
 
@@ -30,7 +30,6 @@ namespace Dressing
 		float Radius = 0.3f;           // keep-out radius at Scale 1 (metres)
 		bool bShadow = true;
 		bool bDense = false;           // the carpet: hierarchical instances, no shadow, culled at 45-65 m, sits on its pivot
-		float HeightM = 0.0f;          // > 0: squashed to this height at Scale 1 (the paths' flagstones are flattened stones)
 	};
 
 	struct FDressItem
