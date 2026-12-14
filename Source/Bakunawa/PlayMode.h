@@ -9,7 +9,7 @@ enum class EPlayMode : uint8 { Menu, Day, Night, Match };
 namespace PlayMode
 {
 	/** -sim=good|ok|none -> Match (balance runs never see the menu); -sim=story -> Day, or Night with ?mode=night;
-	 *  -sim=menu -> Menu (shots); otherwise the URL option ("day", "night", "match"), else the Menu. */
+	 *  -sim=menu -> the menu, then whatever ?mode= a pick reloads with (shots, checks); otherwise the URL option ("day", "night", "match"), else the Menu. */
 	EPlayMode Resolve(const FString& Sim, const FString& UrlMode);
 
 	/** The level-URL option that reopens the level in M ("mode=day", ...). */

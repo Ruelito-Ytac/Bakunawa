@@ -1,5 +1,6 @@
 #include "BakunawaPlayerController.h"
 #include "BakunawaGame.h"
+#include "BakunawaHUD.h"
 #include "Kid.h"
 #include "Engine/GameViewportClient.h"
 #include "EngineUtils.h"
@@ -26,6 +27,22 @@ public:
 			return false;
 		}
 		const FKey K = E.GetKey();
+		if (P->bMenu)
+		{
+			if (K == EKeys::One || K == EKeys::NumPadOne || K == EKeys::Enter)
+			{
+				P->MenuKey = 0;
+			}
+			else if (K == EKeys::Two || K == EKeys::NumPadTwo)
+			{
+				P->MenuKey = 1;
+			}
+			else if (K == EKeys::Escape)
+			{
+				P->bWantRelease = true;
+			}
+			return false;
+		}
 		if (K == EKeys::J || K == EKeys::K)
 		{
 			P->HitPresses.Add(FPlatformTime::Seconds());
@@ -56,7 +73,11 @@ public:
 		{
 			return false;
 		}
-		if (P->IsMouseCaptured())
+		if (P->bMenu)
+		{
+			P->bMenuClick = true;
+		}
+		else if (P->IsMouseCaptured())
 		{
 			P->HitPresses.Add(FPlatformTime::Seconds());
 		}
@@ -155,6 +176,34 @@ void ABakunawaPlayerController::PlayerTick(float Dt)
 {
 	Super::PlayerTick(Dt);
 	ABakunawaGame* G = Game();
+	bMenu = G && G->Mode == EPlayMode::Menu;
+	if (bMenu)
+	{
+		bWantRestart = bWantCapture = bWantRelease = false;
+		if (bCaptured || !bShowMouseCursor)
+		{
+			ReleaseMouse();   // the menu is clicked, not looked around
+		}
+		int32 Pick = MenuKey;
+		if (Pick < 0 && bMenuClick)
+		{
+			float X = 0.0f, Y = 0.0f;
+			const ABakunawaHUD* Hd = Cast<ABakunawaHUD>(GetHUD());
+			if (Hd && GetMousePosition(X, Y))
+			{
+				Pick = Hd->MenuHit(FVector2D(X, Y));
+			}
+		}
+		MenuKey = -1;
+		bMenuClick = false;
+		HitPresses.Reset();
+		MouseDelta = FVector2D::ZeroVector;
+		if (Pick >= 0)
+		{
+			G->MenuPick(Pick);
+		}
+		return;
+	}
 	if (bWantRestart)
 	{
 		bWantRestart = false;

@@ -24,6 +24,7 @@ class UPointLightComponent;
 class UDirectionalLightComponent;
 class USkyLightComponent;
 class UExponentialHeightFogComponent;
+class ACameraActor;
 class UPostProcessComponent;
 class UProceduralMeshComponent;
 class UInstancedStaticMeshComponent;
@@ -155,6 +156,7 @@ public:
 	UPROPERTY() TArray<TObjectPtr<AKid>> Kids;
 	UPROPERTY() TObjectPtr<AKid> Player;
 	UPROPERTY() TObjectPtr<ASerpent> Serpent;
+	UPROPERTY() TObjectPtr<ACameraActor> MenuCam;
 
 	TArray<FHouse> Houses;
 	TArray<FVillager> Villagers;
@@ -178,6 +180,8 @@ public:
 	void Restart();
 	/** Reopens the level in mode M (a fresh world: the menu, the chapter's day or night, the match). */
 	void Go(EPlayMode M);
+	/** Title menu: the player picked item Index (Menu::Items order); locked items and cards do nothing. */
+	void MenuPick(int32 Index);
 
 	ABakunawaHUD* Hud() const;
 	int32 AwakeCount() const;
@@ -198,6 +202,10 @@ private:
 	void BuildSeabed();
 	/** The far rolling hills (Hills.h): one procedural mesh, no collision. */
 	void BuildHills();
+	// title menu (BakunawaGame_Menu.cpp)
+	bool bMenuDone = false;   // the chapter is finished (or -progress=done)
+	void BeginMenu();
+	void TickMenu(float Dt);
 	/** Spawns a Niagara system (a Look.h path) at a Godot-space point; it cleans itself up. */
 	void Fx(const TCHAR* Path, const FVector& PosG, float Scale = 1.0f, float Life = 2.5f);
 	/** Stops effects whose life is up (BakunawaGame_Fx.cpp). */

@@ -4,6 +4,7 @@
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Font.h"
+#include "Engine/Texture2D.h"
 #include "EngineUtils.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
@@ -12,7 +13,7 @@
 #include "UObject/ConstructorHelpers.h"
 
 // The spike's HUD was laid out for a 1600 x 900 window (stretch: canvas_items, aspect: expand).
-static constexpr float DESIGN_H = 900.0f;
+static constexpr float DESIGN_H = Menu::DESIGN_H;
 // Godot font_size is the em height in pixels; Slate sizes are points (96 dpi): px = pt * 4/3.
 static constexpr float PX_TO_PT = 0.75f;
 
@@ -134,6 +135,12 @@ void ABakunawaHUD::DrawHUD()
 	Ui = Canvas->ClipY / DESIGN_H;
 	const float W = Canvas->ClipX / Ui;   // design width (aspect: expand)
 	const float H = DESIGN_H;
+	DesignW = W;
+	if (bMenu)
+	{
+		DrawMenu(W, H);
+		return;
+	}
 
 	BeatFlash = MoveToward(BeatFlash, 0.0f, Dt * 4.0f);
 	JudgeT.T = FMath::Max(0.0f, JudgeT.T - Dt);
@@ -251,4 +258,72 @@ void ABakunawaHUD::DrawLabels()
 		// Text() works in design units: convert the screen point back
 		Text(L.Text, S.X / Ui - 300.0f, S.Y / Ui - Px / Ui * 0.6f, 600.0f, Px / Ui, L.Color, EAlign::Center);
 	}
+}
+
+int32 ABakunawaHUD::MenuHit(const FVector2D& ScreenPx) const
+{
+	return Ui > 0.0f ? Menu::Hit(ScreenPx / Ui, DesignW) : -1;
+}
+
+void ABakunawaHUD::Padlock(float X, float Y, const FLinearColor& Col)
+{
+	Ring(FVector2D(X + 9.0f, Y + 2.0f), 6.5f, Col, 3.0f);
+	Rect(X, Y + 2.0f, 18.0f, 14.0f, Col);
+}
+
+void ABakunawaHUD::DrawMenu(float W, float H)
+{
+	if (!Logo)
+	{
+		Logo = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Bakunawa/UI/T_Logo.T_Logo"));
+	}
+	// darken the sky behind the logo a little, and the ground behind the buttons more
+	Rect(0, 0, W, H, FLinearColor(0.0f, 0.01f, 0.03f, 0.18f));
+	Rect(0, 440, W, H - 440, FLinearColor(0.0f, 0.01f, 0.03f, 0.22f));
+	if (Logo && Logo->GetResource())
+	{
+		const FBox2D L = Menu::LogoRect(W);
+		FCanvasTileItem Tile(L.Min * Ui, Logo->GetResource(), L.GetSize() * Ui, FLinearColor::White);
+		Tile.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Tile);
+	}
+	int32 Hover = -1;
+	if (PlayerOwner)
+	{
+		float Mx = 0.0f, My = 0.0f;
+		if (PlayerOwner->GetMousePosition(Mx, My))
+		{
+			Hover = MenuHit(FVector2D(Mx, My));
+		}
+	}
+	const FLinearColor Gold(1.0f, 0.82f, 0.42f);
+	for (int32 I = 0; I < MenuItems.Num() && I < 5; ++I)
+	{
+		const Menu::FItem& It = MenuItems[I];
+		const FBox2D R = Menu::Rect(I, W);
+		const FVector2D S = R.GetSize();
+		if (!It.bCard)
+		{
+			const bool bHot = It.bEnabled && Hover == I;
+			Rect(R.Min.X, R.Min.Y, S.X, S.Y, bHot ? FLinearColor(0.96f, 0.74f, 0.28f, 0.95f)
+				: It.bEnabled ? FLinearColor(0.03f, 0.06f, 0.10f, 0.78f) : FLinearColor(0.03f, 0.04f, 0.06f, 0.6f));
+			Frame(R.Min.X, R.Min.Y, S.X, S.Y, It.bEnabled ? Gold : FLinearColor(0.6f, 0.6f, 0.6f, 0.45f), 2.0f);
+			const FLinearColor Ink = bHot ? FLinearColor(0.10f, 0.06f, 0.02f) : It.bEnabled ? FLinearColor::White : FLinearColor(0.62f, 0.62f, 0.66f);
+			Text(It.Title, R.Min.X, R.Min.Y + 6.0f, S.X, 25, Ink, EAlign::Center);
+			Text(It.Sub, R.Min.X, R.Min.Y + 38.0f, S.X, 14, bHot ? Ink : FLinearColor(0.85f, 0.8f, 0.7f, It.bEnabled ? 0.9f : 0.7f), EAlign::Center);
+			Text(FString::Printf(TEXT("%d"), I + 1), R.Max.X - 44.0f, R.Min.Y + 17.0f, 30.0f, 19, It.bEnabled ? (bHot ? Ink : Gold) : FLinearColor(0.5f, 0.5f, 0.5f, 0.6f), EAlign::Center);
+			if (!It.bEnabled)
+			{
+				Padlock(R.Min.X + 22.0f, R.Min.Y + 21.0f, FLinearColor(0.7f, 0.7f, 0.72f, 0.8f));
+			}
+		}
+		else
+		{
+			Rect(R.Min.X, R.Min.Y, S.X, S.Y, FLinearColor(0.02f, 0.03f, 0.05f, 0.62f));
+			Frame(R.Min.X, R.Min.Y, S.X, S.Y, FLinearColor(0.55f, 0.6f, 0.7f, 0.35f), 1.5f);
+			Text(It.Title, R.Min.X, R.Min.Y + 22.0f, S.X, 22, FLinearColor(0.78f, 0.8f, 0.86f, 0.85f), EAlign::Center);
+			Text(It.Sub, R.Min.X, R.Min.Y + 56.0f, S.X, 14, FLinearColor(0.7f, 0.72f, 0.78f, 0.7f), EAlign::Center);
+		}
+	}
+	Text(TEXT("I-click o pindutin ang 1 / 2   ·   Click or press 1 / 2   ·   Enter = Kabanata 0"), 0, H - 46.0f, W, 14, FLinearColor(0.85f, 0.85f, 0.9f, 0.7f), EAlign::Center);
 }

@@ -663,6 +663,26 @@ def import_sounds():
         log("imported " + ", ".join(t.get_editor_property("imported_object_paths")))
 
 
+def import_logo():
+    """The user's Bakunawa logo (docs/brand) for the title menu: a UI texture, no mips, never streamed."""
+    src = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "docs", "brand", "bakunawa-logo.png"))
+    t = unreal.AssetImportTask()
+    t.set_editor_property("filename", src)
+    t.set_editor_property("destination_path", "/Game/Bakunawa/UI")
+    t.set_editor_property("destination_name", "T_Logo")
+    t.set_editor_property("automated", True)
+    t.set_editor_property("replace_existing", True)
+    t.set_editor_property("save", False)
+    tools.import_asset_tasks([t])
+    tex = unreal.load_asset("/Game/Bakunawa/UI/T_Logo.T_Logo")
+    tex.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_UI)
+    tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
+    tex.set_editor_property("never_stream", True)
+    tex.set_editor_property("srgb", True)
+    eal.save_loaded_asset(tex)
+    log("imported " + tex.get_path_name())
+
+
 def main():
     for d in (MAT_DIR, ROOT + "/Maps", AUDIO_DIR):
         eal.make_directory(d)
@@ -676,6 +696,7 @@ def main():
     make_ground()
     make_planks()
     import_sounds()
+    import_logo()
     make_map()
     log("ALL DONE")
 

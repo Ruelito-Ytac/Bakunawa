@@ -4,9 +4,11 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
+#include "Menu.h"
 #include "BakunawaHUD.generated.h"
 
 class UFont;
+class UTexture2D;
 
 UCLASS()
 class ABakunawaHUD : public AHUD
@@ -37,6 +39,12 @@ public:
 	void Pop(const FString& Text, const FLinearColor& Col);
 	void ShowEnd(const FString& Title, const FString& Body);
 
+	/** Title menu: when set, DrawHUD draws only the menu (logo, the two buttons, the coming-soon cards). */
+	bool bMenu = false;
+	TArray<Menu::FItem> MenuItems;
+	/** The menu item under a point in viewport pixels, or -1. */
+	int32 MenuHit(const FVector2D& ScreenPx) const;
+
 private:
 	struct FTimedText { FString Text; FLinearColor Color = FLinearColor::White; float T = 0.0f; };
 	FTimedText JudgeT, SabayT, BannerT, PopT;
@@ -46,6 +54,10 @@ private:
 	double LastDraw = -1.0;
 
 	UPROPERTY() TObjectPtr<UFont> Font;
+	UPROPERTY() TObjectPtr<UTexture2D> Logo;
+	float DesignW = 1920.0f;   // last drawn design width
+	void DrawMenu(float W, float H);
+	void Padlock(float X, float Y, const FLinearColor& Col);
 
 	float Ui = 1.0f;   // UI scale: 1 at 1080p
 

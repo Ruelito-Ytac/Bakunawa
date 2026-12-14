@@ -91,6 +91,11 @@ void ABakunawaGame::BeginPlay()
 		UGameplayStatics::SetGlobalTimeDilation(this, Speed);
 	}
 	LastTickReal = FPlatformTime::Seconds();
+	if (Mode == EPlayMode::Menu)
+	{
+		BeginMenu();
+		return;
+	}
 	Banner(TEXT("WASD move · Mouse look · Space jump · CLICK / J = bang your pot ON THE DRUM BEAT"), WHITE, 6.0f);
 }
 
@@ -657,6 +662,15 @@ void ABakunawaGame::Tick(float Dt)
 	}
 	Clock += Dt;
 	StateT += Dt;
+	if (Mode == EPlayMode::Menu)
+	{
+		// the menu: the sleeping village and the sky only (no drum, bots, serpent or match)
+		UpdateVillagers(Dt);
+		UpdateLook(Dt);
+		TickMenu(Dt);
+		Automation();
+		return;
+	}
 	UpdateBeat();
 	ResolveBeats();
 	FxGallery();

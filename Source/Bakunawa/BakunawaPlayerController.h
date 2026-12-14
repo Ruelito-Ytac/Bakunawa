@@ -33,6 +33,10 @@ public:
 	bool bWantCapture = false;
 	bool bWantRestart = false;
 	int32 OffsetSteps = 0;
+	// title menu: set from the game's mode each tick; the input processor routes keys / clicks here instead
+	bool bMenu = false;
+	int32 MenuKey = -1;        // 1 / 2 / Enter -> item index
+	bool bMenuClick = false;
 
 private:
 	ABakunawaGame* Game() const;

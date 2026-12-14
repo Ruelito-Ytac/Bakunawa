@@ -12,10 +12,7 @@ namespace PlayMode
 		{
 			return UrlMode == TEXT("night") ? EPlayMode::Night : EPlayMode::Day;
 		}
-		if (Sim == TEXT("menu"))
-		{
-			return EPlayMode::Menu;
-		}
+		// -sim=menu starts at the menu (Sim alone) and follows a pick (the reload's ?mode=), like a player
 		if (UrlMode == TEXT("day"))
 		{
 			return EPlayMode::Day;
