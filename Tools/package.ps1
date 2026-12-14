@@ -42,7 +42,7 @@ The menu
 
 Kabanata 0
   Morning    Lola needs help pulling her bangka up the beach. Then she tells the legend of the
-             Bakunawa (Space / Enter / click skips it).
+             Bakunawa (Space / Enter skips it).
   Afternoon  Learn the drum with Ana and Ben, wake a house, relight a torch, pull Caloy out of the
              sea... and watch the water.
   Night      The Bakunawa rises and swallows the moon. Wake the sleeping village and bang your pots

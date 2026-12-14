@@ -177,7 +177,7 @@ public:
 	// ---- Chapter 0's day (BakunawaGame_Story.cpp) ----
 	FStory Day;                // the day's step (Mode == Day)
 	FStoryIn DayIn;            // what happened in this step
-	bool bSkipPressed = false; // the legend: Space / Enter / click
+	bool bSkipPressed = false; // the legend: Space / Enter (Story::LegendSkipped)
 	bool bNightWon = false;    // THE CALL worked: the ending plays
 	bool bUnlockShown = false; // the unlock card is up; Enter or a click goes to the menu
 	/** Cards and the legend: the player stands still and cannot hit. */

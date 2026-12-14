@@ -106,6 +106,10 @@ namespace Story
 	float TiltAt(float T);
 	/** 0..1. */
 	float SpotsAt(float T);
+	/** The legend skips on Space or Enter once it has been up this long; the hit keys (click, J, K) never skip it: a
+	 *  player still clicking on the beat after the last pull would skip it before it had faded in (final review). */
+	constexpr float LEGEND_SKIP_AFTER = 1.0f;
+	bool LegendSkipped(float StepT, bool bSkipKey, bool bHitKey);
 	/** After the unlock card, a sim run goes on by itself after this long. */
 	constexpr float UNLOCK_SIM_SECS = 3.0f;
 	/** The unlock card stays up "for good" (until Enter or a click), but a frame must still count it down: the HUD

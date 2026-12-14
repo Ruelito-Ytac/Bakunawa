@@ -61,7 +61,7 @@ namespace
 		{ TEXT("Ngayon na! Lahat, sabay-sabay: IBALIK!"), TEXT("Now! Everyone, all together: IBALIK!"), 3.5f },
 		{ TEXT("Nilamon niya ang buwan... Subukan natin ulit, apo."), TEXT("It swallowed the moon... Let's try again, child."), 4.0f },
 		{ TEXT("Iniluwa niya! Iniluwa niya ang buwan!"), TEXT("It spat it out! It spat out the moon!"), 3.5f },
-		{ TEXT("Tingnan mo ang buwan: may bakas ng kagat."), TEXT("Look at the moon: it carries the bite marks."), 4.0f },
+		{ TEXT("Tingnan mo ang mga anino sa buwan: mga kawayan iyan."), TEXT("See the dark spots on the moon? That is the bamboo."), 4.0f },
 		{ TEXT("Babalik siya. Kaya lagi tayong handa."), TEXT("It will come back. So we stay ready."), 4.5f } };
 	static_assert(UE_ARRAY_COUNT(TIPS) == int32(ETip::Count), "one tip per ETip");
 }
@@ -203,6 +203,11 @@ namespace Story
 	float SpotsAt(float T)
 	{
 		return FMath::Clamp((T - SPOTS_FROM) / SPOTS_SECS, 0.0f, 1.0f);
+	}
+
+	bool LegendSkipped(float StepT, bool bSkipKey, bool bHitKey)
+	{
+		return bSkipKey && StepT >= LEGEND_SKIP_AFTER;   // bHitKey never skips: it is only here to say so
 	}
 
 	bool RetryNight(int32 NightsLost)

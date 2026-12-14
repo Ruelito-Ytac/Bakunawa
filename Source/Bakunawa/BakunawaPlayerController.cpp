@@ -204,6 +204,11 @@ void ABakunawaPlayerController::PlayerTick(float Dt)
 		}
 		return;
 	}
+	if (bWantRelease)
+	{
+		bWantRelease = false;   // Esc frees the mouse everywhere, the unlock card included (final review)
+		ReleaseMouse();
+	}
 	bAwaitMenu = G && G->bUnlockShown;
 	if (bAwaitMenu)
 	{
@@ -226,11 +231,6 @@ void ABakunawaPlayerController::PlayerTick(float Dt)
 			return;
 		}
 	}
-	if (bWantRelease)
-	{
-		bWantRelease = false;
-		ReleaseMouse();
-	}
 	if (bWantCapture)
 	{
 		bWantCapture = false;
@@ -249,9 +249,9 @@ void ABakunawaPlayerController::PlayerTick(float Dt)
 	OffsetSteps = 0;
 	AKid* K = G->Player;
 	if (G->Mode == EPlayMode::Day && G->Day.Step == EStep::Legend
-		&& (HitPresses.Num() > 0 || WasInputKeyJustPressed(EKeys::SpaceBar) || WasInputKeyJustPressed(EKeys::Enter)))
+		&& Story::LegendSkipped(G->Day.StepT, WasInputKeyJustPressed(EKeys::SpaceBar) || WasInputKeyJustPressed(EKeys::Enter), HitPresses.Num() > 0))
 	{
-		G->bSkipPressed = true;   // the legend: any of these skips it
+		G->bSkipPressed = true;   // the legend: Space / Enter after a second; the hit keys never skip it
 	}
 	if (G->InputLocked())
 	{

@@ -448,4 +448,24 @@ bool FBakunawaStorySim::RunTest(const FString&)
 	return true;
 }
 
+// Final review: a click on the beat right after the last pull never skips the legend, Space/Enter do after 1 s;
+// Lola's win line points at the bamboo on the moon (the user's bamboo-moon ending).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaStoryReviewFixes, "Bakunawa.Story.ReviewFixes", StoryFlags)
+bool FBakunawaStoryReviewFixes::RunTest(const FString&)
+{
+	TestFalse(TEXT("a beat click 0.6 s in does not skip"), Story::LegendSkipped(0.6f, false, true));
+	TestFalse(TEXT("a beat click 5 s in does not skip"), Story::LegendSkipped(5.0f, false, true));
+	TestFalse(TEXT("Space at 0.5 s is too early"), Story::LegendSkipped(0.5f, true, false));
+	TestTrue(TEXT("Space at 1.2 s skips"), Story::LegendSkipped(1.2f, true, false));
+	bool bBambooTl = false, bBambooEn = false;
+	for (ETip T : { ETip::Win1, ETip::Win2, ETip::Win3 })
+	{
+		bBambooTl |= FString(Story::Tip(T).Tl).Contains(TEXT("kawayan"));
+		bBambooEn |= FString(Story::Tip(T).En).Contains(TEXT("bamboo"));
+	}
+	TestTrue(TEXT("Lola names the bamboo (Tagalog)"), bBambooTl);
+	TestTrue(TEXT("Lola names the bamboo (English)"), bBambooEn);
+	return true;
+}
+
 #endif
