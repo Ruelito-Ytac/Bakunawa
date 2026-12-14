@@ -39,6 +39,11 @@ void ABakunawaGame::UpdateLook(float Dt)
 	MoonLight->SetWorldRotation(G2U(L.LightDirG).Rotation());
 	MoonLight->SetLightColor(L.LightColor);
 	MoonLight->SetIntensity(L.LightLux);
+	if (!FMath::IsNearlyEqual(MoonLight->BloomScale, L.Shafts))
+	{
+		MoonLight->BloomScale = L.Shafts;
+		MoonLight->MarkRenderStateDirty();
+	}
 
 	const FVector ToLightU = G2U(-L.LightDirG).GetSafeNormal();
 	SkyMat->SetVectorParameterValue(TEXT("Top"), L.SkyTop);
@@ -59,8 +64,8 @@ void ABakunawaGame::UpdateLook(float Dt)
 	Fog->SetFogDensity(L.FogDensity);
 	Fog->SetFogHeightFalloff(L.FogFalloff);
 	Fog->SecondFogData.FogDensity = L.Mist;
-	Fog->SecondFogData.FogHeightFalloff = 1.0f;
-	Fog->SecondFogData.FogHeightOffset = -150.0f;
+	Fog->SecondFogData.FogHeightFalloff = 2.0f;           // mist: thick at the water, gone a few metres up
+	Fog->SecondFogData.FogHeightOffset = 100.0f;           // relative to the fog component (z -200): the sea surface
 	Fog->SetFogInscatteringColor(L.FogColor);
 	Fog->SetVolumetricFogAlbedo(L.FogAlbedo.ToFColor(true));
 	Fog->SetVolumetricFogExtinctionScale(L.FogExtinction);

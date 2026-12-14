@@ -35,7 +35,7 @@ namespace DayLook
 			FLightSet L;
 			L.LightDirG = From(Tune::MOON_POS);
 			L.LightColor = Lerp(FLinearColor(0.75f, 0.82f, 1.0f), FLinearColor(0.9f, 0.3f, 0.25f), E);
-			L.LightLux = FMath::Lerp(1.4f, 0.4f, E);
+			L.LightLux = FMath::Lerp(1.9f, 0.55f, E);
 			NightSky(E, L.SkyTop, L.SkyHorizon);
 			L.SkyBelow = L.SkyTop * 0.35f;
 			const FLinearColor MoonCol = Lerp(FLinearColor(1.0f, 0.96f, 0.82f), FLinearColor(0.8f, 0.16f, 0.08f), E);
@@ -45,12 +45,14 @@ namespace DayLook
 			L.Clouds = 0.0f;
 			L.Stars = 1.0f;
 			L.Moon = 1.0f;
-			L.SkyLight = 6.0f;
-			L.FogColor = L.SkyHorizon * 0.6f;
-			L.FogDensity = 0.035f;
+			L.SkyLight = 7.5f;
+			L.FogColor = L.SkyHorizon * 1.3f + FLinearColor(0.004f, 0.006f, 0.012f);
+			L.FogDensity = 0.05f;
+			L.Mist = 0.02f;
+			L.Shafts = 0.15f;
 			L.FogFalloff = 0.12f;
 			L.FogAlbedo = Lerp(FLinearColor(FColor(200, 210, 255)), FLinearColor(FColor(255, 150, 140)), E);
-			L.FogExtinction = 0.6f;
+			L.FogExtinction = 0.35f;              // thin volumetric fog: a moon halo, not a milky sea
 			L.Exposure = 0.0f;
 			L.SeaDeep = Lerp(FLinearColor(0.02f, 0.05f, 0.10f), FLinearColor(0.05f, 0.012f, 0.02f), E);
 			L.SeaTint = Lerp(FLinearColor(0.05f, 0.10f, 0.18f), FLinearColor(0.14f, 0.03f, 0.05f), E);
@@ -64,7 +66,7 @@ namespace DayLook
 			FLightSet L;
 			L.LightDirG = From(FVector(-0.8, 0.27, -0.5));     // low sun over the left end of the bay
 			L.LightColor = FLinearColor(1.0f, 0.80f, 0.58f);
-			L.LightLux = 4.0f;
+			L.LightLux = 5.0f;
 			L.SkyTop = Hex(TEXT("6f9fd0"));
 			L.SkyHorizon = Hex(TEXT("f3d3a8"));
 			L.SkyBelow = Hex(TEXT("9fb3bf"));
@@ -73,13 +75,15 @@ namespace DayLook
 			L.Band = FLinearColor(0.25f, 0.18f, 0.12f);
 			L.Clouds = 0.35f;
 			L.CloudColor = FLinearColor(1.0f, 0.88f, 0.78f);
-			L.SkyLight = 1.6f;
+			L.SkyLight = 2.5f;
 			L.FogColor = Hex(TEXT("e8d2b4")) * 0.8f;
-			L.FogDensity = 0.05f;
+			L.FogDensity = 0.04f;
 			L.FogFalloff = 0.2f;
+			L.Mist = 0.09f;
+			L.Shafts = 0.6f;
 			L.FogAlbedo = FLinearColor(1.0f, 0.93f, 0.85f);
 			L.FogExtinction = 0.5f;
-			L.Exposure = -0.3f;
+			L.Exposure = 0.0f;
 			L.SeaDeep = FLinearColor(0.03f, 0.10f, 0.15f);
 			L.SeaTint = FLinearColor(0.10f, 0.28f, 0.34f);
 			L.NightK = 0.0f;
@@ -100,13 +104,14 @@ namespace DayLook
 			L.Band = FLinearColor(0.08f, 0.1f, 0.12f);
 			L.Clouds = 0.5f;
 			L.CloudColor = FLinearColor(1.0f, 1.0f, 1.0f);
-			L.SkyLight = 1.8f;
+			L.SkyLight = 2.4f;
 			L.FogColor = Hex(TEXT("b9dcf2")) * 0.7f;
 			L.FogDensity = 0.015f;
 			L.FogFalloff = 0.15f;
+			L.Shafts = 0.4f;
 			L.FogAlbedo = FLinearColor(0.95f, 0.97f, 1.0f);
 			L.FogExtinction = 0.4f;
-			L.Exposure = -1.2f;
+			L.Exposure = -0.8f;
 			L.SeaDeep = FLinearColor(0.02f, 0.12f, 0.18f);
 			L.SeaTint = FLinearColor(0.06f, 0.34f, 0.42f);
 			L.NightK = 0.0f;
@@ -133,6 +138,8 @@ namespace DayLook
 			L.FogColor = Hex(TEXT("c0705a")) * 0.6f;
 			L.FogDensity = 0.03f;
 			L.FogFalloff = 0.15f;
+			L.Mist = 0.03f;
+			L.Shafts = 0.4f;
 			L.FogAlbedo = FLinearColor(1.0f, 0.8f, 0.7f);
 			L.FogExtinction = 0.5f;
 			L.Exposure = -0.3f;
@@ -193,6 +200,7 @@ namespace DayLook
 		L.SeaTint = C(A.SeaTint, B.SeaTint);
 		L.SceneTint = C(A.SceneTint, B.SceneTint);
 		L.NightK = F(A.NightK, B.NightK);
+		L.Shafts = F(A.Shafts, B.Shafts);
 		return L;
 	}
 

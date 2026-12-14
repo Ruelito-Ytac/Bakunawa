@@ -63,4 +63,32 @@ bool FBakunawaLookDayPresets::RunTest(const FString&)
 	return true;
 }
 
+// Fog you can see, never fog that hides the play area: caps on density and mist, sane exposure, torches either on or
+// off outside dusk. Morning and night have mist low over the sea; night fog stays (the moonbeams need it).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLookFogBudget, "Bakunawa.Look.FogBudget", Pass3Flags)
+bool FBakunawaLookFogBudget::RunTest(const FString&)
+{
+	struct FCase { ETime T; float E; };
+	for (const FCase& C : { FCase{ ETime::Morning, 0 }, FCase{ ETime::Afternoon, 0 }, FCase{ ETime::Dusk, 0 },
+		FCase{ ETime::Night, 0 }, FCase{ ETime::Night, 0.5f }, FCase{ ETime::Night, 1 } })
+	{
+		const DayLook::FLightSet L = DayLook::Preset(C.T, C.E);
+		const FString N = FString::Printf(TEXT("%s eaten %.1f"), DayLook::Name(C.T), C.E);
+		TestTrue(N + TEXT(": fog density <= 0.06"), L.FogDensity <= 0.06f);
+		TestTrue(N + TEXT(": mist <= 0.12"), L.Mist <= 0.12f);
+		TestTrue(N + TEXT(": exposure in [-2, 3]"), L.Exposure >= -2.0f && L.Exposure <= 3.0f);
+		if (C.T != ETime::Dusk)
+		{
+			TestTrue(N + TEXT(": warm lights fully on or off"), L.NightK == 0.0f || L.NightK == 1.0f);
+		}
+		if (C.T == ETime::Night)
+		{
+			TestTrue(N + TEXT(": night fog visible"), L.FogDensity >= 0.02f);
+			TestTrue(N + TEXT(": mist over the sea"), L.Mist > 0.0f);
+		}
+	}
+	TestTrue(TEXT("morning mist over the sea"), DayLook::Preset(ETime::Morning, 0).Mist > 0.0f);
+	return true;
+}
+
 #endif

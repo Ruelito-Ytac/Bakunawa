@@ -30,6 +30,7 @@ namespace DayLook
 		float Exposure = 0.0f;                   // post-process exposure bias, EV
 		FLinearColor SeaDeep = FLinearColor::Black, SeaTint = FLinearColor::Black, SceneTint = FLinearColor::White;
 		float NightK = 1.0f;                     // 0 day .. 1 night: torch flames, door lanterns, the drum lamp
+		float Shafts = 0.0f;                     // light-shaft bloom (sunbeams / moonbeams when the light is in view)
 	};
 
 	/** The look for a time of day; Eaten (0..1, the MOON bar) only matters at night. */

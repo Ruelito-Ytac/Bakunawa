@@ -92,8 +92,11 @@ void ABakunawaGame::BuildEnv()
 	MoonLight->SetMobility(EComponentMobility::Movable);
 	MoonLight->SetWorldRotation((G2U(FVector::ZeroVector) - G2U(Tune::MOON_POS)).Rotation());
 	MoonLight->SetCastShadows(true);
-	MoonLight->SetVolumetricScatteringIntensity(1.5f);
+	MoonLight->SetVolumetricScatteringIntensity(1.2f);   // beams in the volumetric fog
 	MoonLight->SetAtmosphereSunLight(false);
+	MoonLight->bEnableLightShaftBloom = true;            // sunbeams / moonbeams when the light is in view (scale per time of day)
+	MoonLight->BloomThreshold = 0.05f;
+	MoonLight->MarkRenderStateDirty();
 
 	// ambient: the sky dome captured live (it uses an IsSky material)
 	SkyLight = AddComp<USkyLightComponent>(this);
@@ -107,10 +110,10 @@ void ABakunawaGame::BuildEnv()
 	Fog = AddComp<UExponentialHeightFogComponent>(this, FVector(0, 0, -200));
 	Fog->SetFogDensity(0.035f);
 	Fog->SetFogHeightFalloff(0.12f);
-	Fog->SetStartDistance(800.0f);
+	Fog->SetStartDistance(1500.0f);   // the play area near the camera stays crisp; the distance layers into haze
 	Fog->SetFogCutoffDistance(60000.0f);   // stars and the sky dome stay clear
 	Fog->SetVolumetricFog(true);
-	Fog->SetVolumetricFogScatteringDistribution(0.6f);
+	Fog->SetVolumetricFogScatteringDistribution(0.65f);   // forward glow around the sun, moon and lamps
 	Fog->SetVolumetricFogExtinctionScale(0.6f);
 	Fog->SetVolumetricFogDistance(9000.0f);
 
@@ -317,6 +320,7 @@ void ABakunawaGame::BuildWorld()
 	DrumLight->SetLightColor(FLinearColor(1.0f, 0.62f, 0.3f));
 	DrumLight->SetAttenuationRadius(900.0f);
 	DrumLight->SetCastShadows(false);
+	DrumLight->SetVolumetricScatteringIntensity(3.0f);
 }
 
 UInstancedStaticMeshComponent* ABakunawaGame::AddInstanced(UStaticMesh* Mesh)
@@ -554,6 +558,7 @@ void ABakunawaGame::BuildHouses()
 		H.WinLight->SetLightColor(FLinearColor(1.0f, 0.7f, 0.35f));
 		H.WinLight->SetAttenuationRadius(800.0f);
 		H.WinLight->SetCastShadows(false);
+		H.WinLight->SetVolumetricScatteringIntensity(3.0f);   // a warm haze in the fog
 		H.WinLight->SetVisibility(false);
 		H.Pos = FVector(Hx, 0, Hz);
 		H.Door = FVector(Hx, 0, Hz - 3.0);
@@ -615,7 +620,8 @@ void ABakunawaGame::BuildTorches()
 		T.Light->SetAttenuationRadius(Tune::TORCH_LIGHT_R * 100.0f);
 		T.Light->SetSourceRadius(15.0f);
 		T.Light->SetCastShadows(true);
-		T.Light->SetVolumetricScatteringIntensity(2.0f);
+		T.Light->SetVolumetricScatteringIntensity(4.0f);   // a warm halo in the fog
+		T.Light->bCastVolumetricShadow = false;            // (cheap halos: no shadowed fog per torch)
 		T.Mark = AddLabel(TEXT("TORCH OUT"), Tp + FVector(0, 3.3, 0), FLinearColor(1.0f, 0.4f, 0.3f), 54, true);
 		Labels[T.Mark].bVisible = false;
 		Torches.Add(T);
