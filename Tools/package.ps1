@@ -1,15 +1,15 @@
 # Packages Bakunawa for Windows (Shipping) and zips it for the jam page.
-#   Tools/package.ps1              build + cook + stage + archive to Build\Windows, then Build\Bakunawa-Win64.zip
+#   Tools/package.ps1              build + cook + stage + archive to Dist\Windows, then Dist\Bakunawa-Win64.zip
 #   Tools/package.ps1 -Check       also unzips to D:\BakunawaTest and runs a headless sim from that copy
 # The ZIP includes the Visual C++ runtime installer (Engine\Extras\Redist\en-us\vc_redist.x64.exe; UE 5.9 stages it
 # in place of the old UEPrereqSetup), so a judge PC without Visual Studio can run it. Debug symbols (.pdb) and
-# staging manifests stay in Build\Windows for crash reports but are left out of the ZIP.
+# staging manifests stay in Dist\Windows for crash reports but are left out of the ZIP.
 param([switch]$Check, [switch]$SkipBuild, [string]$Config = "Shipping")
 $ErrorActionPreference = "Stop"
 $UE = "D:\Epic Games\UE_5.9"
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $Proj = Join-Path $Root "Bakunawa.uproject"
-$Out = Join-Path $Root "Build"
+$Out = Join-Path $Root "Dist"   # not Build\: Build\Windows\Application.ico is the game icon (Tools/make_logo.py)
 $Zip = Join-Path $Out "Bakunawa-Win64.zip"
 New-Item -ItemType Directory -Force $Out, (Join-Path $Root "Saved") | Out-Null
 $log = Join-Path $Root "Saved\package.log"
