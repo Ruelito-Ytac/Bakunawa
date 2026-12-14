@@ -122,6 +122,10 @@ void ABakunawaGame::BotQuickActions(float Dt)
 		{
 			continue;
 		}
+		if (Mode == EPlayMode::Day && K != Player)
+		{
+			continue;   // the day's pulls and torches are the player's tasks
+		}
 		if (K->SwimT >= 0.0f || K->KnockT > 0.0f)
 		{
 			continue;

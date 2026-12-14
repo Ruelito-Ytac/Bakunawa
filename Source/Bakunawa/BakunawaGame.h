@@ -8,6 +8,7 @@
 #include "BeatClock.h"
 #include "DayLook.h"
 #include "PlayMode.h"
+#include "Story.h"
 #include "BakunawaGame.generated.h"
 
 DECLARE_LOG_CATEGORY_EXTERN(LogBakunawa, Log, All);
@@ -172,6 +173,15 @@ public:
 	/** Time of the player's press (seconds on Clock) from a real-time timestamp. */
 	double PlayerHitTime(double PressSeconds) const;
 	bool BotsShouldHit(AKid* Kid) const;
+
+	// ---- Chapter 0's day (BakunawaGame_Story.cpp) ----
+	FStory Day;                // the day's step (Mode == Day)
+	FStoryIn DayIn;            // what happened in this step
+	bool bSkipPressed = false; // the legend: Space / Enter / click
+	/** Cards and the legend: the player stands still and cannot hit. */
+	bool InputLocked() const;
+	/** Waking a house is allowed now: the match after the eclipse starts; the day only the Wake step's house. */
+	bool WakeAllowed(const FHouse& H) const;
 	FVector BotTarget(const AKid* Kid) const;
 	TOptional<FVector> EscapePoint(const AKid* Kid) const;
 	void SplashAt(const FVector& PG);
@@ -270,6 +280,23 @@ private:
 	void FinishCall();
 	void End(const FString& Title);
 	void UpdateHudFeed();
+	// Chapter 0 (BakunawaGame_Story.cpp)
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Bangka;
+	UPROPERTY() TObjectPtr<USceneComponent> LolaNode;
+	UPROPERTY() TObjectPtr<USkeletalMeshComponent> LolaSkel;
+	float BangkaPulled = 0.0f, BangkaShown = 0.0f;   // metres dragged (target / drawn)
+	float BangkaYaw = 0.0f, BangkaLift = 0.0f;
+	int32 WakeHouse = -1, DayTorch = -1;
+	bool bMissSaid = false;
+	TArray<FLine> LineQ;       // Lola's lines still to say in this step
+	void BuildStoryProps();
+	void BeginDay();
+	void TickDay(float Dt);
+	void EnterStep(EStep S);
+	void PlanStory();
+	void DayHud();
+	FVector BangkaG() const;
+	bool StoryPull(AKid* Kid, double T);   // the bangka step's hit; true when it took the hit
 	FString PlayerPrompt() const;
 	void SayOnce(const FString& Key, const FString& Text, const FLinearColor& Col, float Dur = 3.2f);
 	double Interval(double From, double To) const;

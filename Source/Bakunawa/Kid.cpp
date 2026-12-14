@@ -262,7 +262,7 @@ void AKid::TickSwim(float Dt)
 	{
 		Sw = RotY(FVector(MoveInput.X, 0, -MoveInput.Y), CamYaw);
 	}
-	else
+	else if (!bWaitForHelp)
 	{
 		FVector D = VillageGeo::ClimbPoint(P) - P;
 		D.Y = 0.0;
@@ -286,7 +286,7 @@ void AKid::TickSwim(float Dt)
 		SetBodyYaw(Shapes::LerpAngle(BodyYaw, FMath::Atan2(-Sw.X, -Sw.Z), FMath::Min(1.0f, Dt * 8.0f)));
 	}
 	const bool bAtEdge = VillageGeo::AtEdge(GPos());
-	if (SwimT >= SwimLimit || (bAtEdge && SwimT >= Tune::SELF_CLIMB))
+	if (!bWaitForHelp && (SwimT >= SwimLimit || (bAtEdge && SwimT >= Tune::SELF_CLIMB)))
 	{
 		PullOut();
 	}

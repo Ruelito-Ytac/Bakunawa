@@ -1,6 +1,7 @@
 #include "Dressing.h"
 #include "Ground.h"
 #include "HouseKit.h"
+#include "Story.h"
 #include "Look.h"
 #include "Tune.h"
 #include "Math/RandomStream.h"
@@ -110,6 +111,20 @@ namespace Dressing
 				return false;
 			}
 			if (Dx < 5.0f + R && P.Z < -11.5f + R && P.Z > -19.5f - R)     // platform
+			{
+				return false;
+			}
+		}
+		// Chapter 0: the bangka's lane and where Lola, Ana and Ben stand
+		const float LaneLo = FMath::Min(Story::BANGKA_FROM.X, Story::BANGKA_TO.X) - Story::BANGKA_HALF_LEN;
+		const float LaneHi = FMath::Max(Story::BANGKA_FROM.X, Story::BANGKA_TO.X) + Story::BANGKA_HALF_LEN;
+		if (P.X > LaneLo - R - 0.3f && P.X < LaneHi + R + 0.3f && FMath::Abs(P.Z - Story::BANGKA_FROM.Z) < Story::BANGKA_HALF_W + 0.9f + R)
+		{
+			return false;
+		}
+		for (const FVector& S : { Story::LOLA_SHORE, Story::LOLA_DRUM, Story::ANA_DRUM, Story::BEN_DRUM })
+		{
+			if (FlatDist(P, S) < 1.3f + R)
 			{
 				return false;
 			}
@@ -237,7 +252,8 @@ namespace Dressing
 		}
 
 		// the beach: boats pulled up on the sand with their paddles, two moored by the docks, baskets of the catch
-		for (float X : { -38.5f, -30.0f, -13.5f, -3.0f, 4.5f, 13.5f, 29.0f, 38.5f })
+		// (the boat at x -13.6 is Chapter 0's bangka: ABakunawaGame places it, see Story.h)
+		for (float X : { -38.5f, -30.0f, -3.0f, 4.5f, 13.5f, 29.0f, 38.5f })
 		{
 			const FVector P(X + B.R.FRandRange(-0.8f, 0.8f), 0, B.R.FRandRange(1.2f, 1.6f));
 			if (B.Try(Rowboat, P, B.R.FRandRange(0.9f, 1.05f), 90.0f + B.R.FRandRange(-25.0f, 25.0f)))

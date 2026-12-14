@@ -765,7 +765,7 @@ void ABakunawaGame::SpawnKids()
 	if (!Sim.IsEmpty())
 	{
 		Player->bAuto = true;
-		if (Sim == TEXT("good"))
+		if (Sim == TEXT("good") || Sim == TEXT("story"))   // the story sim plays like a good player
 		{
 			Player->PHit = 0.92f;
 			Player->TimingSd = 0.045f;

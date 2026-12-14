@@ -427,21 +427,155 @@ void ABakunawaHUD::DrawStory(float W, float H, float Dt)
 	{
 		DrawMarker(W, H);
 	}
-	if (SubT > 0.0f)
+	if (LegendT >= 0.0f)
 	{
-		const float A = FMath::Clamp(SubT / 0.3f, 0.0f, 1.0f) * FMath::Clamp((SubDur - SubT) / 0.2f + 0.2f, 0.0f, 1.0f);
-		const float Bw = FMath::Min(W - 40.0f, 980.0f);
-		const float Y = H - 296.0f;
-		Rect((W - Bw) * 0.5f, Y, Bw, 76, FLinearColor(0.02f, 0.02f, 0.04f, 0.62f * A));
-		Text(SubTl, (W - Bw) * 0.5f, Y + 8.0f, Bw, 25, FLinearColor(1.0f, 0.96f, 0.88f), EAlign::Center, A);
-		Text(SubEn, (W - Bw) * 0.5f, Y + 44.0f, Bw, 17, FLinearColor(0.8f, 0.84f, 0.9f), EAlign::Center, A);
+		DrawLegend(W, H, LegendT);
 	}
 	if (CardT > 0.0f)
 	{
 		const float A = FMath::Clamp((CardDur - CardT) / 0.4f, 0.0f, 1.0f) * FMath::Clamp(CardT / 0.6f, 0.0f, 1.0f);
-		Rect(0, 0, W, H, FLinearColor(0.0f, 0.0f, 0.0f, 0.92f * A));
+		Rect(0, 0, W, H, FLinearColor(0.0f, 0.0f, 0.0f, 0.97f * A));
 		Text(CardBig, 0, H * 0.34f, W, 84, FLinearColor(1.0f, 0.93f, 0.78f), EAlign::Center, A);
 		Rect(W * 0.5f - 110.0f, H * 0.34f + 104.0f, 220.0f, 2.0f, FLinearColor(1.0f, 0.8f, 0.35f, 0.8f * A));
 		Text(CardSmall, 0, H * 0.34f + 116.0f, W, 28, FLinearColor(0.85f, 0.85f, 0.9f), EAlign::Center, A);
 	}
+	if (SubT > 0.0f)
+	{
+		const float A = FMath::Clamp(SubT / 0.3f, 0.0f, 1.0f) * FMath::Clamp((SubDur - SubT) / 0.2f + 0.2f, 0.0f, 1.0f);
+		const float Bw = FMath::Min(W - 40.0f, 980.0f);
+		const float Y = LegendT >= 0.0f ? H - 132.0f : H - 296.0f;   // the legend: down in its dark sea
+		Rect((W - Bw) * 0.5f, Y, Bw, 76, FLinearColor(0.02f, 0.02f, 0.04f, 0.62f * A));
+		Text(SubTl, (W - Bw) * 0.5f, Y + 8.0f, Bw, 25, FLinearColor(1.0f, 0.96f, 0.88f), EAlign::Center, A);
+		Text(SubEn, (W - Bw) * 0.5f, Y + 44.0f, Bw, 17, FLinearColor(0.8f, 0.84f, 0.9f), EAlign::Center, A);
+	}
+}
+
+void ABakunawaHUD::DrawLegend(float W, float H, float T)
+{
+	// a shadow-puppet screen: dark ink figures on lamp-lit paper
+	const float A = FMath::Clamp(T / 0.6f, 0.0f, 1.0f);
+	const FLinearColor Ink(0.12f, 0.07f, 0.04f, A);
+	const FLinearColor Paper(1.0f, 0.95f, 0.82f, A);
+	Rect(0, 0, W, H, FLinearColor(0.72f, 0.52f, 0.28f, A));
+	Disc(FVector2D(W * 0.5f, H * 0.46f), H * 0.62f, FLinearColor(0.86f, 0.68f, 0.40f, A));
+	Disc(FVector2D(W * 0.5f, H * 0.44f), H * 0.42f, FLinearColor(0.95f, 0.82f, 0.56f, A));
+	Text(TEXT("Ang Alamat ng Bakunawa  ·  The Legend of the Bakunawa"), 0, 26, W, 22, Ink, EAlign::Center);
+	Text(TEXT("Space / Enter = laktawan · skip"), W - 330, H - 34, 310, 14, FLinearColor(0.12f, 0.07f, 0.04f, 0.7f * A), EAlign::Right);
+
+	// the seven moons in an arc; six get eaten one by one, the seventh is spat back out
+	FVector2D Moons[7];
+	for (int32 I = 0; I < 7; ++I)
+	{
+		const float U = I / 6.0f;
+		Moons[I] = FVector2D(W * (0.2f + 0.6f * U), 120.0f + 70.0f * FMath::Square(2.0f * U - 1.0f));
+	}
+	auto EatenAt = [](int32 I) { return I < 6 ? 8.6f + 0.6f * I : 13.6f; };
+	constexpr float SPIT = 20.0f;
+	for (int32 I = 0; I < 7; ++I)
+	{
+		const bool bGone = T >= EatenAt(I) && !(I == 6 && T >= SPIT);
+		if (!bGone)
+		{
+			const float R = I == 6 && T >= SPIT ? 34.0f + 6.0f * FMath::Sin((T - SPIT) * 3.0f) : 28.0f;
+			Disc(Moons[I], R + 4.0f, Ink);
+			Disc(Moons[I], R, Paper);
+		}
+	}
+	if (T >= SPIT && T < SPIT + 1.2f)
+	{
+		Ring(Moons[6], 40.0f + (T - SPIT) * 140.0f, FLinearColor(0.12f, 0.07f, 0.04f, A * (1.0f - (T - SPIT) / 1.2f)), 4.0f);
+	}
+
+	// the sea
+	const float SeaY = H * 0.8f;
+	for (float X = -40.0f; X < W + 60.0f; X += 56.0f)
+	{
+		Disc(FVector2D(X + FMath::Fmod(T * 30.0f, 56.0f), SeaY + 6.0f * FMath::Sin(X * 0.05f + T * 2.0f)), 30.0f, Ink);
+	}
+	Rect(0, SeaY, W, H - SeaY, Ink);
+
+	// the village on the right, from the moment it wakes up
+	const float Va = FMath::Clamp((T - 12.0f) / 1.0f, 0.0f, 1.0f) * A;
+	if (Va > 0.0f)
+	{
+		const FLinearColor V(0.12f, 0.07f, 0.04f, Va);
+		const float GroundY = SeaY - 30.0f;
+		Rect(W * 0.6f, GroundY, W * 0.4f, 34.0f, V);
+		for (int32 I = 0; I < 3; ++I)
+		{
+			const float X = W * (0.66f + 0.11f * I);
+			Rect(X - 6.0f, GroundY - 40.0f, 6.0f, 40.0f, V);   // stilts
+			Rect(X + 64.0f, GroundY - 40.0f, 6.0f, 40.0f, V);
+			Rect(X - 10.0f, GroundY - 96.0f, 84.0f, 58.0f, V);
+			Tri(FVector2D(X - 26.0f, GroundY - 94.0f), FVector2D(X + 32.0f, GroundY - 150.0f), FVector2D(X + 90.0f, GroundY - 94.0f), V);
+		}
+		const bool bBang = T >= 16.0f && T < SPIT + 0.5f;
+		for (int32 I = 0; I < 5; ++I)
+		{
+			const float X = W * (0.63f + 0.075f * I);
+			const float Bob = bBang ? -10.0f * FMath::Abs(FMath::Sin(T * 9.0f + I * 1.3f)) : 0.0f;
+			const FVector2D Head(X, GroundY - 50.0f + Bob);
+			Disc(Head, 10.0f, V);
+			Rect(X - 8.0f, GroundY - 40.0f + Bob, 16.0f, 40.0f - Bob, V);
+			Disc(Head + FVector2D(16.0f, -14.0f + Bob * 0.5f), 9.0f, V);   // the pot held up
+			if (bBang && FMath::Fmod(T * 3.0f + I * 0.37f, 1.0f) < 0.35f)
+			{
+				Text(TEXT("BANG!"), X - 40.0f, GroundY - 110.0f + I % 2 * 18.0f, 80.0f, 18, V, EAlign::Center);
+			}
+		}
+	}
+
+	// the serpent: a chain of discs from its tail in the sea to its head
+	auto Ease = [](float X) { X = FMath::Clamp(X, 0.0f, 1.0f); return X * X * (3.0f - 2.0f * X); };
+	const FVector2D Under(W * 0.32f + 40.0f * FMath::Sin(T), SeaY + 50.0f);
+	FVector2D Head = Under;
+	if (T >= 4.0f && T < 8.4f)
+	{
+		Head = FMath::Lerp(Under, FVector2D(W * 0.36f, H * 0.42f), Ease((T - 4.0f) / 4.0f));
+	}
+	else if (T >= 8.4f && T < 14.0f)
+	{
+		// from one moon to the next, arriving as each is eaten
+		FVector2D From(W * 0.36f, H * 0.42f);
+		float FromT = 8.0f;
+		for (int32 I = 0; I < 7; ++I)
+		{
+			if (T < EatenAt(I))
+			{
+				Head = FMath::Lerp(From, Moons[I], Ease((T - FromT) / (EatenAt(I) - FromT)));
+				break;
+			}
+			From = Moons[I];
+			FromT = EatenAt(I);
+			Head = Moons[I];
+		}
+	}
+	else if (T >= 14.0f && T < SPIT)
+	{
+		Head = Moons[6] + FVector2D(10.0f * FMath::Sin(T * 7.0f), 8.0f * FMath::Sin(T * 5.0f));   // shaking at the noise
+	}
+	else if (T >= SPIT)
+	{
+		Head = FMath::Lerp(Moons[6] + FVector2D(-40.0f, 60.0f), Under, Ease((T - SPIT) / 3.5f));
+	}
+	const FVector2D Tail(W * 0.12f, SeaY + 40.0f);
+	const FVector2D Ctrl(W * 0.22f + 60.0f * FMath::Sin(T * 1.3f), FMath::Lerp(SeaY, Head.Y, 0.5f) - 60.0f);
+	constexpr int32 SEGS = 30;
+	for (int32 I = SEGS; I >= 0; --I)
+	{
+		const float U = I / float(SEGS);   // 0 tail .. 1 head
+		const FVector2D P = FMath::Lerp(FMath::Lerp(Tail, Ctrl, U), FMath::Lerp(Ctrl, Head, U), U)
+			+ FVector2D(0.0f, 10.0f * FMath::Sin(U * 14.0f - T * 4.0f) * (1.0f - U));
+		Disc(P, FMath::Lerp(9.0f, 24.0f, U), Ink);
+	}
+	Disc(Head, 32.0f, Ink);
+	const FVector2D Dir = (Head - Ctrl).GetSafeNormal();
+	const FVector2D Side(-Dir.Y, Dir.X);
+	const float Open = T >= 14.0f && T < SPIT ? 0.6f : 0.35f;
+	Tri(Head + Dir * 22.0f + Side * 10.0f, Head + Dir * 62.0f + Side * 26.0f * Open, Head + Dir * 50.0f - Side * 2.0f, Ink);
+	Tri(Head + Dir * 22.0f - Side * 10.0f, Head + Dir * 62.0f - Side * 26.0f * Open, Head + Dir * 50.0f + Side * 2.0f, Ink);
+	Disc(Head + Dir * 8.0f + Side * 12.0f, 5.0f, Paper);   // the eye
+	// horns
+	Tri(Head - Dir * 6.0f + Side * 22.0f, Head - Dir * 40.0f + Side * 44.0f, Head - Dir * 20.0f + Side * 14.0f, Ink);
+	Tri(Head - Dir * 6.0f - Side * 22.0f, Head - Dir * 40.0f - Side * 44.0f, Head - Dir * 20.0f - Side * 14.0f, Ink);
 }

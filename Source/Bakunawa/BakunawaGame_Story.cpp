@@ -1,0 +1,320 @@
+// Chapter 0 "Ang Ikapitong Buwan": the day (Mode == Day). FStory (Story.h) decides the steps; this file builds Lola
+// and the bangka, feeds the director what happened, moves the bots, sets the light and fills the HUD's story layer.
+#include "BakunawaGame.h"
+#include "BakunawaHUD.h"
+#include "Kid.h"
+#include "KidAnim.h"
+#include "Look.h"
+#include "Mannequin.h"
+#include "Serpent.h"
+#include "Shapes.h"
+#include "Shore.h"
+#include "Tune.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+namespace
+{
+	const FLinearColor LOLA_TINT(0.42f, 0.2f, 0.36f);
+}
+
+void ABakunawaGame::BuildStoryProps()
+{
+	// the bangka: Chapter 0's boat, pulled up the beach in the morning; it lies at BANGKA_TO in every other mode
+	if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, Look::Rowboat))
+	{
+		Bangka = NewObject<UStaticMeshComponent>(this);
+		Bangka->SetupAttachment(RootComponent);
+		Bangka->SetStaticMesh(M);
+		Bangka->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		const FBoxSphereBounds B = M->GetBounds();
+		const float S = Story::BANGKA_HALF_LEN * 2.0f * 100.0f / FMath::Max(1.0f, 2.0f * float(FMath::Max(B.BoxExtent.X, B.BoxExtent.Y)));
+		Bangka->SetWorldScale3D(FVector(S));
+		BangkaYaw = Story::BANGKA_YAW + (B.BoxExtent.X > B.BoxExtent.Y ? 90.0f : 0.0f);   // long side along the beach
+		BangkaLift = -float(B.Origin.Z - B.BoxExtent.Z) * S;
+		Bangka->RegisterComponent();
+		AddInstanceComponent(Bangka);
+	}
+	BangkaPulled = BangkaShown = Mode == EPlayMode::Day ? 0.0f : float(Story::PULLS_NEEDED);
+	if (Bangka)
+	{
+		FVector P = G2U(BangkaG());
+		P.Z += BangkaLift;
+		Bangka->SetWorldLocationAndRotation(P, FRotator(0.0f, BangkaYaw, 0.0f));
+	}
+	// Lola: in the chapter only (the day and its night)
+	if (Mode != EPlayMode::Day && Mode != EPlayMode::Night)
+	{
+		return;
+	}
+	LolaNode = NewObject<USceneComponent>(this);
+	LolaNode->SetupAttachment(RootComponent);
+	LolaNode->RegisterComponent();
+	AddInstanceComponent(LolaNode);
+	LolaSkel = NewObject<USkeletalMeshComponent>(this);
+	LolaSkel->SetupAttachment(LolaNode);
+	Mannequin::Dress(LolaSkel, true, 1.55f);
+	LolaSkel->RegisterComponent();
+	AddInstanceComponent(LolaSkel);
+	Mannequin::Tint(LolaSkel, this, LOLA_TINT);
+	LolaSkel->PlayAnimation(Mannequin::Idle(), true);
+	const FVector At = Mode == EPlayMode::Day ? Story::LolaAt(Day.Step) : Story::LOLA_DRUM;
+	LolaNode->SetWorldLocation(G2U(At));
+	const int32 Li = AddLabel(TEXT("Lola"), FVector(0, 1.85, 0), FLinearColor(0.95f, 0.75f, 0.9f), 18);
+	Labels[Li].Follow = LolaNode;
+}
+
+FVector ABakunawaGame::BangkaG() const
+{
+	return FMath::Lerp(Story::BANGKA_FROM, Story::BANGKA_TO, BangkaShown / float(Story::PULLS_NEEDED));
+}
+
+bool ABakunawaGame::InputLocked() const
+{
+	if (Mode != EPlayMode::Day)
+	{
+		return false;
+	}
+	const EStep S = Day.Step;
+	return S == EStep::MorningCard || S == EStep::AfternoonCard || S == EStep::DuskCard || S == EStep::Legend || S == EStep::Done;
+}
+
+bool ABakunawaGame::WakeAllowed(const FHouse& H) const
+{
+	if (Mode == EPlayMode::Day)
+	{
+		return Day.Step == EStep::Wake && Houses.IsValidIndex(WakeHouse) && &Houses[WakeHouse] == &H;
+	}
+	return State != EMatchState::Warmup;
+}
+
+void ABakunawaGame::BeginDay()
+{
+	// the serpent sleeps far out under the sea; the kids' plans come from the story, not the match
+	Serpent->Rise = 0.0f;
+	Serpent->Presence = 0.0f;
+	for (AKid* K : Kids)
+	{
+		K->SwimLimit = Tune::SWIM_AUTO;
+	}
+	Day = FStory();
+	int32 From = 0;   // checks: -storystep=N starts the day at step N (shots)
+	if (FParse::Value(FCommandLine::Get(), TEXT("-storystep="), From) && From > 0 && From < int32(EStep::Done))
+	{
+		Day.Step = EStep(From);
+		if (Day.Step > EStep::PullBangka)
+		{
+			BangkaPulled = BangkaShown = float(Story::PULLS_NEEDED);
+			FVector P = G2U(BangkaG());
+			P.Z += BangkaLift;
+			if (Bangka) Bangka->SetWorldLocation(P);
+		}
+	}
+	EnterStep(Day.Step);
+	TimeOfDay = Story::Light(Day.Step);
+}
+
+void ABakunawaGame::EnterStep(EStep S)
+{
+	DayIn = FStoryIn();
+	bSkipPressed = false;
+	bMissSaid = false;
+	LineQ.Reset();
+	for (const FLine& L : Story::Lines(S))
+	{
+		LineQ.Add(L);
+	}
+	ABakunawaHUD* H = Hud();
+	if (H && Story::CardTl(S))
+	{
+		H->ShowCard(Story::CardTl(S), Story::CardEn(S), Story::CARD_SECS);
+	}
+	if (LolaNode)
+	{
+		LolaNode->SetWorldLocation(G2U(Story::LolaAt(S)));
+	}
+	UE_LOG(LogBakunawa, Display, TEXT("story: step %d at t=%.1f"), int32(S), Clock);
+	PlanStory();
+}
+
+void ABakunawaGame::PlanStory()
+{
+	const EStep S = Day.Step;
+	const bool bShore = S == EStep::Shadow || S == EStep::DuskCard;
+	if (Player->bAuto && Player->SwimT < 0.0f)
+	{
+		// the story sim: walk to where the step happens
+		FVector Pos = Player->GPos();
+		switch (S)
+		{
+		case EStep::FindLola: case EStep::TakePot: Pos = Story::LolaAt(S) + FVector(1.4, 0, -0.6); break;
+		case EStep::PullBangka: Pos = BangkaG() + FVector(0.8, 0, 1.5); break;
+		case EStep::DrumAlong: case EStep::Sabay: Pos = FVector(0.0, 0, 7.0); break;
+		case EStep::Wake: if (Houses.IsValidIndex(WakeHouse)) Pos = Houses[WakeHouse].Door; break;
+		case EStep::Torch: if (Torches.IsValidIndex(DayTorch)) Pos = Torches[DayTorch].Pos + FVector(0, 0, 1.0); break;
+		case EStep::PullCaloy: Pos = FVector(Story::CALOY_SEA.X, 0, Shore::LipEdge(Story::CALOY_SEA.X) + 0.4f); break;
+		case EStep::Shadow: Pos = FVector(1.0, 0, 0.8); break;
+		default: break;
+		}
+		FPlan Plan;
+		Plan.Type = EPlanType::Idle;
+		Plan.Pos = Pos;
+		Claims.Add(Player, Plan);
+	}
+	for (int32 I = 1; I < Kids.Num(); ++I)
+	{
+		AKid* K = Kids[I];
+		if (K->SwimT >= 0.0f)
+		{
+			Claims.Remove(K);
+			continue;
+		}
+		FVector Pos;
+		switch (I)
+		{
+		case 1: Pos = bShore ? FVector(-4.5, 0, 0.6) : Story::ANA_DRUM; break;    // Ana
+		case 2: Pos = bShore ? FVector(4.5, 0, 0.6) : Story::BEN_DRUM; break;     // Ben
+		default: Pos = bShore ? FVector(6.5, 0, 0.6) : FVector(3.4, 0, 1.2); break;   // Caloy, by the middle dock
+		}
+		FPlan Plan;
+		Plan.Type = EPlanType::Idle;
+		Plan.Pos = Pos;
+		Claims.Add(K, Plan);
+	}
+}
+
+bool ABakunawaGame::StoryPull(AKid* Kid, double T)
+{
+	if (Mode != EPlayMode::Day || Day.Step != EStep::PullBangka || Kid != Player || FlatDist(Kid->GPos(), BangkaG()) > Story::PULL_R)
+	{
+		return false;
+	}
+	const FJudge J = JudgeHit(Beat, T);
+	Kid->PlayPot();
+	ABakunawaHUD* H = Hud();
+	if (H && !Kid->bAuto)
+	{
+		H->Judge(FString::Printf(TEXT("%s  %+d ms"), *J.Word, int32(J.Offset * 1000.0)), J.Color);
+	}
+	if (J.Quality > 0.0f)
+	{
+		DayIn.Pulls += 1;
+		BangkaPulled = FMath::Min(float(Story::PULLS_NEEDED), BangkaPulled + 1.0f);
+		if (H) H->Pop(TEXT("HILA! · PULL!"), FLinearColor(1.0f, 0.85f, 0.45f));
+	}
+	else
+	{
+		Kid->LockUntil = Clock + Beat.Period * 0.5;
+		if (!bMissSaid && H)
+		{
+			bMissSaid = true;
+			H->Say(TEXT("Sa kumpas, apo! Pakinggan ang tambol."), TEXT("On the beat, child! Listen to the drum."), 3.0f);
+		}
+	}
+	return true;
+}
+
+void ABakunawaGame::TickDay(float Dt)
+{
+	ABakunawaHUD* H = Hud();
+	// what happened
+	DayIn.PlayerG = Player->GPos();
+	// the story sim skips the legend after 2 s (once a shot run has taken its shots)
+	DayIn.bSkip = bSkipPressed || (!Sim.IsEmpty() && Shots.Num() == 0 && Day.Step == EStep::Legend && Day.StepT > 2.0f);
+	if (Day.Tick(Dt, DayIn))
+	{
+		EnterStep(Day.Step);
+		if (Day.Step == EStep::Done)
+		{
+			Go(EPlayMode::Night);
+			return;
+		}
+	}
+	TimeOfDay = Story::Light(Day.Step);
+	// Lola: her lines one after another, facing you
+	if (H && !H->IsSaying() && LineQ.Num() > 0)
+	{
+		const FLine L = LineQ[0];
+		LineQ.RemoveAt(0);
+		H->Say(L.Tl, L.En, L.Secs);
+	}
+	if (LolaNode)
+	{
+		const FVector D = Player->GPos() - Story::LolaAt(Day.Step);
+		const float Want = FMath::RadiansToDegrees(FMath::Atan2(D.X, -D.Z));   // Godot heading -> Unreal yaw
+		const FRotator R = LolaNode->GetComponentRotation();
+		LolaNode->SetWorldRotation(FRotator(0.0f, FMath::FixedTurn(R.Yaw, Want, 240.0f * Dt), 0.0f));
+	}
+	// the bangka slides to where it has been pulled
+	if (Bangka && BangkaShown < BangkaPulled)
+	{
+		BangkaShown = FMath::Min(BangkaPulled, BangkaShown + Dt * 2.5f);
+		FVector P = G2U(BangkaG());
+		P.Z += BangkaLift;
+		Bangka->SetWorldLocation(P);
+	}
+	DayHud();
+}
+
+void ABakunawaGame::DayHud()
+{
+	ABakunawaHUD* H = Hud();
+	if (!H)
+	{
+		return;
+	}
+	const EStep S = Day.Step;
+	H->bStory = true;
+	H->Eaten = 0.0f;
+	H->CallMeter = 0.0f;
+	H->Info.Empty();
+	H->Objective = Story::Objective(S);
+	H->Corner = FString::Printf(TEXT("Timing offset %+d ms  ( [ / ] )\nEsc = free mouse"), int32(UserOffsetMs));
+	H->LegendT = S == EStep::Legend ? Day.StepT : -1.0f;
+	H->bMarker = true;
+	H->MarkerLabel.Empty();
+	switch (S)
+	{
+	case EStep::FindLola: case EStep::TakePot: H->MarkerG = Story::LolaAt(S); H->MarkerLabel = TEXT("Lola"); break;
+	case EStep::PullBangka: H->MarkerG = BangkaG(); H->MarkerLabel = TEXT("Bangka"); break;
+	case EStep::Wake:
+		H->bMarker = Houses.IsValidIndex(WakeHouse);
+		H->MarkerG = H->bMarker ? Houses[WakeHouse].Door : FVector::ZeroVector;
+		break;
+	case EStep::Torch:
+		H->bMarker = Torches.IsValidIndex(DayTorch);
+		H->MarkerG = H->bMarker ? Torches[DayTorch].Pos : FVector::ZeroVector;
+		break;
+	case EStep::PullCaloy:
+		H->MarkerG = Kids.IsValidIndex(3) ? Kids[3]->GPos() : FVector::ZeroVector;
+		H->MarkerLabel = TEXT("Caloy");
+		break;
+	default: H->bMarker = false; break;
+	}
+	// what a click does here
+	FString Prompt;
+	if (Player->SwimT >= 0.0f)
+	{
+		Prompt = TEXT("Nasa tubig ka! Lumangoy sa gilid · In the water! Swim to the edge");
+	}
+	else if (S == EStep::PullBangka && FlatDist(Player->GPos(), BangkaG()) <= Story::PULL_R)
+	{
+		Prompt = TEXT("CLICK / J sa kumpas: hila! · on the beat: pull!");
+	}
+	else if (const AKid* Sw = SwimmerNear(Player))
+	{
+		Prompt = FString::Printf(TEXT("CLICK: hilahin si %s · pull %s out"), *Sw->KidName, *Sw->KidName);
+	}
+	else if (UnlitTorchNear(Player->GPos()) >= 0)
+	{
+		Prompt = TEXT("CLICK: sindihan ang sulo · relight the torch");
+	}
+	else if (S == EStep::Wake && Houses.IsValidIndex(WakeHouse) && HouseNear(Player->GPos()) == &Houses[WakeHouse])
+	{
+		Prompt = FString::Printf(TEXT("Pumalo sa kumpas · Bang ON the beat  (%d/%d)"), int32(Houses[WakeHouse].Progress), int32(Houses[WakeHouse].Need));
+	}
+	H->Prompt = Prompt;
+}

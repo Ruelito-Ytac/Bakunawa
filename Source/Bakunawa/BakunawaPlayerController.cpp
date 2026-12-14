@@ -207,7 +207,7 @@ void ABakunawaPlayerController::PlayerTick(float Dt)
 	if (bWantRestart)
 	{
 		bWantRestart = false;
-		if (G)
+		if (G && G->Mode != EPlayMode::Day)   // the chapter's day has no restart: R is a no-op there
 		{
 			G->Restart();
 			return;
@@ -235,6 +235,18 @@ void ABakunawaPlayerController::PlayerTick(float Dt)
 	G->UserOffsetMs += 10.0f * OffsetSteps;
 	OffsetSteps = 0;
 	AKid* K = G->Player;
+	if (G->Mode == EPlayMode::Day && G->Day.Step == EStep::Legend
+		&& (HitPresses.Num() > 0 || WasInputKeyJustPressed(EKeys::SpaceBar) || WasInputKeyJustPressed(EKeys::Enter)))
+	{
+		G->bSkipPressed = true;   // the legend: any of these skips it
+	}
+	if (G->InputLocked())
+	{
+		K->MoveInput = FVector2D::ZeroVector;
+		HitPresses.Reset();
+		MouseDelta = FVector2D::ZeroVector;
+		return;
+	}
 	if (!K->bAuto)
 	{
 		// mouse look (Godot: 0.0025 rad per pixel; screen y grows downwards)

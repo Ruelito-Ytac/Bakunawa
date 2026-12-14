@@ -47,6 +47,7 @@ public:
 
 	// bot brain
 	float PHit = 0.75f;
+	bool bWaitForHelp = false;            // in the water: tread water, never climb out alone (Chapter 0's Caloy)
 	float TimingSd = 0.07f;
 	FVector Slot = FVector::ZeroVector;   // idle spot offset on the shore
 	float React = 0.35f;                  // seconds before a bot notices a hazard

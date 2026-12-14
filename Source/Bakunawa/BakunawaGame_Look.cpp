@@ -98,7 +98,9 @@ void ABakunawaGame::UpdateLook(float Dt)
 		{
 			const float Energy = 1.5f + 0.25f * FMath::Sin(Clock * 13.0 + T.Pos.X) + 0.15f * FMath::Sin(Clock * 29.0);
 			T.Light->SetIntensity(Look::TORCH_CD * Energy / 1.5f * L.NightK);
-			T.Flame->SetVisibility(L.NightK > 0.01f);   // by day the torches stand unlit (gameplay bLit untouched)
+			// by day the torches stand unlit (gameplay bLit untouched), except in the chapter's afternoon, from the
+			// torch task on: the village lights them for the night
+			T.Flame->SetVisibility(L.NightK > 0.01f || (Mode == EPlayMode::Day && Day.Step >= EStep::Torch));
 		}
 	}
 	for (FHouse& H : Houses)

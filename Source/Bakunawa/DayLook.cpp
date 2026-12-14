@@ -79,13 +79,14 @@ namespace DayLook
 			L.Clouds = 0.5f;
 			L.CloudColor = FLinearColor(1.0f, 0.88f, 0.78f);
 			L.SkyLight = 2.5f;
-			L.FogColor = Hex(TEXT("e8d2b4")) * 0.8f;
-			L.FogDensity = 0.022f;
+			// thin: the chapter's morning looks toward the low sun over the sea (a thick haze went white there)
+			L.FogColor = Hex(TEXT("e8d2b4")) * 0.6f;
+			L.FogDensity = 0.012f;
 			L.FogFalloff = 0.2f;
-			L.Mist = 0.045f;
-			L.Shafts = 0.5f;
+			L.Mist = 0.02f;
+			L.Shafts = 0.3f;
 			L.FogAlbedo = FLinearColor(1.0f, 0.93f, 0.85f);
-			L.FogExtinction = 0.5f;
+			L.FogExtinction = 0.35f;
 			L.Exposure = 0.0f;
 			L.SeaDeep = FLinearColor(0.03f, 0.10f, 0.15f);
 			L.SeaTint = FLinearColor(0.10f, 0.28f, 0.34f);

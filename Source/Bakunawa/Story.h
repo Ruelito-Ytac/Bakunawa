@@ -46,13 +46,16 @@ enum class ETip : uint8 { Rise, Slam, Roar, Tongue, Call, Lost, Win1, Win2, Win3
 
 namespace Story
 {
-	inline const FVector LOLA_SHORE(-15.0, 0.0, 3.4);
-	inline const FVector BANGKA_FROM(-12.5, 0.0, 0.6);
-	inline const FVector BANGKA_TO(-12.5, 0.0, 4.6);
+	// the bangka lies along the beach (between the lip and the villagers' banging rows at z 4.6) and is dragged west
+	// to the other boats; it stays at BANGKA_TO for the night and the match
+	inline const FVector LOLA_SHORE(-11.6, 0.0, 3.2);
+	inline const FVector BANGKA_FROM(-9.6, 0.0, 1.3);
+	inline const FVector BANGKA_TO(-13.6, 0.0, 1.3);
+	constexpr float BANGKA_HALF_LEN = 1.8f, BANGKA_HALF_W = 0.8f, BANGKA_YAW = 0.0f, PULL_R = 2.6f;
 	inline const FVector LOLA_DRUM(-3.0, 0.0, 10.6);
 	inline const FVector ANA_DRUM(-1.9, 0.0, 7.6);
 	inline const FVector BEN_DRUM(1.9, 0.0, 7.6);
-	inline const FVector CALOY_SEA(9.0, -1.2, -5.0);
+	inline const FVector CALOY_SEA(9.0, -1.2, -2.7);   // in the water, a pull's reach from the sand's lip
 	constexpr float SHADOW_Z = -14.0f;
 	constexpr float CARD_SECS = 3.0f;
 	constexpr float LEGEND_SECS = 24.0f;

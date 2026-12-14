@@ -7,6 +7,8 @@
 #include "Story.h"
 #include "HouseKit.h"
 #include "Tune.h"
+#include "Dressing.h"
+#include "Shore.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -284,7 +286,62 @@ bool FBakunawaStoryLines::RunTest(const FString&)
 		TestTrue(TEXT("bangka clear of the docks"), FMath::Abs(Story::BANGKA_FROM.X - Dx) > 4.0f);
 		TestTrue(TEXT("Caloy clear of the docks"), FMath::Abs(Story::CALOY_SEA.X - Dx) > 4.0f);
 	}
-	TestTrue(TEXT("Caloy is in the sea"), Story::CALOY_SEA.Z < -3.0f);
+	// Caloy waits in the water, within a pull's reach of someone standing on the sand's lip
+	const float Wl = Shore::Waterline(Story::CALOY_SEA.X), Lip = Shore::LipEdge(Story::CALOY_SEA.X);
+	TestTrue(TEXT("Caloy is in the sea"), Story::CALOY_SEA.Z < Wl - 0.8f);
+	TestTrue(TEXT("Caloy can be pulled from the shore"), FMath::Abs(Story::CALOY_SEA.Z - Lip) < Tune::PULL_R - 0.6f);
+	return true;
+}
+
+// The story's places stay free: no dressing on the bangka's lane or where Lola, Ana and Ben stand, and the lane
+// keeps off the villagers' banging rows (z 4.6), the docks and the beach torches.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaStoryPlaces, "Bakunawa.Story.Places", StoryFlags)
+bool FBakunawaStoryPlaces::RunTest(const FString&)
+{
+	const float LaneLo = FMath::Min(Story::BANGKA_FROM.X, Story::BANGKA_TO.X) - Story::BANGKA_HALF_LEN;
+	const float LaneHi = FMath::Max(Story::BANGKA_FROM.X, Story::BANGKA_TO.X) + Story::BANGKA_HALF_LEN;
+	const float LaneZ = Story::BANGKA_FROM.Z;
+	TestTrue(TEXT("the lane runs along the beach"), FMath::IsNearlyEqual(Story::BANGKA_FROM.Z, Story::BANGKA_TO.Z));
+	TestTrue(TEXT("the lane is off the banging rows"), LaneZ + Story::BANGKA_HALF_W < 3.6f);
+	TestTrue(TEXT("the lane is on the sand"), LaneZ - Story::BANGKA_HALF_W > -0.4f);
+	for (float D : Tune::DOCK_XS)
+	{
+		TestTrue(TEXT("the lane is clear of the docks"), LaneHi < D - 2.4f || LaneLo > D + 2.4f);
+	}
+	for (const FVector& T : Tune::TORCH_SPOTS)
+	{
+		const float Dx = FMath::Max(0.0f, FMath::Max(LaneLo - float(T.X), float(T.X) - LaneHi));
+		const float Dz = FMath::Max(0.0f, FMath::Abs(float(T.Z) - LaneZ) - Story::BANGKA_HALF_W);
+		TestTrue(FString::Printf(TEXT("the lane is clear of the torch at x %.0f"), T.X), FVector2D(Dx, Dz).Size() > 0.6f);
+	}
+	int32 InLane = 0, OnSpot = 0;
+	FString First;
+	for (const Dressing::FDressItem& It : Dressing::Layout())
+	{
+		if (Dressing::IsCarpet(It.Kind))
+		{
+			continue;   // grass carpet: walked through, drawn under everything
+		}
+		const float R = 0.3f;
+		const bool bLane = It.PosG.X > LaneLo - R && It.PosG.X < LaneHi + R && FMath::Abs(It.PosG.Z - LaneZ) < Story::BANGKA_HALF_W + 0.6f + R;
+		bool bSpot = false;
+		for (const FVector& P : { Story::LOLA_SHORE, Story::LOLA_DRUM, Story::ANA_DRUM, Story::BEN_DRUM })
+		{
+			bSpot |= FVector2D(It.PosG.X - P.X, It.PosG.Z - P.Z).Size() < 1.0f + R;
+		}
+		InLane += bLane ? 1 : 0;
+		OnSpot += bSpot ? 1 : 0;
+		if ((bLane || bSpot) && First.IsEmpty())
+		{
+			First = FString::Printf(TEXT("kind %d at (%.1f, %.1f)"), It.Kind, It.PosG.X, It.PosG.Z);
+		}
+	}
+	if (!First.IsEmpty())
+	{
+		AddError(TEXT("first in the way: ") + First);
+	}
+	TestEqual(TEXT("dressing on the bangka's lane"), InLane, 0);
+	TestEqual(TEXT("dressing on Lola's / Ana's / Ben's spots"), OnSpot, 0);
 	return true;
 }
 

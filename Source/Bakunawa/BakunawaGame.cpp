@@ -71,6 +71,7 @@ void ABakunawaGame::BeginPlay()
 	Serpent = GetWorld()->SpawnActor<ASerpent>(FVector::ZeroVector, FRotator::ZeroRotator, P);
 	Serpent->Setup(Tune::MOON_POS);
 	SpawnKids();
+	BuildStoryProps();
 	if (!ShotView.IsEmpty())
 	{
 		TArray<FString> V;
@@ -94,6 +95,11 @@ void ABakunawaGame::BeginPlay()
 	if (Mode == EPlayMode::Menu)
 	{
 		BeginMenu();
+		return;
+	}
+	if (Mode == EPlayMode::Day)
+	{
+		BeginDay();
 		return;
 	}
 	Banner(TEXT("WASD move · Mouse look · Space jump · CLICK / J = bang your pot ON THE DRUM BEAT"), WHITE, 6.0f);
@@ -206,6 +212,15 @@ void ABakunawaGame::KidAction(AKid* Kid, double T)
 	{
 		return;
 	}
+	if (StoryPull(Kid, T))
+	{
+		return;
+	}
+	if (Mode == EPlayMode::Day && Kid != Player)
+	{
+		KidHit(Kid, T);   // the day's tasks are yours: friends only bang their pots
+		return;
+	}
 	if (AKid* Sw = SwimmerNear(Kid))
 	{
 		Pull(Sw, Kid);
@@ -252,6 +267,10 @@ void ABakunawaGame::KidHit(AKid* Kid, double T)
 		Kid->LockUntil = Clock + Beat.Period * 0.5;
 		return;
 	}
+	if (Mode == EPlayMode::Day && Kid == Player)
+	{
+		DayIn.GoodHits += 1;
+	}
 	TArray<FPendingHit>& Hits = Pending.FindOrAdd(N);
 	for (const FPendingHit& Ph : Hits)
 	{
@@ -262,8 +281,8 @@ void ABakunawaGame::KidHit(AKid* Kid, double T)
 	}
 	Hits.Add({ Kid, (bAtBell ? Tune::BELL_STRENGTH : Tune::POT_STRENGTH) * J.Quality });
 	// waking: bang at a sleeping house's door (once the eclipse has started)
-	FHouse* House = State != EMatchState::Warmup ? HouseNear(Kid->GPos()) : nullptr;
-	if (House)
+	FHouse* House = HouseNear(Kid->GPos());
+	if (House && WakeAllowed(*House))
 	{
 		float Add = J.Quality;
 		if (House->LastBeat == N && House->LastKid != Kid)
@@ -278,7 +297,8 @@ void ABakunawaGame::KidHit(AKid* Kid, double T)
 	{
 		for (FHouse& H : Houses)
 		{
-			if (H.State != EHouseState::Awake && FVector::Dist(H.Pos, Tune::BELL_POS) < Tune::BELL_WAKE_R)
+			if (H.State != EHouseState::Awake && FVector::Dist(H.Pos, Tune::BELL_POS) < Tune::BELL_WAKE_R
+				&& (Mode != EPlayMode::Day || WakeAllowed(H)))
 			{
 				AddWake(H, Tune::BELL_WAKE * J.Quality, Kid);
 			}
@@ -574,6 +594,10 @@ void ABakunawaGame::ResolveBeats()
 		{
 			Hd->Sabay(Count, bWithYou);
 		}
+		if (Mode == EPlayMode::Day && Count >= 2 && bWithYou)
+		{
+			DayIn.SabayWithYou += 1;
+		}
 	}
 }
 
@@ -592,6 +616,17 @@ bool ABakunawaGame::BotsShouldHit(AKid* Kid) const
 	if (bOver)
 	{
 		return false;
+	}
+	if (Mode == EPlayMode::Day)
+	{
+		// Ana and Ben drum along with you in the afternoon lessons; nobody else bangs in the day
+		const bool bLesson = Day.Step == EStep::DrumAlong || Day.Step == EStep::Sabay;
+		if (Kid == Player)   // the story sim: hit where the step needs it
+		{
+			return bLesson || (Day.Step == EStep::PullBangka && FlatDist(Kid->GPos(), BangkaG()) <= Story::PULL_R)
+				|| (Day.Step == EStep::Wake && Houses.IsValidIndex(WakeHouse) && FlatDist(Kid->GPos(), Houses[WakeHouse].Door) < Tune::WAKE_R);
+		}
+		return bLesson && (Kids.IndexOfByKey(Kid) == 1 || Kids.IndexOfByKey(Kid) == 2);
 	}
 	if (State == EMatchState::Call || State == EMatchState::Warmup)
 	{
@@ -668,6 +703,25 @@ void ABakunawaGame::Tick(float Dt)
 		UpdateVillagers(Dt);
 		UpdateLook(Dt);
 		TickMenu(Dt);
+		Automation();
+		return;
+	}
+	if (Mode == EPlayMode::Day)
+	{
+		// the day: Lolo's drum, the kids, the village asleep; no serpent, hazards or match
+		UpdateBeat();
+		ResolveBeats();
+		TickFx();
+		PlanT -= Dt;
+		if (PlanT <= 0.0)
+		{
+			PlanT = 0.5;
+			PlanStory();
+		}
+		BotQuickActions(Dt);
+		UpdateVillagers(Dt);
+		TickDay(Dt);
+		UpdateLook(Dt);
 		Automation();
 		return;
 	}

@@ -56,6 +56,8 @@ public:
 	/** A subtitle: Tagalog big, English small under it, for Secs. */
 	void Say(const FString& Tl, const FString& En, float Secs);
 	bool IsSaying() const { return SubT > 0.0f; }
+	/** >= 0: the legend's shadow-puppet scene at this time (s), over everything but the subtitles. */
+	float LegendT = -1.0f;
 	bool IsCarding() const { return CardT > 0.0f; }
 
 private:
@@ -74,6 +76,7 @@ private:
 	float CardT = 0.0f, CardDur = 0.0f, SubT = 0.0f, SubDur = 0.0f;
 	void DrawStory(float W, float H, float Dt);
 	void DrawMarker(float W, float H);
+	void DrawLegend(float W, float H, float T);
 	void Tri(const FVector2D& A, const FVector2D& B, const FVector2D& C, const FLinearColor& Col);
 	void Padlock(float X, float Y, const FLinearColor& Col);
 
