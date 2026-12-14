@@ -151,8 +151,6 @@ void ABakunawaHUD::DrawHUD()
 	PopT.T = FMath::Max(0.0f, PopT.T - Dt);
 
 	DrawLabels();
-	CardT = FMath::Max(0.0f, CardT - Dt);
-	SubT = FMath::Max(0.0f, SubT - Dt);
 
 	if (!bStory)
 	{
@@ -335,6 +333,12 @@ void ABakunawaHUD::DrawMenu(float W, float H)
 		}
 	}
 	Text(TEXT("I-click o pindutin ang 1 / 2   ·   Click or press 1 / 2   ·   Enter = Kabanata 0"), 0, H - 46.0f, W, 14, FLinearColor(0.85f, 0.85f, 0.9f, 0.7f), EAlign::Center);
+}
+
+void ABakunawaHUD::TickStory(float Dt)
+{
+	CardT = FMath::Max(0.0f, CardT - Dt);
+	SubT = FMath::Max(0.0f, SubT - Dt);
 }
 
 void ABakunawaHUD::ShowCard(const FString& Big, const FString& Small, float Dur)

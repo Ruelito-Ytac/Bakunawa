@@ -25,6 +25,7 @@ static void SetAlpha(FHazard& H, float A)
 
 void ABakunawaGame::Slam()
 {
+	NightTip(ETip::Slam);
 	FVector C = FVector::ZeroVector;
 	const float R = FMath::FRand();
 	TArray<const FVillager*> Crowd;
@@ -67,6 +68,7 @@ void ABakunawaGame::Slam()
 
 void ABakunawaGame::Roar()
 {
+	NightTip(ETip::Roar);
 	TArray<int32> Lit;
 	for (int32 I = 0; I < Torches.Num(); ++I)
 	{
@@ -108,6 +110,7 @@ void ABakunawaGame::Roar()
 
 void ABakunawaGame::Tongue()
 {
+	NightTip(ETip::Tongue);
 	AKid* Target = Player;
 	TArray<AKid*> Dry;
 	for (AKid* K : Kids)

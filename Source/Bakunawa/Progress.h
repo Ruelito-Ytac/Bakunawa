@@ -13,4 +13,6 @@ namespace Progress
 	FString FilePath(const FString& Slot = SLOT);
 	bool ChapterDone(const FString& Slot = SLOT);
 	void SetChapterDone(bool bDone, const FString& Slot = SLOT);
+	/** The slot a run writes: the player's own, or a separate one for -sim runs (a check never unlocks your game). */
+	FString SlotFor(const FString& Sim);
 }

@@ -15,6 +15,12 @@
 #include "Engine/StaticMesh.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/FileHelper.h"
+#include "HAL/FileManager.h"
+#include "Progress.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
 
 namespace
 {
@@ -389,4 +395,95 @@ void ABakunawaGame::DayHud()
 		Prompt = FString::Printf(TEXT("Pumalo sa kumpas · Bang ON the beat  (%d/%d)"), int32(Houses[WakeHouse].Progress), int32(Houses[WakeHouse].Need));
 	}
 	H->Prompt = Prompt;
+}
+
+// ---------------------------------------------------------------- the night
+
+void ABakunawaGame::NightTip(ETip T)
+{
+	if (Mode == EPlayMode::Night && Tips.First(T))
+	{
+		LineQ.Add(Story::Tip(T));
+	}
+}
+
+void ABakunawaGame::BeginNightWin()
+{
+	bNightWon = true;
+	WonAt = Clock;
+	LineQ.Reset();   // Lola's win lines, not a tip, follow the spit
+	LineQ.Add(Story::Tip(ETip::Win1));
+	LineQ.Add(Story::Tip(ETip::Win2));
+	LineQ.Add(Story::Tip(ETip::Win3));
+	// the camera, where it is now, tilts up to the moon as it is spat out
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (PC && PC->PlayerCameraManager && Moon)
+	{
+		const FVector At = PC->PlayerCameraManager->GetCameraLocation();
+		EndFrom = PC->PlayerCameraManager->GetCameraRotation();
+		EndTo = (Moon->GetComponentLocation() - At).Rotation();
+		EndCam = GetWorld()->SpawnActor<ACameraActor>(At, EndFrom);
+		if (EndCam)
+		{
+			EndCam->GetCameraComponent()->SetFieldOfView(PC->PlayerCameraManager->GetFOVAngle());
+			PC->SetViewTarget(EndCam);
+		}
+	}
+	UE_LOG(LogBakunawa, Display, TEXT("story: the moon is spat out at t=%.1f"), Clock);
+}
+
+void ABakunawaGame::TickNight(float Dt)
+{
+	ABakunawaHUD* H = Hud();
+	if (H && !H->IsSaying() && LineQ.Num() > 0)
+	{
+		const FLine L = LineQ[0];
+		LineQ.RemoveAt(0);
+		H->Say(L.Tl, L.En, L.Secs);
+	}
+	if (!bNightWon)
+	{
+		return;
+	}
+	const float T = float(Clock - WonAt);
+	if (EndCam)
+	{
+		EndCam->SetActorRotation(FQuat::Slerp(EndFrom.Quaternion(), EndTo.Quaternion(), Story::TiltAt(T)).Rotator());
+	}
+	MoonMat->SetScalarParameterValue(TEXT("Spots"), Story::SpotsAt(T));
+	if (!ShotDir.IsEmpty())
+	{
+		// shot runs: the ending's moments come at different times each night, so take them here
+		const double Times[3] = { WonAt + 1.5, WonAt + 7.0, bUnlockShown ? UnlockAt + 1.0 : 1.0e12 };
+		const TCHAR* Names[3] = { TEXT("shot_end_tilt.png"), TEXT("shot_end_spots.png"), TEXT("shot_end_unlock.png") };
+		for (int32 I = 0; I < 3; ++I)
+		{
+			if (!(EndShots & (1u << I)) && Clock >= Times[I])
+			{
+				EndShots |= 1u << I;
+				Capture(Names[I]);
+			}
+		}
+	}
+	if (!bUnlockShown && bOver && LineQ.Num() == 0 && H && !H->IsSaying())
+	{
+		bUnlockShown = true;
+		UnlockAt = Clock;
+		Progress::SetChapterDone(true, Progress::SlotFor(Sim));
+		H->ShowCard(TEXT("Bantay Buwan — bukas na!"), TEXT("Bantay Buwan unlocked  ·  Enter / click = menu"),
+			Story::UNLOCK_CARD_SECS);
+		UE_LOG(LogBakunawa, Display, TEXT("story: chapter done at t=%.1f"), Clock);
+	}
+	if (bUnlockShown && !Sim.IsEmpty() && QuitAt <= 0.0 && Clock - UnlockAt >= Story::UNLOCK_SIM_SECS)
+	{
+		// a story sim does not go to the menu (it would start the day again): it reports and quits
+		const FString Line = FString::Printf(TEXT("SIM RESULT sim=%s CHAPTER DONE"), *Sim);
+		UE_LOG(LogBakunawa, Display, TEXT("%s"), *Line);
+		if (!SimOut.IsEmpty())
+		{
+			FFileHelper::SaveStringToFile(Line + TEXT("\n"), *SimOut, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
+				&IFileManager::Get(), FILEWRITE_Append);
+		}
+		QuitAt = Clock + 0.1;
+	}
 }

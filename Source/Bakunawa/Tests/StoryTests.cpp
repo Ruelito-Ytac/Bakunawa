@@ -12,6 +12,8 @@
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Materials/MaterialInterface.h"
+#include "UObject/UObjectGlobals.h"
 
 #if WITH_AUTOMATION_TESTS
 
@@ -382,6 +384,53 @@ bool FBakunawaStoryAfternoon::RunTest(const FString&)
 			}
 			Prev = P;
 		}
+	}
+	return true;
+}
+
+// The night: each tip once; the win's tilt and spots run 0 -> 1 in order; a sim never writes the player's save;
+// the moon material has the spots, off by default (the match looks the same).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaStoryNight, "Bakunawa.Story.Night", StoryFlags)
+bool FBakunawaStoryNight::RunTest(const FString&)
+{
+	Story::FTips Tips;
+	TestTrue(TEXT("the first slam is told"), Tips.First(ETip::Slam));
+	TestFalse(TEXT("the second slam is not"), Tips.First(ETip::Slam));
+	TestTrue(TEXT("the first roar is told"), Tips.First(ETip::Roar));
+	TestTrue(TEXT("the first rise is told"), Tips.First(ETip::Rise));
+	TestTrue(TEXT("the call is told"), Tips.First(ETip::Call));
+	TestFalse(TEXT("the call is told once"), Tips.First(ETip::Call));
+
+	TestEqual(TEXT("tilt starts level"), Story::TiltAt(0.0f), 0.0f);
+	TestEqual(TEXT("tilt ends up"), Story::TiltAt(Story::TILT_SECS), 1.0f);
+	TestEqual(TEXT("tilt stays up"), Story::TiltAt(30.0f), 1.0f);
+	TestEqual(TEXT("no spots at the spit"), Story::SpotsAt(0.0f), 0.0f);
+	TestEqual(TEXT("no spots before they start"), Story::SpotsAt(Story::SPOTS_FROM), 0.0f);
+	TestEqual(TEXT("all spots after"), Story::SpotsAt(Story::SPOTS_FROM + Story::SPOTS_SECS), 1.0f);
+	float PrevT = 0.0f, PrevS = 0.0f;
+	for (float T = 0.0f; T < 10.0f; T += 0.1f)
+	{
+		TestTrue(TEXT("tilt never goes back"), Story::TiltAt(T) >= PrevT - 1e-5f);
+		TestTrue(TEXT("spots never fade back"), Story::SpotsAt(T) >= PrevS - 1e-5f);
+		PrevT = Story::TiltAt(T);
+		PrevS = Story::SpotsAt(T);
+	}
+
+	const float Card = Story::UNLOCK_CARD_SECS;
+	TestTrue(TEXT("the unlock card stays up a long time"), Card >= 600.0f);
+	TestTrue(TEXT("a 240 fps frame still counts the unlock card down"), Card - 1.0f / 240.0f < Card);
+
+	TestEqual(TEXT("a game writes the player's save"), Progress::SlotFor(TEXT("")), FString(Progress::SLOT));
+	TestNotEqual(TEXT("a sim writes its own"), Progress::SlotFor(TEXT("story")), FString(Progress::SLOT));
+	TestFalse(TEXT("the sim slot is a usable name"), Progress::SlotFor(TEXT("story")).Contains(TEXT(" ")));
+
+	UMaterialInterface* Moon = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Bakunawa/Materials/M_Moon.M_Moon"));
+	TestNotNull(TEXT("the moon material"), Moon);
+	if (Moon)
+	{
+		float Spots = -1.0f;
+		TestTrue(TEXT("the moon has spots"), Moon->GetScalarParameterDefaultValue(FHashedMaterialParameterInfo(TEXT("Spots")), Spots));
+		TestEqual(TEXT("off by default"), Spots, 0.0f);
 	}
 	return true;
 }

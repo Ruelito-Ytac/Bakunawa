@@ -161,7 +161,15 @@ MOON_CODE = r"""
 float2 lp = float2(Rel.y, Rel.z);
 float2 c = float2(lerp(2.05, 0.0, Bite), lerp(0.35, 0.0, Bite)) * Radius;
 float inside = 1.0 - smoothstep(Radius * 0.99, Radius * 1.03, length(lp - c));
-float3 lit = Col * Strength;
+// the moon's dark spots, faded in by Spots when the chapter ends (0 = the plain moon of the match)
+float2 q = lp / Radius;
+float sp = 0.0;
+sp += 1.0 - smoothstep(0.17, 0.25, length(q - float2(-0.32, 0.22)));
+sp += 1.0 - smoothstep(0.12, 0.18, length(q - float2(0.22, 0.38)));
+sp += 1.0 - smoothstep(0.20, 0.28, length(q - float2(0.12, -0.26)));
+sp += 1.0 - smoothstep(0.08, 0.13, length(q - float2(-0.42, -0.28)));
+sp += 1.0 - smoothstep(0.06, 0.10, length(q - float2(0.48, -0.02)));
+float3 lit = Col * Strength * (1.0 - 0.38 * saturate(sp) * Spots);
 return lerp(lit, Col * 0.07, inside * step(0.001, Bite));
 """
 
@@ -178,12 +186,14 @@ def make_moon():
     bite = sparam(m, "Bite", 0.0, y=400)
     rad = sparam(m, "Radius", 1400.0, y=500)
     k = sparam(m, "Strength", 6.0, y=600)
-    c = custom(m, -350, 200, MOON_CODE, ["Rel", "Bite", "Radius", "Col", "Strength"], desc="MoonBite")
+    spots = sparam(m, "Spots", 0.0, y=700)
+    c = custom(m, -350, 200, MOON_CODE, ["Rel", "Bite", "Radius", "Col", "Strength", "Spots"], desc="MoonBite")
     link(sub, "", c, "Rel")
     link(bite, "", c, "Bite")
     link(rad, "", c, "Radius")
     link(col, "", c, "Col")
     link(k, "", c, "Strength")
+    link(spots, "", c, "Spots")
     to_prop(c, "", MP.MP_EMISSIVE_COLOR)
     finish(m)
 

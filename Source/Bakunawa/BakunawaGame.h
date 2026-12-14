@@ -178,6 +178,8 @@ public:
 	FStory Day;                // the day's step (Mode == Day)
 	FStoryIn DayIn;            // what happened in this step
 	bool bSkipPressed = false; // the legend: Space / Enter / click
+	bool bNightWon = false;    // THE CALL worked: the ending plays
+	bool bUnlockShown = false; // the unlock card is up; Enter or a click goes to the menu
 	/** Cards and the legend: the player stands still and cannot hit. */
 	bool InputLocked() const;
 	/** Waking a house is allowed now: the match after the eclipse starts; the day only the Wake step's house. */
@@ -288,6 +290,15 @@ private:
 	float BangkaYaw = 0.0f, BangkaLift = 0.0f;
 	int32 WakeHouse = -1, DayTorch = -1;
 	bool bCaloyIn = false;     // Caloy reached the water (so "out again" means pulled)
+	// the chapter's night (Mode == Night): Lola's tips, the win's ending, the unlock
+	Story::FTips Tips;
+	double WonAt = 0.0, UnlockAt = 0.0;
+	FRotator EndFrom, EndTo;
+	uint32 EndShots = 0;       // shot runs: which of the ending's pictures were taken
+	UPROPERTY() TObjectPtr<ACameraActor> EndCam;
+	void NightTip(ETip T);
+	void BeginNightWin();
+	void TickNight(float Dt);
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> ShadowSegs;
 	bool bMissSaid = false;
 	TArray<FLine> LineQ;       // Lola's lines still to say in this step

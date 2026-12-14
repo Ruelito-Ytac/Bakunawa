@@ -5,6 +5,11 @@
 
 namespace Progress
 {
+	FString SlotFor(const FString& Sim)
+	{
+		return Sim.IsEmpty() ? FString(SLOT) : FString(SLOT) + TEXT("Sim");
+	}
+
 	FString FilePath(const FString& Slot)
 	{
 		return FPaths::ProjectSavedDir() / TEXT("SaveGames") / (Slot + TEXT(".txt"));

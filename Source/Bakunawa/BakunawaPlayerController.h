@@ -37,6 +37,7 @@ public:
 	bool bMenu = false;
 	int32 MenuKey = -1;        // 1 / 2 / Enter -> item index
 	bool bMenuClick = false;
+	bool bAwaitMenu = false;   // the chapter's unlock card: Enter or a click goes to the menu
 
 private:
 	ABakunawaGame* Game() const;

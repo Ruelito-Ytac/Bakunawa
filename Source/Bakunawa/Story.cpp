@@ -186,6 +186,25 @@ namespace Story
 		return Best;
 	}
 
+	bool FTips::First(ETip T)
+	{
+		const uint32 Bit = 1u << uint32(T);
+		const bool bFirst = (Said & Bit) == 0;
+		Said |= Bit;
+		return bFirst;
+	}
+
+	float TiltAt(float T)
+	{
+		const float U = FMath::Clamp(T / TILT_SECS, 0.0f, 1.0f);
+		return U * U * (3.0f - 2.0f * U);
+	}
+
+	float SpotsAt(float T)
+	{
+		return FMath::Clamp((T - SPOTS_FROM) / SPOTS_SECS, 0.0f, 1.0f);
+	}
+
 	FVector ShadowSeg(float T, int32 I)
 	{
 		// the head crosses the bay at a steady speed; the body follows the same wavy line behind it

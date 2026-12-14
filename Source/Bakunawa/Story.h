@@ -89,4 +89,26 @@ namespace Story
 	constexpr int32 SHADOW_SEGS = 30;
 	constexpr float SHADOW_DEPTH = 2.4f;   // below the calm sea
 	FVector ShadowSeg(float T, int32 I);
+
+	// ---- the night ----
+	/** Which of Lola's night tips were said (each once per night). */
+	struct FTips
+	{
+		uint32 Said = 0;
+		/** True the first time T is asked about, false after. */
+		bool First(ETip T);
+	};
+	/** The win: seconds from the spit. The camera tilts up to the moon over TILT_SECS; its spots fade in after. */
+	constexpr float TILT_SECS = 3.0f;
+	constexpr float SPOTS_FROM = 1.5f;
+	constexpr float SPOTS_SECS = 4.0f;
+	/** 0..1, eased. */
+	float TiltAt(float T);
+	/** 0..1. */
+	float SpotsAt(float T);
+	/** After the unlock card, a sim run goes on by itself after this long. */
+	constexpr float UNLOCK_SIM_SECS = 3.0f;
+	/** The unlock card stays up "for good" (until Enter or a click), but a frame must still count it down: the HUD
+	 *  fades a card in from its elapsed time, and a float this big cannot lose a frame. */
+	constexpr float UNLOCK_CARD_SECS = 3600.0f;
 }

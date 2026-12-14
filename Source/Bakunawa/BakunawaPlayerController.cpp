@@ -73,7 +73,7 @@ public:
 		{
 			return false;
 		}
-		if (P->bMenu)
+		if (P->bMenu || P->bAwaitMenu)
 		{
 			P->bMenuClick = true;
 		}
@@ -204,10 +204,23 @@ void ABakunawaPlayerController::PlayerTick(float Dt)
 		}
 		return;
 	}
+	bAwaitMenu = G && G->bUnlockShown;
+	if (bAwaitMenu)
+	{
+		const bool bGo = bMenuClick || WasInputKeyJustPressed(EKeys::Enter);
+		bMenuClick = bWantRestart = bWantCapture = false;
+		HitPresses.Reset();
+		if (bGo)
+		{
+			G->Go(EPlayMode::Menu);
+		}
+		return;
+	}
 	if (bWantRestart)
 	{
 		bWantRestart = false;
-		if (G && G->Mode != EPlayMode::Day)   // the chapter's day has no restart: R is a no-op there
+		// the chapter's day has no restart, and a won night has its ending: R is a no-op there
+		if (G && G->Mode != EPlayMode::Day && !G->bNightWon)
 		{
 			G->Restart();
 			return;

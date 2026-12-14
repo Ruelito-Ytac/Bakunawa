@@ -697,6 +697,10 @@ void ABakunawaGame::Tick(float Dt)
 	}
 	Clock += Dt;
 	StateT += Dt;
+	if (ABakunawaHUD* H = Hud())
+	{
+		H->TickStory(Dt);
+	}
 	if (Mode == EPlayMode::Menu)
 	{
 		// the menu: the sleeping village and the sky only (no drum, bots, serpent or match)
@@ -748,6 +752,10 @@ void ABakunawaGame::Tick(float Dt)
 	RunState(Dt);
 	UpdateLook(Dt);
 	UpdateHudFeed();
+	if (Mode == EPlayMode::Night)
+	{
+		TickNight(Dt);
+	}
 	Automation();
 	if (!Sim.IsEmpty() && int32(Clock / 15.0) != int32((Clock - Dt) / 15.0))
 	{
@@ -854,6 +862,7 @@ void ABakunawaGame::RunState(float Dt)
 			State = EMatchState::Rise;
 			StateT = 0.0;
 			Banner(TEXT("The Bakunawa rises! Wake the village, fill IBALIK, then lead THE CALL!"), FLinearColor(1.0f, 0.75f, 0.4f), 4.5f);
+			NightTip(ETip::Rise);
 		}
 		break;
 	case EMatchState::Rise:
@@ -934,6 +943,7 @@ void ABakunawaGame::RunState(float Dt)
 		if (Hd) Hd->bCallActive = false;
 		ClearHazards();
 		Banner(TEXT("The Bakunawa swallowed the last moon..."), FLinearColor(1.0f, 0.4f, 0.4f));
+		NightTip(ETip::Lost);
 	}
 	Stats.MaxEaten = FMath::Max(Stats.MaxEaten, Eaten);
 	Stats.MaxAwake = FMath::Max(Stats.MaxAwake, AwakeCount());
@@ -966,6 +976,7 @@ void ABakunawaGame::StartCall()
 		CallShotBAt = Clock + Beat.Period * 3.2;
 	}
 	PlayAt(SGong, FVector(0, 6, -30), 4.0f, 40.0f);
+	NightTip(ETip::Call);
 	Banner(TEXT("THE CALL! YOU lead: hit the next 4 beats with your friends:  I-BA-LIK  ANG  BU-WAN!"), FLinearColor(1.0f, 0.85f, 0.4f), 4.0f);
 }
 
@@ -989,6 +1000,10 @@ void ABakunawaGame::FinishCall()
 		}
 		StateT = 0.0;
 		Banner(TEXT("IBALIK ANG BUWAN! The Bakunawa spits out the moon!"), FLinearColor(1.0f, 0.9f, 0.5f), 5.0f);
+		if (Mode == EPlayMode::Night)
+		{
+			BeginNightWin();
+		}
 	}
 	else
 	{
@@ -1006,14 +1021,24 @@ void ABakunawaGame::End(const FString& Title)
 		return;
 	}
 	bOver = true;
+	if (Mode == EPlayMode::Night && bNightWon)
+	{
+		// the chapter's ending carries on in TickNight: Lola's lines, the moon's spots, the unlock card
+		if (ABakunawaHUD* H = Hud())
+		{
+			H->Prompt.Empty();
+		}
+		return;
+	}
 	const int32 Mins = int32(SinceRise) / 60;
 	const int32 Secs = int32(SinceRise) % 60;
 	if (ABakunawaHUD* H = Hud())
 	{
 		H->Prompt.Empty();
 		H->ShowEnd(Title, FString::Printf(
-			TEXT("Eclipse lasted %d:%02d  ·  village awake at most %d / %d\nYou woke houses %d× · pulled friends out %d× · relit torches %d×\nYour hits: %d perfect · %d good · %d miss  ·  THE CALL tried %d×\n\nR = play again   ·   Esc = free the mouse"),
-			Mins, Secs, Stats.MaxAwake, Villagers.Num(), Stats.Woke, Stats.Pulled, Stats.Relit, Stats.Perfect, Stats.Good, Stats.Miss, Stats.Calls));
+			TEXT("Eclipse lasted %d:%02d  ·  village awake at most %d / %d\nYou woke houses %d× · pulled friends out %d× · relit torches %d×\nYour hits: %d perfect · %d good · %d miss  ·  THE CALL tried %d×\n\n%s   ·   Esc = free the mouse"),
+			Mins, Secs, Stats.MaxAwake, Villagers.Num(), Stats.Woke, Stats.Pulled, Stats.Relit, Stats.Perfect, Stats.Good, Stats.Miss, Stats.Calls,
+			Mode == EPlayMode::Night ? TEXT("R = subukan ulit ang gabi · try the night again") : TEXT("R = play again")));
 	}
 	if (ABakunawaPlayerController* PC = Cast<ABakunawaPlayerController>(GetWorld()->GetFirstPlayerController()))
 	{

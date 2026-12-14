@@ -56,6 +56,9 @@ public:
 	/** A subtitle: Tagalog big, English small under it, for Secs. */
 	void Say(const FString& Tl, const FString& En, float Secs);
 	bool IsSaying() const { return SubT > 0.0f; }
+	/** Counts the card and subtitle down. The game calls it every tick: the story waits on these, and a headless
+	 *  run never draws (it counted down in DrawHUD, and a -nullrhi story night waited forever for Lola's line). */
+	void TickStory(float Dt);
 	/** >= 0: the legend's shadow-puppet scene at this time (s), over everything but the subtitles. */
 	float LegendT = -1.0f;
 	bool IsCarding() const { return CardT > 0.0f; }
