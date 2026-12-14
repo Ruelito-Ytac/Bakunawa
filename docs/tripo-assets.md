@@ -1,48 +1,89 @@
-# Tripo models for Bakunawa
+# Tripo models for Bakunawa (Chapter 0)
 
-The jam requires Tripo-made 3D. Everything in the game is graybox until a model is dropped in.
-The game looks for each model by name below. If the file is missing it keeps the graybox,
-so models can arrive one at a time and the game always runs.
+The jam asks for Tripo-made 3D. Today the game is dressed with Fab packs (houses, fences, crates, boats), the UE5
+mannequins (every person) and graybox shapes (the Bakunawa, the drum, the bell, the torches). This list is what to
+generate so the things that matter most are Tripo's, and Filipino.
+
+Rewritten 2026-12-14 for the current game (look pass 4 "realistic stylized", Chapter 0 story, ground blend pass).
 
 ## How to bring a model in
 
-1. Generate in Tripo with the prompt below and export **FBX** (or GLB), textures embedded.
-2. In the Unreal editor (open `Bakunawa.uproject`), import into `/Game/Bakunawa/Models/` and name it exactly as in the table (`SM_Kid`, `SM_Hut`, ...).
-3. Import settings: **Static Mesh**, combine meshes on, generate collision **off** (the game makes its own), import materials and textures on.
-4. Check the pose in the mesh editor: **feet / base at the origin, +Z up, facing +X** (the red arrow).
-   If Tripo's export faces another way, set the import rotation, or tell Claude the yaw and it goes in the table.
-5. Size does not have to be exact: the table scales each model to the target height below.
+1. Generate in Tripo with the prompt below plus the style line. Export **FBX** (or GLB) with textures embedded.
+2. People: use Tripo's **auto-rig** (humanoid) and export the rigged model. They become skeletal meshes, retargeted
+   onto the UE mannequin skeleton (`SK_Mannequin`), so they keep every animation the game already plays (idle, walk,
+   jog, jump, the pot bang, Lola's idle).
+3. In the Unreal editor (`Bakunawa.uproject`), import into `/Game/Bakunawa/Models/` with the exact file name below.
+   Static meshes: combine meshes on, collision off (the game makes its own), materials and textures on.
+4. Tell Claude which files are in. Each one is a path swap in `Source/Bakunawa/Look.h`, plus a run of
+   `Tools/fab_assets.py` so it ships in the package. The game does **not** pick models up by name by itself.
+5. Exact size does not matter: the game scales every model to the target size below. Base at the origin, +Z up.
 
-Look to match (mockup A, painterly glow): hand-painted texture, chunky shapes, soft bevels, muted colours.
-The scene light does the mood (silver-blue moonlight going red), so keep textures mid-value, not dark and not glowing.
-Add this to every prompt: *stylized hand-painted game asset, chunky simple shapes, soft colours, no text, single object, plain background.*
+**Style line (add to every prompt):** *stylized realistic game asset, hand-painted PBR textures, soft bevels, chunky
+readable shapes, warm natural colours, single object centred, plain background, no text.*
+The scene's light does the mood (warm day, blue moonlight going red at the eclipse), so keep the textures mid-value.
 
-## The models
+## 1. The Bakunawa (graybox now: boxes and balls; the star of the game)
 
-| File name | Replaces (graybox) | Target size (m) | Faces +X = | Poly budget | Tripo prompt |
+| File | Replaces | Target size (m) | Faces | Polys | Prompt |
 |---|---|---|---|---|---|
-| `SM_Kid` | kid: UE mannequin (Manny; Quinn for Ana), tinted | 1.65 tall | the kid's face | 8–15k | Filipino village kid, about 10 years old, barefoot, shorts and loose shirt, holding a clay cooking pot under one arm and a wooden ladle in the other hand, A-pose |
-| `SM_Villager` | grown-up villager: UE mannequin | 1.8 tall | face | 6–12k | Filipino fishing-village adult in sleepwear (loose shirt, sarong), sleepy, holding a small clay pot and ladle, A-pose |
-| `SM_VillagerChild` | child villager: UE mannequin | 1.3 tall | face | 5–10k | small Filipino child in pajamas holding a tiny clay pot, sleepy, A-pose |
-| `SM_Hut` | stilts, floor, walls, roof prism | 5 wide × 4 deep, roof peak 7 high | the door (sea side) | 10–20k | Filipino bahay kubo nipa hut on bamboo stilts, woven bamboo walls, thick thatched nipa roof, small ladder to the door, one window beside the door |
-| `SM_SerpentHead` | skull box + brow + eyes | 12 wide × 6 high × 20 long | the snout | 15–30k | Bakunawa sea serpent dragon head, Philippine myth, long snout, fish-like gills, glowing pale eyes, mouth closed, separate lower jaw not attached |
-| `SM_SerpentJaw` | jaw box + mouth | 10 wide × 2 high × 18 long, pivot at the hinge (back end) | the chin | 5–10k | lower jaw of a sea serpent dragon, rows of teeth, red mouth inside |
-| `SM_SerpentSegment` | body spheres (44 of them, 1.8–8.8 m) | 1 across (game scales it) | along the body | 1–3k | one round body segment of a sea serpent, blue-grey fish scales, fin ridge on top |
-| `SM_Drum` | drum cylinder + skin | 2.2 across × 1.4 tall | any | 3–6k | large Filipino wooden log drum with animal-skin head, rope lashing |
-| `SM_Bell` | bell cylinder | 1.7 across × 1.3 tall, pivot at the top hook | any | 2–5k | old bronze church bell, worn green patina |
-| `SM_BellFrame` | two posts + beam | 3.6 tall, 3.2 wide | across the beam | 2–5k | simple wooden bell frame, two posts and a crossbeam, rope lashing |
-| `SM_Torch` | pole + flame ball | 2.2 tall to the cup (flame stays as the game's light) | any | 1–2k | bamboo torch pole (sulo) with a coconut-shell cup on top, no flame |
-| `SM_Pot` | the pot in every hand | 0.45 across × 0.3 tall | any | 1–2k | Filipino clay cooking pot (palayok), round, black soot on the bottom |
-| `SM_Bangka` (extra, set dressing) | — | 6 long | the bow | 5–10k | small Filipino outrigger fishing boat (bangka), painted wood, bamboo outriggers |
+| `SM_BakunawaHead` | skull box, brow box, ball eyes | 7 wide × 4 high × 11 long | the snout | 20–40k | head of the Bakunawa, the giant sea serpent dragon of Philippine myth that swallows the moon, long crocodile-like snout, fish gills and fins at the cheeks, curved horns, glowing pale eyes, mouth closed, NO lower jaw |
+| `SM_BakunawaJaw` | jaw box + red mouth box | 5.6 wide × 1.2 high × 10 long, pivot at the hinge (back end) | the chin | 5–10k | lower jaw of a giant sea serpent dragon, rows of sharp teeth, red mouth inside, separate piece |
+| `SM_BakunawaSegment` | 44 body balls (1.8–8.8 m) | 1 across (the game scales it) | along the body | 2–4k | one round body segment of a sea serpent, blue-grey fish scales, a fin ridge along the top, seamless front and back |
+| `SM_BakunawaTail` | tail box | 3 wide × 3 high × 12 long | the tip | 3–6k | tail fin of a giant sea serpent, wide fan-shaped fish fin, blue-grey scales |
+| `SM_BakunawaTongue` (optional) | tongue box | 1 wide × 0.6 high × 1 long piece, stretched by the game | the tip | 1–2k | forked red tongue tip of a sea serpent |
 
-Not models (they are shaders, nothing to make): moon and its bite, sky, stars, sea, fog, the painterly filter.
-Docks and the shore stay as wood-material boxes unless there is time; a `SM_DockPlank` (4 × 0.4 × 1 m plank) would tile them.
+## 2. People (UE mannequins now; rig them all)
+
+| File | Who | Height (m) | Polys | Prompt |
+|---|---|---|---|---|
+| `SKM_KidPlayer` | the player | 1.65 | 10–20k | Filipino village boy about 10 years old, barefoot, shorts and a loose faded t-shirt, short black hair, A-pose |
+| `SKM_KidAna` | Ana | 1.65 | 10–20k | Filipino village girl about 10 years old, barefoot, simple duster dress, black hair in a ponytail, A-pose |
+| `SKM_KidBen` | Ben | 1.65 | 10–20k | Filipino village boy about 11 years old, barefoot, sando tank top and shorts, messy hair, A-pose |
+| `SKM_KidCaloy` | Caloy (falls in the sea) | 1.65 | 10–20k | small chubby Filipino village boy about 8 years old, barefoot, oversized shirt, buzz cut, A-pose |
+| `SKM_Lola` | Lola, the grandmother | 1.55 | 10–20k | elderly Filipino grandmother, grey hair in a bun, embroidered kimona blouse and patadyong wrap skirt, kind face, A-pose |
+| `SKM_Lolo` | Lolo, the drummer | 1.75 | 10–20k | elderly Filipino grandfather, thin, white hair, salakot hat on his back, barong-style shirt and rolled trousers, A-pose |
+| `SKM_VillagerMan` | sleeping grown-ups | 1.8 | 8–15k | Filipino fisherman in sleepwear, loose sando and shorts, sleepy face, A-pose |
+| `SKM_VillagerWoman` | sleeping grown-ups | 1.8 | 8–15k | Filipino village woman in a duster nightgown, hair down, sleepy face, A-pose |
+| `SKM_VillagerChild` | sleeping children | 1.3 | 6–12k | small Filipino child in pajamas, sleepy, A-pose |
+
+## 3. Story objects (graybox or pack props now)
+
+| File | Replaces | Target size (m) | Faces | Polys | Prompt |
+|---|---|---|---|---|---|
+| `SM_Drum` | Lolo's drum (brown cylinder) | 2.2 across × 1.4 tall | any | 3–6k | big Filipino wooden log drum, carved hardwood body, animal-skin head lashed with rattan rope |
+| `SM_Bell` | the bell (cylinder) | 1.7 across × 1.3 tall, pivot at the top hook | any | 2–5k | old bronze Philippine church bell (kampana), green patina, cracked rim |
+| `SM_BellFrame` | two posts + a beam (boxes) | 3.6 tall × 3.2 wide | along the beam | 2–5k | bell frame made of thick bamboo poles, two posts and a crossbeam, rattan lashing |
+| `SM_Sulo` | the torches (pole + flame ball) | 2.2 tall to the cup (the game adds the flame and light) | any | 1–2k | Filipino bamboo torch (sulo), a bamboo pole with a coconut-shell oil cup on top, no flame |
+| `SM_Bangka` | the bangka (Fantastic rowboat) | 3.6 long | the bow | 5–10k | small Filipino outrigger fishing boat (bangka), painted wooden hull in blue and white, bamboo outriggers on both sides |
+| `SM_Palayok` | the pot every kid carries (Fantastic pot) | 0.45 across × 0.3 tall | any | 1–2k | Filipino clay cooking pot (palayok), round, soot-black bottom, small rim handles |
+| `SM_Sandok` | the spoon every kid carries | 0.45 long | the scoop | 0.5–1k | Filipino coconut-shell ladle (sandok), coconut-shell bowl on a wooden handle |
+
+## 4. Village flavour (Filipino props; the game places them with the dressing)
+
+| File | Target size (m) | Polys | Prompt |
+|---|---|---|---|
+| `SM_Banga` | 0.6 tall | 1–3k | Filipino clay water jar (banga), round body, narrow neck, earthen red-brown |
+| `SM_Bilao` | 0.6 across | 1–2k | Filipino woven bamboo winnowing tray (bilao) with small dried fish laid on it |
+| `SM_LambatRack` | 2.5 wide × 1.8 tall | 3–6k | fishing net (lambat) hung to dry on a bamboo pole rack, floats on the net |
+| `SM_Bubo` | 0.9 long | 1–3k | Filipino bamboo fish trap (bubo), woven cone basket |
+| `SM_TuyoRack` | 2 long × 1 tall | 2–4k | low bamboo rack with rows of dried fish (tuyo) drying in the sun |
+| `SM_BambooBench` | 1.8 long | 1–3k | Filipino bamboo bench (papag), split-bamboo seat on four legs |
+| `SM_BambooFence` | 2 long × 1.1 tall | 1–3k | Filipino bamboo fence segment (bakod), criss-cross split bamboo between posts |
+| `SM_Parol` (optional, glows at night) | 0.6 across | 1–2k | Filipino parol star lantern, five-pointed star of bamboo and paper, two tails |
+| `SM_CoconutPile` | 0.8 across | 1–3k | pile of green and brown coconuts, a few husked |
+
+## 5. Optional: bigger swaps (each changes the look a lot)
+
+| File | Target size (m) | Polys | Prompt | Note |
+|---|---|---|---|---|
+| `SM_BahayKubo_A/B/C` | 5–8 wide, roof peak 6–8 | 10–25k each | Filipino bahay kubo house on bamboo stilts, woven sawali bamboo walls, thick nipa thatch roof, bamboo ladder to the door, window with a wooden prop-up shutter | Would replace the pack houses you picked. Three variants, door on the long side. |
+| `SM_CoconutPalm` | 8–10 tall | 5–10k | tall leaning coconut palm tree with coconuts, stylized | You asked for StyleHex-only foliage, so only if you want palms on the beach. |
+| `SM_BananaPlant` | 3 tall | 3–6k | banana plant with wide torn leaves and a bunch of green bananas | Same foliage note. |
+
+Not models (shaders, nothing to make): the moon and its bite, the sky, stars, sea, fog, the ground, the paths.
 
 ## Notes for the devlog
 
-- Keep the Tripo prompt and a screenshot of each result: the devlog has to show where the 3D came from.
-- Kids and villagers are the UE5 mannequins for now (2026-12-13), animated by the template's ABP_Unarmed
-  (kids: idle / walk / jog / jump from their movement, a punch as the pot bang) and idle / jog clips (villagers).
-  A Tripo character that is rigged (Tripo auto-rig) and retargeted to the mannequin skeleton (`SK_Mannequin`,
-  IK Retargeter in the editor) keeps all of these animations: export it as a **Skeletal Mesh** (`SKM_Kid`, ...)
-  instead of a static one. Unrigged models still work as static meshes, but lose the animation.
+- Keep each Tripo prompt and a screenshot of the result: the devlog has to show where the 3D came from.
+- Suggested order: the Bakunawa (it is pure graybox and it is the star), then the kids, Lola and Lolo, then the story
+  objects. Village flavour and the optional swaps only if there is time.
