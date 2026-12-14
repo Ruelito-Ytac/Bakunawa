@@ -133,6 +133,23 @@ the Bakunawa to give the moon back), moved onto the morning / afternoon / night 
 - How the legend animation looks.
 - How the marker is drawn.
 
+## Look direction, 2026-12-14 (user, after look pass 3)
+The user showed a reference picture: a stylized 3D world with crisp detail, saturated colour, soft real light, clear
+water with pebbles under it, pebble shores, lush grass, colourful trees and a hazy glowing sky. They said: "i dont
+like the painted effects to my game what i want now is something realistic stylized".
+
+So:
+- the painterly post filter goes;
+- colour comes from a clean grade per time of day;
+- the clouds go soft and sun-lit;
+- hazy hills give depth;
+- the sea becomes clear water over a sandy seabed with a pebble shore;
+- some trees get red, pink or golden leaves.
+
+Plan: `docs/superpowers/plans/2026-12-14-look-pass-4.md`. Approach A for light (painted sky dome + fog presets)
+stays: the dome now draws a clean sky, not a painted one. Unreal's SkyAtmosphere would lose the night's eclipse
+colours and cost frame rate.
+
 ## Build order
 1. **Part 1 (look)**, its own plan. The day story needs the daytime light and the finished village.
 2. **Part 2 (Chapter 0)**, its own plan, written once Part 1 is in, so it can name real code.
