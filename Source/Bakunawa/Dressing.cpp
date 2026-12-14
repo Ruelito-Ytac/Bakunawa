@@ -49,6 +49,11 @@ namespace Dressing
 		return Kind >= SGrass1 && Kind <= Birch2;
 	}
 
+	bool IsTree(int32 Kind)
+	{
+		return Kind >= Broadleaf1 && Kind <= Birch2;
+	}
+
 	bool IsCarpet(int32 Kind)
 	{
 		return Kind >= SGrass1 && Kind <= SFlower3;
@@ -283,6 +288,22 @@ namespace Dressing
 		for (float X : { -28.0f, -16.0f, 15.0f, 27.0f })
 		{
 			B.Try(Log, FVector(X + B.R.FRandRange(-1.5f, 1.5f), 0, B.R.FRandRange(8.4f, 9.0f)), B.R.FRandRange(0.8f, 1.0f), B.R.FRandRange(-12.0f, 12.0f));
+		}
+		// colourful trees (the reference picture): the land is cut into 16 m cells; about one cell in three is a
+		// coloured grove (red, pink or gold, from a hash of the cell), where most trees take that colour
+		for (FDressItem& It : B.Items)
+		{
+			if (!IsTree(It.Kind))
+			{
+				continue;
+			}
+			const int32 Cx = FMath::FloorToInt(It.PosG.X / 16.0f), Cz = FMath::FloorToInt(It.PosG.Z / 16.0f);
+			const uint32 H = HashCombine(GetTypeHash(Cx * 7919 + 13), GetTypeHash(Cz * 104729 + 7));
+			const uint32 Pick = (H ^ (H >> 13)) * 2654435761u;
+			if ((Pick >> 8) % 100 < 30 && B.R.FRand() < 0.75f)
+			{
+				It.Tint = 1 + int32((Pick >> 20) % 3);   // TINT_RED .. TINT_GOLD
+			}
 		}
 		return B.Items;
 	}

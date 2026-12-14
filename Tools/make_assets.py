@@ -313,7 +313,7 @@ def make_sea():
     link(rip, "", n, "Ripple")
     to_prop(n, "", MP.MP_NORMAL)
     rough = node(m, unreal.MaterialExpressionLinearInterpolate, -150, 900)
-    link(sparam(m, "Roughness", 0.04, y=900), "", rough, "A")
+    link(sparam(m, "Roughness", 0.1, y=900), "", rough, "A")
     link(sparam(m, "FoamRoughness", 0.75, y=950), "", rough, "B")
     link(foam, "", rough, "Alpha")
     to_prop(rough, "", MP.MP_ROUGHNESS)
@@ -331,8 +331,12 @@ SKY_CODE = r"""
 float e = Dir.z;
 float3 c = lerp(Horizon, Top, pow(saturate(e), 0.55));
 c = lerp(c, Below, saturate(-e * 6.0));
-float g = saturate(dot(Dir, normalize(GlowDir)));
-c += Glow * (pow(g, GlowSize) * 1.2 + pow(g, GlowSize * 0.06) * 0.35);
+float gd = dot(Dir, normalize(GlowDir));
+float g = saturate(gd);
+// the wide glow uses a wrapped falloff (0 only straight opposite): pow(saturate(dot), < 1) drew a hard straight
+// line across the dusk sky where the dot crossed 0
+float gw = saturate(gd * 0.5 + 0.5);
+c += Glow * (pow(g, GlowSize) * 1.2 + pow(gw, GlowSize * 0.12 + 1.0) * 0.35);
 // faint horizon band (the eclipse light low in the sky)
 c += Band * exp(-abs(e) * 14.0);
 // the sun by day: a soft painted disc (SunCol is black at night; the moon is a mesh)

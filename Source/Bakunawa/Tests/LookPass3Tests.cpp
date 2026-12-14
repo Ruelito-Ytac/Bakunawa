@@ -439,4 +439,42 @@ bool FBakunawaLookPebbleShore::RunTest(const FString&)
 	return true;
 }
 
+// Colourful trees (look pass 4, the user's reference): about one tree in five has red, pink or golden leaves, in
+// clusters (a coloured tree has a coloured neighbour), and only trees ever get a tint.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLookColourTrees, "Bakunawa.Look.ColourTrees", Pass3Flags)
+bool FBakunawaLookColourTrees::RunTest(const FString&)
+{
+	const TArray<Dressing::FDressItem> Items = Dressing::Layout();
+	TArray<FVector> Tinted;
+	int32 Trees = 0, Kinds[Dressing::TINT_COUNT] = {};
+	for (const Dressing::FDressItem& It : Items)
+	{
+		TestTrue(TEXT("tint in range"), It.Tint >= 0 && It.Tint < Dressing::TINT_COUNT);
+		if (!Dressing::IsTree(It.Kind))
+		{
+			if (It.Tint != 0) AddError(FString::Printf(TEXT("kind %d (not a tree) tinted"), It.Kind));
+			continue;
+		}
+		++Trees;
+		++Kinds[FMath::Clamp(It.Tint, 0, Dressing::TINT_COUNT - 1)];
+		if (It.Tint != 0) Tinted.Add(It.PosG);
+	}
+	TestTrue(TEXT("there are trees"), Trees > 50);
+	const float Frac = Trees > 0 ? float(Tinted.Num()) / Trees : 0.0f;
+	TestTrue(FString::Printf(TEXT("15..30%% of trees coloured (%.0f%%)"), Frac * 100.0f), Frac >= 0.15f && Frac <= 0.30f);
+	TestTrue(TEXT("all three colours used"), Kinds[Dressing::TINT_RED] > 0 && Kinds[Dressing::TINT_PINK] > 0 && Kinds[Dressing::TINT_GOLD] > 0);
+	int32 Alone = 0;
+	for (const FVector& P : Tinted)
+	{
+		bool bNeighbour = false;
+		for (const FVector& Q : Tinted)
+		{
+			bNeighbour |= (&P != &Q) && FVector::Dist2D(FVector(P.X, P.Z, 0), FVector(Q.X, Q.Z, 0)) < 14.0f;
+		}
+		Alone += bNeighbour ? 0 : 1;
+	}
+	TestTrue(FString::Printf(TEXT("coloured trees stand in clusters (%d of %d alone)"), Alone, Tinted.Num()), Alone * 4 <= Tinted.Num());
+	return true;
+}
+
 #endif

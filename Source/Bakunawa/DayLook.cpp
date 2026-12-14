@@ -70,20 +70,20 @@ namespace DayLook
 			L.LightDirG = From(FVector(-0.8, 0.27, -0.5));     // low sun over the left end of the bay
 			L.LightColor = FLinearColor(1.0f, 0.80f, 0.58f);
 			L.LightLux = 5.0f;
-			L.SkyTop = Hex(TEXT("6f9fd0"));
+			L.SkyTop = Hex(TEXT("4f8fd8"));
 			L.SkyHorizon = Hex(TEXT("f3d3a8"));
 			L.SkyBelow = Hex(TEXT("9fb3bf"));
 			L.SkyGlow = FLinearColor(1.0f, 0.75f, 0.45f) * 0.8f;
 			L.GlowSize = 12.0f;
 			L.Band = FLinearColor(0.25f, 0.18f, 0.12f);
-			L.Clouds = 0.35f;
+			L.Clouds = 0.5f;
 			L.CloudColor = FLinearColor(1.0f, 0.88f, 0.78f);
 			L.SkyLight = 2.5f;
 			L.FogColor = Hex(TEXT("e8d2b4")) * 0.8f;
-			L.FogDensity = 0.04f;
+			L.FogDensity = 0.022f;
 			L.FogFalloff = 0.2f;
-			L.Mist = 0.09f;
-			L.Shafts = 0.6f;
+			L.Mist = 0.045f;
+			L.Shafts = 0.5f;
 			L.FogAlbedo = FLinearColor(1.0f, 0.93f, 0.85f);
 			L.FogExtinction = 0.5f;
 			L.Exposure = 0.0f;
@@ -132,7 +132,7 @@ namespace DayLook
 			FLightSet L;
 			L.LightDirG = From(FVector(0.6, 0.08, -0.8));      // the sun setting into the sea, right of the bay
 			L.LightColor = FLinearColor(1.0f, 0.52f, 0.28f);
-			L.LightLux = 2.2f;
+			L.LightLux = 2.8f;
 			L.SkyTop = Hex(TEXT("3a2f6e"));
 			L.SkyHorizon = Hex(TEXT("f08a4a"));
 			L.SkyBelow = Hex(TEXT("4a3550"));
@@ -148,10 +148,10 @@ namespace DayLook
 			L.FogDensity = 0.03f;
 			L.FogFalloff = 0.15f;
 			L.Mist = 0.03f;
-			L.Shafts = 0.4f;
+			L.Shafts = 0.15f;
 			L.FogAlbedo = FLinearColor(1.0f, 0.8f, 0.7f);
 			L.FogExtinction = 0.5f;
-			L.Exposure = -0.3f;
+			L.Exposure = 0.2f;
 			L.SeaDeep = FLinearColor(0.05f, 0.05f, 0.10f);
 			L.SeaTint = FLinearColor(0.25f, 0.14f, 0.16f);
 			L.SceneTint = FLinearColor(1.0f, 0.95f, 0.92f);

@@ -148,12 +148,14 @@ void ABakunawaGame::BuildEnv()
 	SkyMat->SetVectorParameterValue(TEXT("GlowDir"), FLinearColor(G2U(Tune::MOON_POS).GetSafeNormal()));
 	SkyDome = Shapes::AddMesh(this, nullptr, Shapes::SphereMesh(), FVector::ZeroVector, FVector(1800.0), FRotator::ZeroRotator, SkyMat);
 	NoLumenCard(SkyDome);
+	SkyDome->SetCastShadow(false);
 	SkyDome->bVisibleInRealTimeSkyCaptures = true;
 
 	// stars: 420 at 700 m (beyond the fog cutoff), same spread as the spike's 420 m shell
 	StarMat = Shapes::Unlit(this, FLinearColor(0.85f, 0.88f, 1.0f), 4.0f);
 	Stars = AddComp<UInstancedStaticMeshComponent>(this);
 	Stars->SetStaticMesh(Shapes::SphereMesh());
+	Stars->SetCastShadow(false);
 	Stars->SetMaterial(0, StarMat);
 	NoLumenCard(Stars);
 	for (int32 I = 0; I < 420; ++I)
@@ -491,7 +493,7 @@ void ABakunawaGame::BuildShore()
 void ABakunawaGame::BuildDressing()
 {
 	UStaticMesh* Meshes[Dressing::Count] = {};
-	TArray<FTransform> Xf[Dressing::Count];
+	TArray<FTransform> Xf[Dressing::Count][Dressing::TINT_COUNT];   // per kind and leaf colour (only trees get a tint)
 	for (const Dressing::FDressItem& It : Dressing::Layout())
 	{
 		const Dressing::FKindInfo& K = Dressing::Info(It.Kind);
@@ -513,11 +515,20 @@ void ABakunawaGame::BuildDressing()
 		{
 			P.Z -= float(B.Origin.Z - B.BoxExtent.Z) * S;
 		}
-		Xf[It.Kind].Add(FTransform(FRotator(0, It.YawDeg, 0), P, FVector(S)));
+		Xf[It.Kind][FMath::Clamp(It.Tint, 0, Dressing::TINT_COUNT - 1)].Add(FTransform(FRotator(0, It.YawDeg, 0), P, FVector(S)));
 	}
+	// leaf colours (StyleHex leaf material: "Color Base" low in the crown, "Color Top" high up, plus the light through
+	// the leaves): red, pink blossom, autumn gold
+	struct FLeaf { FLinearColor Base, Top, Sss; };
+	const FLeaf Leaves[Dressing::TINT_COUNT] = {
+		{},
+		{ FLinearColor(0.20f, 0.015f, 0.01f), FLinearColor(0.80f, 0.09f, 0.03f), FLinearColor(0.35f, 0.03f, 0.01f) },
+		{ FLinearColor(0.40f, 0.13f, 0.24f), FLinearColor(0.95f, 0.50f, 0.68f), FLinearColor(0.50f, 0.18f, 0.30f) },
+		{ FLinearColor(0.28f, 0.11f, 0.01f), FLinearColor(0.90f, 0.52f, 0.04f), FLinearColor(0.35f, 0.16f, 0.02f) } };
 	for (int32 Kind = 0; Kind < Dressing::Count; ++Kind)
+	for (int32 Tint = 0; Tint < Dressing::TINT_COUNT; ++Tint)
 	{
-		if (!Meshes[Kind] || Xf[Kind].IsEmpty())
+		if (!Meshes[Kind] || Xf[Kind][Tint].IsEmpty())
 		{
 			continue;
 		}
@@ -538,7 +549,16 @@ void ABakunawaGame::BuildDressing()
 			C = AddInstanced(Meshes[Kind]);
 		}
 		C->SetCastShadow(K.bShadow);
-		C->AddInstances(Xf[Kind], false, true);
+		if (Tint != 0)
+		{
+			// slot 0 is the leaves on every StyleHex tree (probed): a tinted copy for this grove colour
+			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Meshes[Kind]->GetMaterial(0), this);
+			M->SetVectorParameterValue(TEXT("Color Base"), Leaves[Tint].Base);
+			M->SetVectorParameterValue(TEXT("Color Top"), Leaves[Tint].Top);
+			M->SetVectorParameterValue(TEXT("Subsurface Color"), Leaves[Tint].Sss);
+			C->SetMaterial(0, M);
+		}
+		C->AddInstances(Xf[Kind][Tint], false, true);
 	}
 }
 
@@ -549,6 +569,7 @@ void ABakunawaGame::BuildMoon()
 	Moon = Shapes::AddMesh(this, nullptr, Shapes::SphereMesh(), G2U(Tune::MOON_POS), FVector(2.0f * Tune::MOON_R),
 		FRotator::ZeroRotator, MoonMat);
 	NoLumenCard(Moon);
+	Moon->SetCastShadow(false);   // a sky object: its shadow drew a hard beam through the dusk fog
 }
 
 void ABakunawaGame::BuildBell()

@@ -35,13 +35,19 @@ namespace Dressing
 		FVector PosG = FVector::ZeroVector;   // bottom centre; Y = 0 on the ground
 		float YawDeg = 0.0f;
 		float Scale = 1.0f;                   // multiplier on the kind's SizeM
+		/** Leaf colour for trees (look pass 4, the reference's colourful trees): 0 natural green, else TINT_RED,
+		 *  TINT_PINK or TINT_GOLD. Always 0 for anything that is not a tree. */
+		int32 Tint = 0;
 	};
+	constexpr int32 TINT_RED = 1, TINT_PINK = 2, TINT_GOLD = 3, TINT_COUNT = 4;
 
 	const FKindInfo& Info(int32 Kind);
 	/** Grass, flowers, bushes and trees (the rest are props). */
 	bool IsPlant(int32 Kind);
 	/** The low carpet: grass and flower clumps. */
 	bool IsCarpet(int32 Kind);
+	/** Broadleaf and birch trees. */
+	bool IsTree(int32 Kind);
 
 	/** Fixed-seed layout: the same village every run. */
 	TArray<FDressItem> Layout();
