@@ -15,6 +15,7 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/PostProcessComponent.h"
@@ -385,32 +386,55 @@ void ABakunawaGame::BuildShore()
 
 void ABakunawaGame::BuildDressing()
 {
-	UInstancedStaticMeshComponent* Ism[Dressing::Count] = {};
 	UStaticMesh* Meshes[Dressing::Count] = {};
+	TArray<FTransform> Xf[Dressing::Count];
 	for (const Dressing::FDressItem& It : Dressing::Layout())
 	{
 		const Dressing::FKindInfo& K = Dressing::Info(It.Kind);
-		if (!Ism[It.Kind])
+		if (!Meshes[It.Kind])
 		{
 			Meshes[It.Kind] = Look::Get<UStaticMesh>(K.Path);
 			if (!Meshes[It.Kind])
 			{
 				continue;
 			}
-			Ism[It.Kind] = AddInstanced(Meshes[It.Kind]);
-			Ism[It.Kind]->SetCastShadow(K.bShadow);
-			if (!K.bShadow)
-			{
-				Ism[It.Kind]->SetCullDistances(5000, 7000);   // grass and flowers fade out past ~60 m
-			}
 		}
-		// scale the mesh to the kind's size in metres (packs are authored at different scales), bottom on the ground
+		// scale the mesh to the kind's size in metres (packs are authored at different scales); bottom on the ground,
+		// except the carpet, which sits on its pivot (the flower heads are modelled 18-32 cm up, above the grass)
 		const FBoxSphereBounds B = Meshes[It.Kind]->GetBounds();
 		const float Ref = K.bByHeight ? 2.0f * float(B.BoxExtent.Z) : 2.0f * float(FMath::Max(B.BoxExtent.X, B.BoxExtent.Y));
 		const float S = K.SizeM * It.Scale * 100.0f / FMath::Max(1.0f, Ref);
 		FVector P = G2U(It.PosG);
-		P.Z -= float(B.Origin.Z - B.BoxExtent.Z) * S;
-		Ism[It.Kind]->AddInstance(FTransform(FRotator(0, It.YawDeg, 0), P, FVector(S)), true);
+		if (!K.bDense)
+		{
+			P.Z -= float(B.Origin.Z - B.BoxExtent.Z) * S;
+		}
+		Xf[It.Kind].Add(FTransform(FRotator(0, It.YawDeg, 0), P, FVector(S)));
+	}
+	for (int32 Kind = 0; Kind < Dressing::Count; ++Kind)
+	{
+		if (!Meshes[Kind] || Xf[Kind].IsEmpty())
+		{
+			continue;
+		}
+		const Dressing::FKindInfo& K = Dressing::Info(Kind);
+		UInstancedStaticMeshComponent* C = nullptr;
+		if (K.bDense)
+		{
+			// thousands of clumps: a culling tree, no shadows, faded out past 45-65 m
+			UHierarchicalInstancedStaticMeshComponent* H = AddComp<UHierarchicalInstancedStaticMeshComponent>(this);
+			H->SetStaticMesh(Meshes[Kind]);
+			H->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			H->SetCanEverAffectNavigation(false);
+			H->SetCullDistances(4500, 6500);
+			C = H;
+		}
+		else
+		{
+			C = AddInstanced(Meshes[Kind]);
+		}
+		C->SetCastShadow(K.bShadow);
+		C->AddInstances(Xf[Kind], false, true);
 	}
 }
 

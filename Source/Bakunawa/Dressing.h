@@ -13,8 +13,8 @@ namespace Dressing
 
 	enum EKind : int32
 	{
-		GrassTall, GrassA, GrassB, Leafy, Fern, Plant, Bush1, Bush2, Flowers1, Flowers2,
-		Tree1, Tree2, Tree4, Broadleaf1, Broadleaf2,
+		SGrass1, SGrass2, SGrass3, SGrass4, SGrass5, SFlower1, SFlower2, SFlower3,   // the carpet (IsCarpet)
+		Bush1, Bush2, Broadleaf1, Broadleaf2, Birch1, Birch2,                         // plants end here (IsPlant)
 		Rowboat, Paddle, Basket1, Basket2, Basket3, Fish, Bucket, Crate, Barrel, Sack, BigPot, Firepit, Woodpile, Log, Coconut,
 		Count
 	};
@@ -26,6 +26,7 @@ namespace Dressing
 		bool bByHeight = true;
 		float Radius = 0.3f;           // keep-out radius at Scale 1 (metres)
 		bool bShadow = true;
+		bool bDense = false;           // the carpet: hierarchical instances, no shadow, culled at 45-65 m, sits on its pivot
 	};
 
 	struct FDressItem
@@ -37,6 +38,10 @@ namespace Dressing
 	};
 
 	const FKindInfo& Info(int32 Kind);
+	/** Grass, flowers, bushes and trees (the rest are props). */
+	bool IsPlant(int32 Kind);
+	/** The low carpet: grass and flower clumps. */
+	bool IsCarpet(int32 Kind);
 
 	/** Fixed-seed layout: the same village every run. */
 	TArray<FDressItem> Layout();

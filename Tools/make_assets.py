@@ -454,9 +454,13 @@ float3 cG = Texture2DSample(TGrass, TGrassSampler, uvG).rgb;
 float lS = dot(cS, 0.333), lD = dot(cD, 0.333), lG = dot(cG, 0.333);
 float sandEdge = SandTo + (n1 - 0.5) * 4.0;
 float sand = 1.0 - smoothstep(sandEdge - 0.7, sandEdge + 0.7, d);
-float back = smoothstep(GrassFrom, GrassFrom + 3.0, d + (n2 - 0.5) * 6.0);
-float side = smoothstep(37.5, 40.5, ax + (n2 - 0.5) * 6.0);
-float patch = smoothstep(0.60, 0.72, n2 * 0.55 + n1 * 0.45);
+// Ground::GrassField (Source/Bakunawa/Ground.cpp), the same expression: the plants grow where this paints green
+float gx = WP.y / 100.0;
+float wob = 1.3 * sin(gx * 0.29 + 1.3) + 0.9 * sin(d * 0.23 + gx * 0.11 + 0.7) + 0.6 * sin(gx * 0.83 - d * 0.57 + 2.1);
+float pp = 0.5 + 0.22 * sin(gx * 0.19 + d * 0.13 + 0.4) + 0.16 * sin(gx * 0.07 - d * 0.31 + 1.9) + 0.12 * sin(gx * 0.47 + d * 0.37 + 3.3);
+float back = smoothstep(31.0, 34.0, d + wob);
+float side = smoothstep(37.5, 40.5, ax + wob);
+float patch = smoothstep(0.62, 0.72, pp);
 float grass = saturate((max(max(back, side), patch) - 0.5) * 2.5 + 0.5 + (lG - lD) * 1.2);   // painted edges
 float sandW = saturate((sand - 0.5) * 3.0 + 0.5 + (lS - lD) * 0.8);
 float wet = 1.0 - smoothstep(-0.95, -0.35, WP.z / 100.0 + (n2 - 0.5) * 0.25);   // the sand bank near the water
@@ -557,7 +561,7 @@ def world_mapped(name, color_code, normal_code, textures, scalars, vectors):
 def make_ground():
     world_mapped("M_Ground", GROUND_COLOR, GROUND_NORMAL,
                  ["TSand", "TSandN", "TBank", "TDirt", "TDirtN", "TGrass", "TGrassN", "TNoise", "TMacro"],
-                 {"SandTo": 7.6, "GrassFrom": 31.0, "SandPale": 0.6, "DirtGrey": 0.35, "Bright": 1.5, "NormalK": 0.8,
+                 {"SandTo": 7.6, "SandPale": 0.6, "DirtGrey": 0.35, "Bright": 1.5, "NormalK": 0.8,
                   "BankTile": 1.6, "BankPale": 0.2, "BankBright": 0.7, "SandNormalK": 0.3,
                   "DirtNormalK": 0.3, "GrassNormalK": 0.3},
                  {"SandTint": (1.0, 0.9, 0.72, 1), "DirtTint": (1.0, 0.9, 0.78, 1), "GrassTint": (0.9, 1.0, 0.85, 1)})

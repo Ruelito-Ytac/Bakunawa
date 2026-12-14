@@ -14,27 +14,27 @@ namespace Look
 	inline constexpr const TCHAR* Rock3 = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Rock_3.Rock_3");
 	inline constexpr const TCHAR* Rock4 = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Rock_4.Rock_4");
 
-	// set dressing (Dressing.h): grass, plants, trees
-	inline constexpr const TCHAR* GrassA = TEXT("/Game/HandPaintedEnvironment/Assets/Landscape/Foliage/Grass_1.Grass_1");
-	inline constexpr const TCHAR* GrassB = TEXT("/Game/HandPaintedEnvironment/Assets/Landscape/Foliage/Grass_3.Grass_3");
-	inline constexpr const TCHAR* Fern = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Fern.Fern");
-	inline constexpr const TCHAR* Plant = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Plant.Plant");
-	inline constexpr const TCHAR* Flowers1 = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Flowers_1.Flowers_1");
-	inline constexpr const TCHAR* Flowers2 = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Flowers_2.Flowers_2");
-	inline constexpr const TCHAR* Tree1 = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Tree_1.Tree_1");
-	inline constexpr const TCHAR* Tree2 = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Tree_2.Tree_2");
-	inline constexpr const TCHAR* Tree4 = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Tree_4.Tree_4");
+	// a log to sit on (Lowpoly Handpainted Environment)
 	inline constexpr const TCHAR* Log = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Log.Log");
 
-	// FREE Stylized Forest Sample (StyleHex Studio): bushes, broadleaf trees
+	// every plant (Dressing.h): FREE Stylized Forest Sample (StyleHex Studio) only - grass and flower clumps, bushes,
+	// broadleaf and birch trees
+	inline constexpr const TCHAR* SGrass1 = TEXT("/Game/StyleHex_Studio/Free_Packs/FREE_Stylized_Forest_Sample/Meshes/Foliage/SM_Fol_Grass_Clump_1.SM_Fol_Grass_Clump_1");
+	inline constexpr const TCHAR* SGrass2 = TEXT("/Game/StyleHex_Studio/Free_Packs/FREE_Stylized_Forest_Sample/Meshes/Foliage/SM_Fol_Grass_Clump_2.SM_Fol_Grass_Clump_2");
+	inline constexpr const TCHAR* SGrass3 = TEXT("/Game/StyleHex_Studio/Free_Packs/FREE_Stylized_Forest_Sample/Meshes/Foliage/SM_Fol_Grass_Clump_3.SM_Fol_Grass_Clump_3");
+	inline constexpr const TCHAR* SGrass4 = TEXT("/Game/StyleHex_Studio/Free_Packs/FREE_Stylized_Forest_Sample/Meshes/Foliage/SM_Fol_Grass_Clump_4.SM_Fol_Grass_Clump_4");
+	inline constexpr const TCHAR* SGrass5 = TEXT("/Game/StyleHex_Studio/Free_Packs/FREE_Stylized_Forest_Sample/Meshes/Foliage/SM_Fol_Grass_Clump_5.SM_Fol_Grass_Clump_5");
+	inline constexpr const TCHAR* SFlower1 = TEXT("/Game/StyleHex_Studio/Free_Packs/FREE_Stylized_Forest_Sample/Meshes/Foliage/SM_Fol_Flower_Clump_1.SM_Fol_Flower_Clump_1");
+	inline constexpr const TCHAR* SFlower2 = TEXT("/Game/StyleHex_Studio/Free_Packs/FREE_Stylized_Forest_Sample/Meshes/Foliage/SM_Fol_Flower_Clump_2.SM_Fol_Flower_Clump_2");
+	inline constexpr const TCHAR* SFlower3 = TEXT("/Game/StyleHex_Studio/Free_Packs/FREE_Stylized_Forest_Sample/Meshes/Foliage/SM_Fol_Flower_Clump_3.SM_Fol_Flower_Clump_3");
 	inline constexpr const TCHAR* Bush1 = TEXT("/Game/StyleHex_Studio/Free_Packs/FREE_Stylized_Forest_Sample/Meshes/Foliage/SM_Fol_Bush_1.SM_Fol_Bush_1");
 	inline constexpr const TCHAR* Bush2 = TEXT("/Game/StyleHex_Studio/Free_Packs/FREE_Stylized_Forest_Sample/Meshes/Foliage/SM_Fol_Bush_2.SM_Fol_Bush_2");
 	inline constexpr const TCHAR* Broadleaf1 = TEXT("/Game/StyleHex_Studio/Free_Packs/FREE_Stylized_Forest_Sample/Meshes/Trees/SM_Tree_Broadleaf_1.SM_Tree_Broadleaf_1");
 	inline constexpr const TCHAR* Broadleaf2 = TEXT("/Game/StyleHex_Studio/Free_Packs/FREE_Stylized_Forest_Sample/Meshes/Trees/SM_Tree_Broadleaf_2.SM_Tree_Broadleaf_2");
+	inline constexpr const TCHAR* Birch1 = TEXT("/Game/StyleHex_Studio/Free_Packs/FREE_Stylized_Forest_Sample/Meshes/Trees/SM_Tree_Birch_1.SM_Tree_Birch_1");
+	inline constexpr const TCHAR* Birch2 = TEXT("/Game/StyleHex_Studio/Free_Packs/FREE_Stylized_Forest_Sample/Meshes/Trees/SM_Tree_Birch_2.SM_Tree_Birch_2");
 
-	// FANTASTIC - Village Pack (Tidal Flask Studios): tall grass, leafy plant, boats and fishing-village props
-	inline constexpr const TCHAR* GrassTall = TEXT("/Game/Fantastic_Village_Pack/meshes/environment/SM_ENV_PLANT_grass_village.SM_ENV_PLANT_grass_village");
-	inline constexpr const TCHAR* Leafy = TEXT("/Game/Fantastic_Village_Pack/meshes/environment/SM_ENV_PLANT_leaf_village.SM_ENV_PLANT_leaf_village");
+	// FANTASTIC - Village Pack (Tidal Flask Studios): boats and fishing-village props
 	inline constexpr const TCHAR* Rowboat = TEXT("/Game/Fantastic_Village_Pack/meshes/props/vehicles/SM_PROP_rowboat.SM_PROP_rowboat");
 	inline constexpr const TCHAR* Paddle = TEXT("/Game/Fantastic_Village_Pack/meshes/props/vehicles/SM_PROP_rowboat_paddle_01.SM_PROP_rowboat_paddle_01");
 	inline constexpr const TCHAR* Basket1 = TEXT("/Game/Fantastic_Village_Pack/meshes/props/container/SM_PROP_basket_01.SM_PROP_basket_01");
@@ -78,8 +78,8 @@ namespace Look
 
 	inline constexpr const TCHAR* All[] = { HouseSmall, HouseBaker, HouseLarge, HouseTavern, HouseWitch, Lamppost, Mill, MillWings, Woodmill,
 		DockBridge, DockDeck, DockPiling, DockMooring, KidPot, KidSpoon, FxShockwave, FxLevelUp, Rock1, Rock2, Rock3, Rock4,
-		GrassA, GrassB, Fern, Plant, Flowers1, Flowers2, Tree1, Tree2, Tree4, Log, Bush1, Bush2, Broadleaf1, Broadleaf2,
-		GrassTall, Leafy, Rowboat, Paddle, Basket1, Basket2, Basket3, Bucket, Crate, Barrel, Fish, Sack, Coconut, BigPot,
+		Log, SGrass1, SGrass2, SGrass3, SGrass4, SGrass5, SFlower1, SFlower2, SFlower3, Bush1, Bush2, Broadleaf1, Broadleaf2,
+		Birch1, Birch2, Rowboat, Paddle, Basket1, Basket2, Basket3, Bucket, Crate, Barrel, Fish, Sack, Coconut, BigPot,
 		Firepit, Woodpile };
 
 	/** Debug lookups by name (-meshgallery=HouseSmall,...). */

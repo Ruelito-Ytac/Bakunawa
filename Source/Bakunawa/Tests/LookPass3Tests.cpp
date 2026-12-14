@@ -3,6 +3,7 @@
 #include "Misc/AutomationTest.h"
 #include "DayLook.h"
 #include "Dressing.h"
+#include "Ground.h"
 #include "HouseKit.h"
 #include "Tune.h"
 
@@ -283,6 +284,60 @@ bool FBakunawaLogicHouseDetour::RunTest(const FString&)
 	TestTrue(TEXT("many walks"), Walks > 5000);
 	TestEqual(TEXT("walks that went through a house"), Inside, 0);
 	TestEqual(TEXT("walks that never arrived"), Short, 0);
+	return true;
+}
+
+// The StyleHex plants: a thick carpet of grass and flowers on the green ground outside the play area, only low tufts
+// inside it (spaced out, off every gameplay spot), and nothing from the other packs.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLookDenseFoliage, "Bakunawa.Look.DenseFoliage", Pass3Flags)
+bool FBakunawaLookDenseFoliage::RunTest(const FString&)
+{
+	for (int32 K = 0; K < Dressing::Count; ++K)
+	{
+		if (Dressing::IsPlant(K))
+		{
+			TestTrue(FString::Printf(TEXT("plant kind %d is StyleHex"), K), FString(Dressing::Info(K).Path).StartsWith(TEXT("/Game/StyleHex_Studio/")));
+		}
+	}
+	const TArray<Dressing::FDressItem> Items = Dressing::Layout();
+	auto InPlay = [](const FVector& P) { return FMath::Abs(P.X) <= 42.5 && P.Z <= 36.5; };
+	int32 Carpet = 0, OffGreen = 0, TallInside = 0, OnSpot = 0, Crowded = 0;
+	TArray<FVector> Inside;
+	for (const Dressing::FDressItem& It : Items)
+	{
+		if (!Dressing::IsPlant(It.Kind))
+		{
+			continue;
+		}
+		const Dressing::FKindInfo& K = Dressing::Info(It.Kind);
+		if (Dressing::IsCarpet(It.Kind))
+		{
+			Carpet += InPlay(It.PosG) ? 0 : 1;
+			OffGreen += Ground::GrassField(It.PosG.X, It.PosG.Z) >= 0.45f ? 0 : 1;
+		}
+		if (InPlay(It.PosG))
+		{
+			TallInside += K.SizeM * It.Scale <= 0.6f ? 0 : 1;
+			OnSpot += Dressing::IsClear(It.PosG, FMath::Max(0.3f, K.Radius * It.Scale)) ? 0 : 1;
+			Inside.Add(It.PosG);
+		}
+	}
+	for (int32 I = 0; I < Inside.Num(); ++I)
+	{
+		for (int32 J = I + 1; J < Inside.Num(); ++J)
+		{
+			Crowded += FVector::Dist(Inside[I], Inside[J]) < 2.0 ? 1 : 0;
+		}
+	}
+	TestTrue(FString::Printf(TEXT(">= 8000 grass + flower clumps outside the play area (%d)"), Carpet), Carpet >= 8000);
+	TestEqual(TEXT("carpet clumps off the green ground"), OffGreen, 0);
+	TestEqual(TEXT("plants taller than 0.6 m inside the play area"), TallInside, 0);
+	TestEqual(TEXT("plants on a gameplay spot inside the play area"), OnSpot, 0);
+	TestEqual(TEXT("plant pairs closer than 2 m inside the play area"), Crowded, 0);
+	TestTrue(TEXT("some tufts inside the play area"), Inside.Num() > 20);
+	TestTrue(TEXT("GrassField: green behind the village"), Ground::GrassField(0, 45) >= 0.9f);
+	TestTrue(TEXT("GrassField: the plaza is bare"), Ground::GrassField(0, 9) < 0.5f);
+	TestTrue(TEXT("GrassField: green past the side"), Ground::GrassField(60, 10) >= 0.9f);
 	return true;
 }
 

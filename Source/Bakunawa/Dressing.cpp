@@ -1,4 +1,5 @@
 #include "Dressing.h"
+#include "Ground.h"
 #include "HouseKit.h"
 #include "Look.h"
 #include "Tune.h"
@@ -10,21 +11,20 @@ namespace Dressing
 	{
 		//                        path              size   byH    radius shadow
 		static const FKindInfo Infos[Count] = {
-			/* GrassTall  */ { Look::GrassTall,  0.7f,  true,  0.2f,  false },
-			/* GrassA     */ { Look::GrassA,     0.45f, true,  0.2f,  false },
-			/* GrassB     */ { Look::GrassB,     0.4f,  true,  0.2f,  false },
-			/* Leafy      */ { Look::Leafy,      1.1f,  true,  0.5f,  true },
-			/* Fern       */ { Look::Fern,       0.7f,  true,  0.4f,  true },
-			/* Plant      */ { Look::Plant,      0.8f,  true,  0.5f,  true },
-			/* Bush1      */ { Look::Bush1,      1.2f,  true,  0.8f,  true },
-			/* Bush2      */ { Look::Bush2,      1.0f,  true,  0.7f,  true },
-			/* Flowers1   */ { Look::Flowers1,   0.35f, true,  0.2f,  false },
-			/* Flowers2   */ { Look::Flowers2,   0.35f, true,  0.2f,  false },
-			/* Tree1      */ { Look::Tree1,      7.0f,  true,  1.2f,  true },
-			/* Tree2      */ { Look::Tree2,      6.5f,  true,  1.2f,  true },
-			/* Tree4      */ { Look::Tree4,      6.0f,  true,  1.2f,  true },
-			/* Broadleaf1 */ { Look::Broadleaf1, 8.0f,  true,  1.5f,  true },
-			/* Broadleaf2 */ { Look::Broadleaf2, 8.0f,  true,  1.5f,  true },
+			/* SGrass1    */ { Look::SGrass1,    0.55f, true,  0.2f,  false, true },
+			/* SGrass2    */ { Look::SGrass2,    0.5f,  true,  0.2f,  false, true },
+			/* SGrass3    */ { Look::SGrass3,    0.3f,  true,  0.2f,  false, true },
+			/* SGrass4    */ { Look::SGrass4,    0.7f,  true,  0.2f,  false, true },
+			/* SGrass5    */ { Look::SGrass5,    0.55f, true,  0.15f, false, true },
+			/* SFlower1   */ { Look::SFlower1,   0.56f, false, 0.2f,  false, true },   // heads 18-32 cm up: on the grass
+			/* SFlower2   */ { Look::SFlower2,   0.6f,  false, 0.2f,  false, true },
+			/* SFlower3   */ { Look::SFlower3,   0.57f, false, 0.2f,  false, true },
+			/* Bush1      */ { Look::Bush1,      1.3f,  true,  0.8f,  true },
+			/* Bush2      */ { Look::Bush2,      1.8f,  true,  1.1f,  true },
+			/* Broadleaf1 */ { Look::Broadleaf1, 10.0f, true,  1.5f,  true },
+			/* Broadleaf2 */ { Look::Broadleaf2, 8.5f,  true,  1.5f,  true },
+			/* Birch1     */ { Look::Birch1,     9.5f,  true,  1.2f,  true },
+			/* Birch2     */ { Look::Birch2,     10.0f, true,  1.2f,  true },
 			/* Rowboat    */ { Look::Rowboat,    3.4f,  false, 1.7f,  true },
 			/* Paddle     */ { Look::Paddle,     1.8f,  false, 0.4f,  true },
 			/* Basket1    */ { Look::Basket1,    0.45f, true,  0.35f, true },
@@ -42,6 +42,16 @@ namespace Dressing
 			/* Coconut    */ { Look::Coconut,    0.2f,  false, 0.15f, true },
 		};
 		return Infos[Kind];
+	}
+
+	bool IsPlant(int32 Kind)
+	{
+		return Kind >= SGrass1 && Kind <= Birch2;
+	}
+
+	bool IsCarpet(int32 Kind)
+	{
+		return Kind >= SGrass1 && Kind <= SFlower3;
 	}
 
 	const TArray<FLandmark>& Landmarks()
@@ -144,28 +154,20 @@ namespace Dressing
 				return FVector(R.FRandRange(X0, X1), 0, R.FRandRange(Z0, Z1));
 			}
 		};
-
-		// painted grass patches between the houses come from a noise texture; this is a stand-in with the same feel
-		bool GrassPatch(const FVector& P)
-		{
-			return FMath::PerlinNoise2D(FVector2D(P.X / 9.0f + 3.1f, P.Z / 9.0f + 7.7f)) > 0.18f;
-		}
 	}
 
 	TArray<FDressItem> Layout()
 	{
 		FBuilder B;
-		const auto Trees = { int32(Tree1), int32(Tree2), int32(Tree4), int32(Broadleaf1), int32(Broadleaf2) };
-		const auto Plants = { int32(Leafy), int32(Fern), int32(Plant), int32(Bush1), int32(Bush2), int32(Flowers1), int32(Flowers2) };
-		const auto Grass = { int32(GrassTall), int32(GrassA), int32(GrassB) };
 		const auto Clutter = { int32(Basket1), int32(Basket2), int32(Basket3), int32(Bucket), int32(Crate), int32(Barrel), int32(Sack), int32(Coconut) };
-
-		// trees: a backdrop behind and beside the village, past the camera's reach (Try enforces it); big bushes
-		// along the back edge and inside the side walls instead, low enough to see over
-		const auto BigBush = { int32(Bush1), int32(Bush2) };
+		// trees: a broadleaf forest behind and beside the village, birches at the back only, all past the camera's
+		// reach (Try enforces it)
+		const auto Broad = { int32(Broadleaf1), int32(Broadleaf2) };
+		const auto Back = { int32(Broadleaf1), int32(Broadleaf2), int32(Birch1), int32(Birch2) };
+		const auto Bush = { int32(Bush1), int32(Bush2) };
 		for (int32 I = 0; I < 46; ++I)
 		{
-			B.Try(B.Pick(Trees), B.In(-95, 95, 49, 90), B.R.FRandRange(0.8f, 1.3f));
+			B.Try(B.Pick(Back), B.In(-95, 95, 49, 90), B.R.FRandRange(0.8f, 1.3f));
 		}
 		for (float S : { -1.0f, 1.0f })
 		{
@@ -173,82 +175,60 @@ namespace Dressing
 			{
 				FVector P = B.In(55, 100, 5, 70);
 				P.X *= S;
-				B.Try(B.Pick(Trees), P, B.R.FRandRange(0.8f, 1.3f));
+				B.Try(B.Pick(Broad), P, B.R.FRandRange(0.8f, 1.3f));
 			}
-			for (float Z = 12.0f; Z < 34.0f; Z += 7.0f)
-			{
-				B.Try(B.Pick(BigBush), FVector(S * B.R.FRandRange(39.5f, 41.5f), 0, Z + B.R.FRandRange(-1.5f, 1.5f)), B.R.FRandRange(1.1f, 1.4f));
-			}
-		}
-		for (float X = -38.0f; X <= 38.0f; X += 9.0f)
-		{
-			B.Try(B.Pick(BigBush), FVector(X + B.R.FRandRange(-2.0f, 2.0f), 0, B.R.FRandRange(33.5f, 35.5f)), B.R.FRandRange(1.1f, 1.4f));
 		}
 
-		// plants and bushes: back strip, side strips, beside and behind every house, the land past the walls
-		for (int32 I = 0; I < 45; ++I)
+		// bushes: a broken hedge along the carpet's edge just outside the play area, and some out in the meadows
+		for (float X = -41.0f; X <= 41.0f; X += 4.5f)
 		{
-			B.Try(B.Pick(Plants), B.In(-41, 41, 31.5f, 36), B.R.FRandRange(0.8f, 1.3f));
+			B.Try(B.Pick(Bush), FVector(X + B.R.FRandRange(-1.2f, 1.2f), 0, B.R.FRandRange(37.6f, 39.0f)), B.R.FRandRange(0.8f, 1.2f));
 		}
 		for (float S : { -1.0f, 1.0f })
 		{
-			for (int32 I = 0; I < 28; ++I)
+			for (float Z = 12.0f; Z <= 36.0f; Z += 4.5f)
 			{
-				FVector P = B.In(37.5f, 41.8f, 9, 36);
-				P.X *= S;
-				B.Try(B.Pick(Plants), P, B.R.FRandRange(0.8f, 1.3f));
+				B.Try(B.Pick(Bush), FVector(S * B.R.FRandRange(43.6f, 45.0f), 0, Z + B.R.FRandRange(-1.2f, 1.2f)), B.R.FRandRange(0.8f, 1.2f));
 			}
 		}
-		for (int32 Hs = 0; Hs < UE_ARRAY_COUNT(Tune::HOUSE_SPOTS); ++Hs)
+		for (int32 I = 0; I < 70; ++I)
 		{
-			const HouseKit::FPlaced H = HouseKit::Place(Hs);   // beside the walls and behind the back wall
-			for (int32 I = 0; I < 4; ++I)
-			{
-				const float Side = B.R.FRandRange(-1.0f, 1.0f) < 0.0f ? -1.0f : 1.0f;
-				const FVector P = I < 2 ? H.Centre + FVector(Side * (H.Half.X + B.R.FRandRange(0.7f, 1.4f)), 0, B.R.FRandRange(-0.5f, 1.0f) * H.Half.Y)
-					: H.Centre + FVector(B.R.FRandRange(-0.8f, 0.8f) * H.Half.X, 0, H.Half.Y + B.R.FRandRange(0.7f, 1.3f));
-				B.Try(B.Pick({ int32(Leafy), int32(Fern), int32(Plant), int32(Bush2) }), P, B.R.FRandRange(0.7f, 1.1f));
-			}
-		}
-		for (int32 I = 0; I < 140; ++I)
-		{
-			const FVector P = I % 2 ? B.In(-90, 90, 36.5f, 80) : FVector((I % 4 ? -1.0f : 1.0f) * B.R.FRandRange(43, 90), 0, B.R.FRandRange(3, 70));
-			B.Try(B.Pick(Plants), P, B.R.FRandRange(0.8f, 1.5f));
+			const FVector P = I % 2 ? B.In(-80, 80, 40, 90) : FVector((I % 4 ? -1.0f : 1.0f) * B.R.FRandRange(47, 85), 0, B.R.FRandRange(12, 70));
+			B.Try(B.Pick(Bush), P, B.R.FRandRange(0.7f, 1.3f));
 		}
 
-		// grass tufts: where the ground is painted grass (back, sides, patches), around houses, past the walls
-		for (int32 I = 0; I < 140; ++I)
+		// the carpet: grass clumps on a jittered 0.8 m grid wherever the ground is painted green outside the play
+		// area (1 in 6 a flower clump), stopping at the beach's sand
+		const auto Carpet = { int32(SGrass1), int32(SGrass2), int32(SGrass3), int32(SGrass4), int32(SGrass5) };
+		const auto Flowers = { int32(SFlower1), int32(SFlower2), int32(SFlower3) };
+		for (float Z = Ground::SAND_MAX_Z; Z <= 95.0f; Z += 0.8f)
 		{
-			B.Try(B.Pick(Grass), B.In(-41.5f, 41.5f, 31, 36), B.R.FRandRange(0.8f, 1.4f));
-		}
-		for (int32 I = 0; I < 120; ++I)
-		{
-			FVector P = B.In(38, 41.8f, 8, 36);
-			P.X *= I % 2 ? 1.0f : -1.0f;
-			B.Try(B.Pick(Grass), P, B.R.FRandRange(0.8f, 1.4f));
-		}
-		for (int32 I = 0; I < 260; ++I)
-		{
-			const FVector P = B.In(-40, 40, 8, 31);
-			if (GrassPatch(P))
+			for (float X = -85.0f; X <= 85.0f; X += 0.8f)
 			{
-				B.Try(B.Pick(Grass), P, B.R.FRandRange(0.7f, 1.2f));
+				const FVector P(X + B.R.FRandRange(-0.3f, 0.3f), 0, Z + B.R.FRandRange(-0.3f, 0.3f));
+				const bool bFlower = B.R.RandRange(0, 5) == 0;
+				const int32 Kind = bFlower ? B.Pick(Flowers) : B.Pick(Carpet);
+				const float Scale = B.R.FRandRange(0.8f, 1.3f);
+				if ((FMath::Abs(P.X) > 42.5f || P.Z > 36.5f) && Ground::GrassField(P.X, P.Z) >= 0.5f)
+				{
+					B.Try(Kind, P, Scale);
+				}
 			}
 		}
-		for (int32 Hs = 0; Hs < UE_ARRAY_COUNT(Tune::HOUSE_SPOTS); ++Hs)
+
+		// inside the play area: only low tufts on the painted green patches, 2 m apart, off every gameplay spot
+		for (float Z = Ground::SAND_MAX_Z; Z <= 36.5f; Z += 2.4f)
 		{
-			const HouseKit::FPlaced H = HouseKit::Place(Hs);
-			for (int32 I = 0; I < 8; ++I)
+			for (float X = -42.5f; X <= 42.5f; X += 2.4f)
 			{
-				const float A = B.R.FRandRange(-0.6f, PI + 0.6f);   // sides and back
-				const float Out = B.R.FRandRange(0.5f, 1.6f);
-				B.Try(B.Pick(Grass), H.Centre + FVector(FMath::Cos(A) * (H.Half.X + Out), 0, FMath::Sin(A) * (H.Half.Y + Out)), B.R.FRandRange(0.7f, 1.2f));
+				const FVector P(X + B.R.FRandRange(-0.15f, 0.15f), 0, Z + B.R.FRandRange(-0.15f, 0.15f));
+				const int32 Kind = B.Pick({ int32(SGrass3), int32(SGrass5) });
+				const float Scale = B.R.FRandRange(0.8f, 1.0f);
+				if (FMath::Abs(P.X) <= 42.5f && P.Z <= 36.5f && Ground::GrassField(P.X, P.Z) >= 0.6f)
+				{
+					B.Try(Kind, P, Scale);
+				}
 			}
-		}
-		for (int32 I = 0; I < 220; ++I)
-		{
-			const FVector P = I % 2 ? B.In(-75, 75, 36.5f, 60) : FVector((I % 4 ? -1.0f : 1.0f) * B.R.FRandRange(42.5f, 75), 0, B.R.FRandRange(8, 50));
-			B.Try(B.Pick(Grass), P, B.R.FRandRange(0.8f, 1.5f));
 		}
 
 		// the beach: boats pulled up on the sand with their paddles, two moored by the docks, baskets of the catch
