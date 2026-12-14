@@ -7,11 +7,11 @@ Fab (fab.com) under the Fab Standard License, downloaded into the user's library
 
 | Pack (Fab listing) | Author | Folder | Used for |
 |---|---|---|---|
-| Lowpoly Handpainted Environment | Yevheniia Yaremko | `Content/HandPaintedEnvironment` | fine detail (normal maps) on the ground dirt + grass, shore rocks, grass tufts, ferns, plants, flowers, trees, logs |
-| FANTASTIC - Village Pack | Tidal Flask Studios | `Content/Fantastic_Village_Pack` | fine detail (normal map) on the beach sand, the docks (rope-railed wooden bridge pieces for the walkways, plank deck for the platforms, wooden posts as pilings, banded posts as mooring posts), tall grass, leafy plant, rowboats + paddles, the pot + spoon every kid and villager bangs (re-coloured light aluminium so they read at night), baskets, fish, buckets, crates, barrels, sacks, coconuts, cooking pot, fire pit, woodpile |
+| Lowpoly Handpainted Environment | Yevheniia Yaremko | `Content/HandPaintedEnvironment` | fine detail (normal maps) on the ground dirt + grass, the 12 village houses (small house, baker's house, large house, tavern, witch house; one scale, doors to the sea), the door lanterns (lamppost), the windmill with its turning wings and the woodmill behind and beside the village, shore rocks, logs |
+| FANTASTIC - Village Pack | Tidal Flask Studios | `Content/Fantastic_Village_Pack` | fine detail (normal map) on the beach sand, the docks (rope-railed wooden bridge pieces for the walkways, plank deck for the platforms, wooden posts as pilings, banded posts as mooring posts), rowboats + paddles, the pot + spoon every kid and villager bangs (re-coloured light aluminium so they read at night), baskets, fish, buckets, crates, barrels, sacks, coconuts, cooking pot, fire pit, woodpile |
 | [18] Free Spells Niagara | UrtanoVFX | `Content/Free_Spells` | tail-slam shockwave, burst when a house wakes and on every kid when THE CALL works |
 | Handpainted Grass & Ground Textures Free | Chromisu | `Content/Handpainted_Grass_and_Ground_Textures` | all the painted ground: beach sand on top of the shore, pebbly sand on the sloping bank into the sea, clay dirt in the village, grass at the edges and in patches |
-| FREE Stylized Forest Sample | StyleHex Studio | `Content/StyleHex_Studio` | ground noise, bushes, broadleaf trees |
+| FREE Stylized Forest Sample | StyleHex Studio | `Content/StyleHex_Studio` | every plant: the dense grass and flower carpets on the green ground, low grass tufts in the village, bushes, broadleaf and birch trees; ground noise |
 | Game Animation Sample (Epic) | Epic Games | not downloaded | not used |
 
 Engine content (Epic, free to use in Unreal projects): UE5 mannequins and the template idle / walk / jog / fall clips
