@@ -5,6 +5,8 @@
 #include "Engine/Canvas.h"
 #include "Engine/Font.h"
 #include "Engine/Texture2D.h"
+#include "Kid.h"
+#include "RenderUtils.h"
 #include "EngineUtils.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
@@ -149,7 +151,11 @@ void ABakunawaHUD::DrawHUD()
 	PopT.T = FMath::Max(0.0f, PopT.T - Dt);
 
 	DrawLabels();
+	CardT = FMath::Max(0.0f, CardT - Dt);
+	SubT = FMath::Max(0.0f, SubT - Dt);
 
+	if (!bStory)
+	{
 	// moon bar
 	const float Bw = 360.0f;
 	Rect(24, 38, Bw, 18, FLinearColor(0, 0, 0, 0.55f));
@@ -168,6 +174,7 @@ void ABakunawaHUD::DrawHUD()
 	Text(FString::Printf(TEXT("MOON  %d%%   (all eaten = you lose)"), FMath::RoundToInt((1.0f - Eaten) * 100.0f)), 24, 12, 600, 18, FLinearColor::White, EAlign::Left);
 	Text(FString::Printf(TEXT("IBALIK  %d%%   (full = THE CALL)"), FMath::FloorToInt(CallMeter * 100.0f)), 24, 62, 600, 18, FLinearColor::White, EAlign::Left);
 	Text(Info, 24, 112, W * 0.5f, 20, FLinearColor::White, EAlign::Left);
+	}
 	Text(Corner, W * 0.5f - 24, 18, W * 0.5f, 16, FLinearColor::White, EAlign::Right);
 
 	if (bEnded)
@@ -175,6 +182,7 @@ void ABakunawaHUD::DrawHUD()
 		Rect(0, 0, W, H, FLinearColor(0, 0, 0, 0.55f));
 		Text(EndTitle, 0, H * 0.3f, W, 56, FLinearColor::White, EAlign::Center);
 		Text(EndBody, 0, H * 0.3f + 100, W, 26, FLinearColor::White, EAlign::Center);
+		DrawStory(W, H, Dt);
 		return;
 	}
 
@@ -218,6 +226,7 @@ void ABakunawaHUD::DrawHUD()
 			Text(Words[I], Bx, Y0 + 12, BoxW, 30, Tc, EAlign::Center);
 		}
 	}
+	DrawStory(W, H, Dt);
 }
 
 void ABakunawaHUD::DrawLabels()
@@ -326,4 +335,113 @@ void ABakunawaHUD::DrawMenu(float W, float H)
 		}
 	}
 	Text(TEXT("I-click o pindutin ang 1 / 2   ·   Click or press 1 / 2   ·   Enter = Kabanata 0"), 0, H - 46.0f, W, 14, FLinearColor(0.85f, 0.85f, 0.9f, 0.7f), EAlign::Center);
+}
+
+void ABakunawaHUD::ShowCard(const FString& Big, const FString& Small, float Dur)
+{
+	CardBig = Big;
+	CardSmall = Small;
+	CardT = CardDur = Dur;
+}
+
+void ABakunawaHUD::Say(const FString& Tl, const FString& En, float Secs)
+{
+	SubTl = Tl;
+	SubEn = En;
+	SubT = SubDur = Secs;
+}
+
+void ABakunawaHUD::Tri(const FVector2D& A, const FVector2D& B, const FVector2D& C, const FLinearColor& Col)
+{
+	FCanvasTriangleItem T(A * Ui, B * Ui, C * Ui, GWhiteTexture);
+	T.SetColor(Col);
+	T.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(T);
+}
+
+void ABakunawaHUD::DrawMarker(float W, float H)
+{
+	ABakunawaGame* Game = nullptr;
+	for (TActorIterator<ABakunawaGame> It(GetWorld()); It; ++It)
+	{
+		Game = *It;
+		break;
+	}
+	if (!Game || !PlayerOwner || !PlayerOwner->PlayerCameraManager)
+	{
+		return;
+	}
+	const FLinearColor Gold(1.0f, 0.8f, 0.3f, 0.95f);
+	const FVector U = G2U(MarkerG + FVector(0.0, 2.4, 0.0));   // over the head of whatever stands there
+	const FVector CamLoc = PlayerOwner->PlayerCameraManager->GetCameraLocation();
+	const FRotator CamRot = PlayerOwner->PlayerCameraManager->GetCameraRotation();
+	const FVector Local = CamRot.UnrotateVector(U - CamLoc);   // X forward, Y right, Z up
+	const FString Dist = Game->Player ? FString::Printf(TEXT("%s%s%d m"), *MarkerLabel, MarkerLabel.IsEmpty() ? TEXT("") : TEXT("  "),
+		int32(FMath::RoundToInt(FVector::Dist(Game->Player->GPos(), MarkerG)))) : MarkerLabel;
+	const float Inset = 70.0f;
+	if (Local.X > 50.0)
+	{
+		const FVector S = Project(U, false);
+		const FVector2D P(S.X / Ui, S.Y / Ui);
+		if (P.X > Inset && P.X < W - Inset && P.Y > Inset && P.Y < H - Inset)
+		{
+			const float Bob = 5.0f * FMath::Sin(GetWorld()->GetTimeSeconds() * 3.0f);
+			const FVector2D C(P.X, P.Y + Bob);
+			const float R = 13.0f;
+			Tri(C + FVector2D(0, -R * 1.3f), C + FVector2D(R, 0), C + FVector2D(0, R * 1.3f), Gold);
+			Tri(C + FVector2D(0, -R * 1.3f), C + FVector2D(-R, 0), C + FVector2D(0, R * 1.3f), Gold);
+			Text(Dist, C.X - 150.0f, C.Y + 20.0f, 300.0f, 16, FLinearColor(1.0f, 0.92f, 0.7f), EAlign::Center);
+			return;
+		}
+	}
+	// off screen or behind: an arrow on the edge, pointing the way to turn
+	FVector2D D(Local.Y, -Local.Z);
+	if (Local.X < 0.0)
+	{
+		D.Y = FMath::Abs(D.Y) * 0.2f;   // behind you: point sideways, not up or down
+	}
+	if (D.Size() < 1e-3)
+	{
+		D = FVector2D(0, 1);
+	}
+	D.Normalize();
+	const FVector2D Mid(W * 0.5f, H * 0.5f);
+	const float T = FMath::Min((W * 0.5f - Inset) / FMath::Max(FMath::Abs(D.X), 1e-3f), (H * 0.5f - Inset) / FMath::Max(FMath::Abs(D.Y), 1e-3f));
+	const FVector2D C = Mid + D * T;
+	const FVector2D Side(-D.Y, D.X);
+	Tri(C + D * 22.0f, C - D * 8.0f + Side * 14.0f, C - D * 8.0f - Side * 14.0f, Gold);
+	Text(Dist, C.X - 150.0f - D.X * 40.0f, C.Y - 8.0f - D.Y * 40.0f, 300.0f, 16, FLinearColor(1.0f, 0.92f, 0.7f), EAlign::Center);
+}
+
+void ABakunawaHUD::DrawStory(float W, float H, float Dt)
+{
+	if (bStory && !Objective.IsEmpty())
+	{
+		const FLinearColor Gold(1.0f, 0.8f, 0.3f);
+		Rect(14, 14, FMath::Min(W - 28.0f, 820.0f), 40, FLinearColor(0.02f, 0.03f, 0.05f, 0.5f));
+		Tri(FVector2D(34, 24), FVector2D(42, 34), FVector2D(34, 44), Gold);
+		Tri(FVector2D(34, 24), FVector2D(26, 34), FVector2D(34, 44), Gold);
+		Text(Objective, 54, 22, FMath::Min(W - 80.0f, 790.0f), 19, FLinearColor::White, EAlign::Left);
+	}
+	if (bStory && bMarker && CardT <= 0.0f)
+	{
+		DrawMarker(W, H);
+	}
+	if (SubT > 0.0f)
+	{
+		const float A = FMath::Clamp(SubT / 0.3f, 0.0f, 1.0f) * FMath::Clamp((SubDur - SubT) / 0.2f + 0.2f, 0.0f, 1.0f);
+		const float Bw = FMath::Min(W - 40.0f, 980.0f);
+		const float Y = H - 296.0f;
+		Rect((W - Bw) * 0.5f, Y, Bw, 76, FLinearColor(0.02f, 0.02f, 0.04f, 0.62f * A));
+		Text(SubTl, (W - Bw) * 0.5f, Y + 8.0f, Bw, 25, FLinearColor(1.0f, 0.96f, 0.88f), EAlign::Center, A);
+		Text(SubEn, (W - Bw) * 0.5f, Y + 44.0f, Bw, 17, FLinearColor(0.8f, 0.84f, 0.9f), EAlign::Center, A);
+	}
+	if (CardT > 0.0f)
+	{
+		const float A = FMath::Clamp((CardDur - CardT) / 0.4f, 0.0f, 1.0f) * FMath::Clamp(CardT / 0.6f, 0.0f, 1.0f);
+		Rect(0, 0, W, H, FLinearColor(0.0f, 0.0f, 0.0f, 0.92f * A));
+		Text(CardBig, 0, H * 0.34f, W, 84, FLinearColor(1.0f, 0.93f, 0.78f), EAlign::Center, A);
+		Rect(W * 0.5f - 110.0f, H * 0.34f + 104.0f, 220.0f, 2.0f, FLinearColor(1.0f, 0.8f, 0.35f, 0.8f * A));
+		Text(CardSmall, 0, H * 0.34f + 116.0f, W, 28, FLinearColor(0.85f, 0.85f, 0.9f), EAlign::Center, A);
+	}
 }

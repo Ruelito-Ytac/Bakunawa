@@ -45,6 +45,19 @@ public:
 	/** The menu item under a point in viewport pixels, or -1. */
 	int32 MenuHit(const FVector2D& ScreenPx) const;
 
+	/** Story layer (Chapter 0). bStory = the day: the objective replaces the MOON / IBALIK bars and the counts. */
+	bool bStory = false;
+	FString Objective;
+	bool bMarker = false;
+	FVector MarkerG = FVector::ZeroVector;   // Godot space: the gold diamond (or an edge arrow when off screen)
+	FString MarkerLabel;
+	/** A title card: the screen fades to black, a big word, its English under it. */
+	void ShowCard(const FString& Big, const FString& Small, float Dur);
+	/** A subtitle: Tagalog big, English small under it, for Secs. */
+	void Say(const FString& Tl, const FString& En, float Secs);
+	bool IsSaying() const { return SubT > 0.0f; }
+	bool IsCarding() const { return CardT > 0.0f; }
+
 private:
 	struct FTimedText { FString Text; FLinearColor Color = FLinearColor::White; float T = 0.0f; };
 	FTimedText JudgeT, SabayT, BannerT, PopT;
@@ -57,6 +70,11 @@ private:
 	UPROPERTY() TObjectPtr<UTexture2D> Logo;
 	float DesignW = 1920.0f;   // last drawn design width
 	void DrawMenu(float W, float H);
+	FString CardBig, CardSmall, SubTl, SubEn;
+	float CardT = 0.0f, CardDur = 0.0f, SubT = 0.0f, SubDur = 0.0f;
+	void DrawStory(float W, float H, float Dt);
+	void DrawMarker(float W, float H);
+	void Tri(const FVector2D& A, const FVector2D& B, const FVector2D& C, const FLinearColor& Col);
 	void Padlock(float X, float Y, const FLinearColor& Col);
 
 	float Ui = 1.0f;   // UI scale: 1 at 1080p

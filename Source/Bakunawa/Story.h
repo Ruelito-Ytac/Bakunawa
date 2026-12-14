@@ -1,0 +1,78 @@
+// Chapter 0 "Ang Ikapitong Buwan": the day's steps (pure, tested), Lola's lines, her night tips and where things
+// stand. ABakunawaGame feeds FStory what happened; the HUD shows the lines, the objective and the cards.
+// Godot space (metres, Y up, -Z = sea), like Tune.h.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "DayLook.h"
+
+enum class EStep : uint8
+{
+	MorningCard, FindLola, PullBangka, Legend,
+	AfternoonCard, TakePot, DrumAlong, Sabay, Wake, Torch, PullCaloy, Shadow,
+	DuskCard, Done
+};
+
+/** What happened, counted from the start of the current step (the game resets its counters when a step ends). */
+struct FStoryIn
+{
+	FVector PlayerG = FVector::ZeroVector;
+	int32 Pulls = 0;          // good / perfect hits at the bangka
+	int32 GoodHits = 0;       // good / perfect pot hits
+	int32 SabayWithYou = 0;   // SABAY beats you were part of
+	bool bWoke = false;       // the step's house woke
+	bool bRelit = false;      // the doused torch is lit again
+	bool bPulled = false;     // Caloy is out of the sea
+	bool bSkip = false;       // skip pressed (the legend)
+};
+
+class FStory
+{
+public:
+	EStep Step = EStep::MorningCard;
+	float StepT = 0.0f;
+	/** Advances at most one step; true when it did (StepT restarts at 0). */
+	bool Tick(float Dt, const FStoryIn& In);
+};
+
+struct FLine
+{
+	const TCHAR* Tl;   // Tagalog (shown big)
+	const TCHAR* En;   // English (under it)
+	float Secs;
+};
+
+enum class ETip : uint8 { Rise, Slam, Roar, Tongue, Call, Lost, Win1, Win2, Win3, Count };
+
+namespace Story
+{
+	inline const FVector LOLA_SHORE(-15.0, 0.0, 3.4);
+	inline const FVector BANGKA_FROM(-12.5, 0.0, 0.6);
+	inline const FVector BANGKA_TO(-12.5, 0.0, 4.6);
+	inline const FVector LOLA_DRUM(-3.0, 0.0, 10.6);
+	inline const FVector ANA_DRUM(-1.9, 0.0, 7.6);
+	inline const FVector BEN_DRUM(1.9, 0.0, 7.6);
+	inline const FVector CALOY_SEA(9.0, -1.2, -5.0);
+	constexpr float SHADOW_Z = -14.0f;
+	constexpr float CARD_SECS = 3.0f;
+	constexpr float LEGEND_SECS = 24.0f;
+	constexpr float SHADOW_SECS = 9.0f;
+	constexpr float NEAR_LOLA = 3.0f;
+	constexpr int32 PULLS_NEEDED = 4;
+	constexpr int32 HITS_NEEDED = 4;
+	constexpr int32 SABAY_NEEDED = 2;
+
+	/** Lola's lines for a step, said one after another from the step's start (a card's line is the narrator's). */
+	TArrayView<const FLine> Lines(EStep S);
+	/** What to do now, "Tagalog · English"; empty for the cards, the legend and the shadow. */
+	const TCHAR* Objective(EStep S);
+	/** A title card's big word and its English ("Umaga", "Morning"); null for the other steps. */
+	const TCHAR* CardTl(EStep S);
+	const TCHAR* CardEn(EStep S);
+	/** The light for a step: morning until the legend ends, then afternoon, dusk at the last card. */
+	DayLook::ETime Light(EStep S);
+	/** Where Lola stands during a step. */
+	FVector LolaAt(EStep S);
+	/** Lola's night tip, said the first time each thing happens. */
+	FLine Tip(ETip T);
+}

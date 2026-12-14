@@ -4,6 +4,9 @@
 #include "PlayMode.h"
 #include "Progress.h"
 #include "Menu.h"
+#include "Story.h"
+#include "HouseKit.h"
+#include "Tune.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -126,6 +129,162 @@ bool FBakunawaStoryMenuLayout::RunTest(const FString&)
 			}
 		}
 	}
+	return true;
+}
+
+// The day's steps go in order, each one waiting for its own thing only: everything else done and its own condition
+// one short, it stays; met, it moves on. The cards and the shadow wait their seconds, the legend also ends on skip.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaStoryDirector, "Bakunawa.Story.Director", StoryFlags)
+bool FBakunawaStoryDirector::RunTest(const FString&)
+{
+	auto All = [](EStep S)
+	{
+		FStoryIn I;
+		I.PlayerG = Story::LolaAt(S) + FVector(1.0, 0.0, 1.0);
+		I.Pulls = I.GoodHits = I.SabayWithYou = 99;
+		I.bWoke = I.bRelit = I.bPulled = I.bSkip = true;
+		return I;
+	};
+	auto Timed = [](EStep S) -> float
+	{
+		switch (S)
+		{
+		case EStep::MorningCard: case EStep::AfternoonCard: case EStep::DuskCard: return Story::CARD_SECS;
+		case EStep::Legend: return Story::LEGEND_SECS;
+		case EStep::Shadow: return Story::SHADOW_SECS;
+		default: return 0.0f;
+		}
+	};
+	for (int32 I = 0; I < int32(EStep::Done); ++I)
+	{
+		const EStep S = EStep(I), Next = EStep(I + 1);
+		const FString Name = FString::Printf(TEXT("step %d"), I);
+		FStoryIn Short = All(S);
+		const float Secs = Timed(S);
+		switch (S)
+		{
+		case EStep::FindLola: case EStep::TakePot: Short.PlayerG = Story::LolaAt(S) + FVector(3.4, 0.0, 0.0); break;
+		case EStep::PullBangka: Short.Pulls = Story::PULLS_NEEDED - 1; break;
+		case EStep::DrumAlong: Short.GoodHits = Story::HITS_NEEDED - 1; break;
+		case EStep::Sabay: Short.SabayWithYou = Story::SABAY_NEEDED - 1; break;
+		case EStep::Wake: Short.bWoke = false; break;
+		case EStep::Torch: Short.bRelit = false; break;
+		case EStep::PullCaloy: Short.bPulled = false; break;
+		case EStep::Legend: Short.bSkip = false; break;
+		default: break;
+		}
+		FStory St;
+		St.Step = S;
+		const bool bMovedShort = St.Tick(Secs > 0.0f ? Secs - 0.2f : 100.0f, Short);
+		TestFalse(Name + TEXT(" waits while its own condition is short"), bMovedShort);
+		TestEqual(Name + TEXT(" still there"), int32(St.Step), I);
+		FStoryIn Met = All(S);
+		if (S == EStep::Legend)
+		{
+			Met.bSkip = false;
+		}
+		const bool bMoved = St.Tick(0.3f, Met);
+		TestTrue(Name + TEXT(" moves on once met"), bMoved);
+		TestEqual(Name + TEXT(" goes to the next step"), int32(St.Step), I + 1);
+		TestEqual(Name + TEXT(" restarts the step clock"), St.StepT, 0.0f);
+		if (Next == EStep::Done)
+		{
+			TestFalse(TEXT("done stays done"), St.Tick(100.0f, All(Next)));
+			TestEqual(TEXT("still done"), int32(St.Step), int32(EStep::Done));
+		}
+	}
+	{
+		FStory St;
+		St.Step = EStep::Legend;
+		FStoryIn Skip;
+		Skip.bSkip = true;
+		TestTrue(TEXT("the legend ends on skip"), St.Tick(0.1f, Skip));
+	}
+	// the fixed waits of a whole day for someone who skips the legend and does every task at once
+	FStory St;
+	float T = 0.0f;
+	int32 Moves = 0;
+	while (St.Step != EStep::Done && T < 200.0f)
+	{
+		T += 0.1f;
+		Moves += St.Tick(0.1f, All(St.Step)) ? 1 : 0;
+	}
+	TestEqual(TEXT("every step once"), Moves, int32(EStep::Done));
+	TestTrue(FString::Printf(TEXT("fixed waits %.1f s <= 25 s"), T), T <= 25.0f);
+	return true;
+}
+
+// Lola's lines: every step has some, short enough to read (<= 90 characters each language, 2.5-6 s); every night
+// tip exists; the task steps have an objective; the cards have their words; the light and Lola follow the day.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaStoryLines, "Bakunawa.Story.Lines", StoryFlags)
+bool FBakunawaStoryLines::RunTest(const FString&)
+{
+	auto CheckLine = [this](const FLine& L, const FString& Name)
+	{
+		const bool bText = L.Tl && L.En && FCString::Strlen(L.Tl) > 0 && FCString::Strlen(L.En) > 0;
+		TestTrue(Name + TEXT(" has both languages"), bText);
+		if (bText)
+		{
+			TestTrue(Name + TEXT(" short Tagalog"), FCString::Strlen(L.Tl) <= 90);
+			TestTrue(Name + TEXT(" short English"), FCString::Strlen(L.En) <= 90);
+		}
+		TestTrue(Name + TEXT(" readable time"), L.Secs >= 2.5f && L.Secs <= 6.0f);
+	};
+	for (int32 I = 0; I <= int32(EStep::Done); ++I)
+	{
+		const EStep S = EStep(I);
+		const FString Name = FString::Printf(TEXT("step %d"), I);
+		const TArrayView<const FLine> Ls = Story::Lines(S);
+		if (S == EStep::Done)
+		{
+			TestEqual(TEXT("done says nothing"), Ls.Num(), 0);
+			continue;
+		}
+		TestTrue(Name + TEXT(" has lines"), Ls.Num() >= 1);
+		for (int32 J = 0; J < Ls.Num(); ++J)
+		{
+			CheckLine(Ls[J], FString::Printf(TEXT("%s line %d"), *Name, J));
+		}
+		const bool bTask = S == EStep::FindLola || S == EStep::PullBangka || S == EStep::TakePot || S == EStep::DrumAlong
+			|| S == EStep::Sabay || S == EStep::Wake || S == EStep::Torch || S == EStep::PullCaloy;
+		const FString Obj = Story::Objective(S);
+		TestEqual(Name + TEXT(" objective only for tasks"), !Obj.IsEmpty(), bTask);
+		if (bTask)
+		{
+			TestTrue(Name + TEXT(" objective in both languages"), Obj.Contains(TEXT(" · ")));
+		}
+		const bool bCard = S == EStep::MorningCard || S == EStep::AfternoonCard || S == EStep::DuskCard;
+		TestEqual(Name + TEXT(" card words only on cards"), Story::CardTl(S) != nullptr && Story::CardEn(S) != nullptr, bCard);
+		const DayLook::ETime Want = I <= int32(EStep::Legend) ? DayLook::ETime::Morning
+			: I <= int32(EStep::Shadow) ? DayLook::ETime::Afternoon : DayLook::ETime::Dusk;
+		TestEqual(Name + TEXT(" light"), int32(Story::Light(S)), int32(Want));
+		if (S != EStep::MorningCard && S != EStep::DuskCard)
+		{
+			const FVector Want2 = I <= int32(EStep::Legend) ? Story::LOLA_SHORE : Story::LOLA_DRUM;
+			TestTrue(Name + TEXT(" Lola's place"), Story::LolaAt(S).Equals(Want2));
+		}
+	}
+	float LegendSecs = 0.0f;
+	for (const FLine& L : Story::Lines(EStep::Legend))
+	{
+		LegendSecs += L.Secs;
+	}
+	TestTrue(FString::Printf(TEXT("the legend's lines fill it (%.1f s)"), LegendSecs), FMath::Abs(LegendSecs - Story::LEGEND_SECS) <= 3.0f);
+	for (int32 T = 0; T < int32(ETip::Count); ++T)
+	{
+		CheckLine(Story::Tip(ETip(T)), FString::Printf(TEXT("tip %d"), T));
+	}
+	// the places stand clear: Lola, Ana and Ben off the houses, the bangka and Caloy clear of the docks
+	for (const FVector& P : { Story::LOLA_SHORE, Story::LOLA_DRUM, Story::ANA_DRUM, Story::BEN_DRUM, Story::BANGKA_TO })
+	{
+		TestFalse(FString::Printf(TEXT("(%.1f,%.1f) clear of the houses"), P.X, P.Z), HouseKit::InFootprint(P, 0.6f));
+	}
+	for (float Dx : Tune::DOCK_XS)
+	{
+		TestTrue(TEXT("bangka clear of the docks"), FMath::Abs(Story::BANGKA_FROM.X - Dx) > 4.0f);
+		TestTrue(TEXT("Caloy clear of the docks"), FMath::Abs(Story::CALOY_SEA.X - Dx) > 4.0f);
+	}
+	TestTrue(TEXT("Caloy is in the sea"), Story::CALOY_SEA.Z < -3.0f);
 	return true;
 }
 
