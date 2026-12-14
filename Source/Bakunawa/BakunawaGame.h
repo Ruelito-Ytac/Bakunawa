@@ -203,6 +203,9 @@ private:
 	/** -meshgallery=HouseSmall,HouseBaker (Look::Named names, or /Game paths): each mesh four times (Unreal yaw 0/90/180/270) in a row east of the village,
 	 *  one row per mesh at Godot z = 10, 34, 58, ... starting at x = 80, 16 m apart (house measuring shots). */
 	void BuildMeshGallery();
+	/** The windmill (wings turn in UpdateLook) and the woodmill, beyond the camera's reach (Dressing::Landmarks). */
+	void BuildLandmarks();
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> MillWings;
 	FString MeshGallery;
 	bool bAnimGallery = false;
 	UPROPERTY() TArray<TObjectPtr<USkeletalMeshComponent>> GalleryMeshes;
@@ -222,7 +225,6 @@ private:
 	void SpawnKids();
 	int32 AddLabel(const FString& Text, const FVector& PosG, const FLinearColor& Col, float Size = 96.0f, bool bThrough = false);
 	UProceduralMeshComponent* MakeSea();
-	UProceduralMeshComponent* Prism(const FVector& SizeG, const FVector& PosG, UMaterialInterface* Mat);
 
 	// ---- BakunawaGame.cpp
 	void UpdateBeat();
@@ -326,8 +328,6 @@ private:
 	UPROPERTY() TObjectPtr<UPointLightComponent> DrumLight;
 
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> MatWood;
-	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> MatWall;
-	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> MatRoof;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> GroundMat;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> PlankMat;
 

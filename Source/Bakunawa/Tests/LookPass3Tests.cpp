@@ -2,6 +2,7 @@
 // Run: Tools/run.ps1 -Tests -Filter Bakunawa.Look (or Bakunawa.Logic.HouseDetour)
 #include "Misc/AutomationTest.h"
 #include "DayLook.h"
+#include "Dressing.h"
 #include "HouseKit.h"
 #include "Tune.h"
 
@@ -160,6 +161,46 @@ bool FBakunawaLookHouseFit::RunTest(const FString&)
 	TestTrue(TEXT("the witch house at most once"), Witches <= 1);
 	TestFalse(TEXT("InFootprint: the plaza is open"), HouseKit::InFootprint(FVector(0, 0, 10.2), 0.5f));
 	TestTrue(TEXT("InFootprint: the margin grows it"), HouseKit::InFootprint(Hs[0].Centre + FVector(Hs[0].Half.X + 0.3, 0, 0), 0.5f));
+	return true;
+}
+
+// No plant, tree or prop of the dressing stands inside a pack house or blocks its door.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLookDressingClearOfHouses, "Bakunawa.Look.DressingClearOfHouses", Pass3Flags)
+bool FBakunawaLookDressingClearOfHouses::RunTest(const FString&)
+{
+	int32 Inside = 0, OnDoor = 0;
+	for (const Dressing::FDressItem& It : Dressing::Layout())
+	{
+		const float R = FMath::Max(0.3f, Dressing::Info(It.Kind).Radius * It.Scale);
+		Inside += HouseKit::InFootprint(It.PosG, R) ? 1 : 0;
+		for (int32 I = 0; I < 12; ++I)
+		{
+			OnDoor += FVector2D(It.PosG.X - HouseKit::Place(I).Door.X, It.PosG.Z - HouseKit::Place(I).Door.Z).Size() < Tune::WAKE_R + R ? 1 : 0;
+		}
+	}
+	TestEqual(TEXT("dressing items inside a house"), Inside, 0);
+	TestEqual(TEXT("dressing items on a door disc"), OnDoor, 0);
+	// the windmill and the woodmill: beyond the camera's reach, nothing grows through them
+	TestEqual(TEXT("two landmarks"), Dressing::Landmarks().Num(), 2);
+	for (const Dressing::FLandmark& L : Dressing::Landmarks())
+	{
+		TestTrue(TEXT("a landmark is beyond the camera's reach"),
+			FMath::Abs(L.PosG.X) - L.KeepR > Dressing::CAMERA_SIDE_X || L.PosG.Z - L.KeepR > Dressing::CAMERA_BACK_Z);
+		TestFalse(TEXT("IsClear: a landmark"), Dressing::IsClear(L.PosG + FVector(L.KeepR - 0.5, 0, 0), 0.3f));
+		int32 Through = 0;
+		for (const Dressing::FDressItem& It : Dressing::Layout())
+		{
+			const float R = FMath::Max(0.3f, Dressing::Info(It.Kind).Radius * It.Scale);
+			Through += FVector2D(It.PosG.X - L.PosG.X, It.PosG.Z - L.PosG.Z).Size() < L.KeepR + R ? 1 : 0;
+		}
+		TestEqual(TEXT("dressing items through a landmark"), Through, 0);
+	}
+	for (int32 I = 0; I < 12; ++I)
+	{
+		const HouseKit::FPlaced H = HouseKit::Place(I);
+		TestFalse(TEXT("IsClear: inside a house"), Dressing::IsClear(H.Centre + FVector(H.Half.X - 0.2, 0, H.Half.Y - 0.2), 0.3f));
+		TestFalse(TEXT("IsClear: a door disc"), Dressing::IsClear(H.Door, 0.3f));
+	}
 	return true;
 }
 

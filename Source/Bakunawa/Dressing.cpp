@@ -1,4 +1,5 @@
 #include "Dressing.h"
+#include "HouseKit.h"
 #include "Look.h"
 #include "Tune.h"
 #include "Math/RandomStream.h"
@@ -43,17 +44,34 @@ namespace Dressing
 		return Infos[Kind];
 	}
 
+	const TArray<FLandmark>& Landmarks()
+	{
+		// windmill: yaw -90 as in the pack's Overview map, which turns its wings (local +Y) to the sea; KeepR covers
+		// the tower and the 5 m wings. Woodmill: its ramp toward the beach and the village.
+		static const TArray<FLandmark> L = {
+			{ Look::Mill, FVector(-20.0, 0.0, 56.0), -90.0f, 9.0f },
+			{ Look::Woodmill, FVector(60.0, 0.0, 20.0), 135.0f, 8.0f } };
+		return L;
+	}
+
 	bool IsClear(const FVector& P, float R)
 	{
-		for (const FVector2D& H : Tune::HOUSE_SPOTS)
+		if (HouseKit::InFootprint(P, R))   // the pack houses (HouseKit.h)
 		{
-			// footprint under the roof (posts +-2.3 x +-1.8, roof 5.8 x 4.6)
-			if (FMath::Abs(P.X - H.X) < 2.9f + R && FMath::Abs(P.Z - H.Y) < 2.3f + R)
+			return false;
+		}
+		for (const FLandmark& L : Landmarks())
+		{
+			if (FVector2D(P.X - L.PosG.X, P.Z - L.PosG.Z).Size() < L.KeepR + R)
 			{
 				return false;
 			}
-			// the door disc (WAKE_R around the door, 3 m in front of the house)
-			if (FVector2D(P.X - H.X, P.Z - (H.Y - 3.0f)).Size() < Tune::WAKE_R + R)
+		}
+		for (int32 I = 0; I < UE_ARRAY_COUNT(Tune::HOUSE_SPOTS); ++I)
+		{
+			// the door disc (WAKE_R around the door point in front of the house)
+			const FVector Door = HouseKit::Place(I).Door;
+			if (FVector2D(P.X - Door.X, P.Z - Door.Z).Size() < Tune::WAKE_R + R)
 			{
 				return false;
 			}
@@ -181,13 +199,14 @@ namespace Dressing
 				B.Try(B.Pick(Plants), P, B.R.FRandRange(0.8f, 1.3f));
 			}
 		}
-		for (const FVector2D& H : Tune::HOUSE_SPOTS)
+		for (int32 Hs = 0; Hs < UE_ARRAY_COUNT(Tune::HOUSE_SPOTS); ++Hs)
 		{
+			const HouseKit::FPlaced H = HouseKit::Place(Hs);   // beside the walls and behind the back wall
 			for (int32 I = 0; I < 4; ++I)
 			{
 				const float Side = B.R.FRandRange(-1.0f, 1.0f) < 0.0f ? -1.0f : 1.0f;
-				const FVector P = I < 2 ? FVector(H.X + Side * B.R.FRandRange(3.4f, 4.2f), 0, H.Y + B.R.FRandRange(0.0f, 2.6f))
-					: FVector(H.X + B.R.FRandRange(-2.6f, 2.6f), 0, H.Y + B.R.FRandRange(2.9f, 3.6f));
+				const FVector P = I < 2 ? H.Centre + FVector(Side * (H.Half.X + B.R.FRandRange(0.7f, 1.4f)), 0, B.R.FRandRange(-0.5f, 1.0f) * H.Half.Y)
+					: H.Centre + FVector(B.R.FRandRange(-0.8f, 0.8f) * H.Half.X, 0, H.Half.Y + B.R.FRandRange(0.7f, 1.3f));
 				B.Try(B.Pick({ int32(Leafy), int32(Fern), int32(Plant), int32(Bush2) }), P, B.R.FRandRange(0.7f, 1.1f));
 			}
 		}
@@ -216,13 +235,14 @@ namespace Dressing
 				B.Try(B.Pick(Grass), P, B.R.FRandRange(0.7f, 1.2f));
 			}
 		}
-		for (const FVector2D& H : Tune::HOUSE_SPOTS)
+		for (int32 Hs = 0; Hs < UE_ARRAY_COUNT(Tune::HOUSE_SPOTS); ++Hs)
 		{
+			const HouseKit::FPlaced H = HouseKit::Place(Hs);
 			for (int32 I = 0; I < 8; ++I)
 			{
 				const float A = B.R.FRandRange(-0.6f, PI + 0.6f);   // sides and back
-				B.Try(B.Pick(Grass), FVector(H.X + FMath::Cos(A) * B.R.FRandRange(3.3f, 4.5f), 0, H.Y + FMath::Sin(A) * B.R.FRandRange(2.7f, 3.8f)),
-					B.R.FRandRange(0.7f, 1.2f));
+				const float Out = B.R.FRandRange(0.5f, 1.6f);
+				B.Try(B.Pick(Grass), H.Centre + FVector(FMath::Cos(A) * (H.Half.X + Out), 0, FMath::Sin(A) * (H.Half.Y + Out)), B.R.FRandRange(0.7f, 1.2f));
 			}
 		}
 		for (int32 I = 0; I < 220; ++I)
@@ -258,18 +278,19 @@ namespace Dressing
 		}
 
 		// around the houses: the family's things at the sides and back; three houses cook outside (unlit fire pit)
-		int32 Hi = 0;
-		for (const FVector2D& H : Tune::HOUSE_SPOTS)
+		for (int32 Hi = 0; Hi < UE_ARRAY_COUNT(Tune::HOUSE_SPOTS); ++Hi)
 		{
+			const HouseKit::FPlaced H = HouseKit::Place(Hi);   // along the side walls, front half
+			const float Front = H.Centre.Z - H.Half.Y;
 			const int32 N = B.R.RandRange(2, 4);
 			for (int32 I = 0; I < N; ++I)
 			{
 				const float Side = (I % 2) ? 1.0f : -1.0f;
-				B.Try(B.Pick(Clutter), FVector(H.X + Side * B.R.FRandRange(3.3f, 3.9f), 0, H.Y + B.R.FRandRange(0.2f, 2.2f)), B.R.FRandRange(0.9f, 1.1f));
+				B.Try(B.Pick(Clutter), FVector(H.Centre.X + Side * (H.Half.X + B.R.FRandRange(0.6f, 1.1f)), 0, Front + B.R.FRandRange(0.8f, 3.0f)), B.R.FRandRange(0.9f, 1.1f));
 			}
 			if (Hi % 4 == 1)
 			{
-				const FVector F(H.X + (Hi % 8 == 1 ? 4.6f : -4.6f), 0, H.Y + 1.2f);
+				const FVector F(H.Centre.X + (Hi % 8 == 1 ? 1.0f : -1.0f) * (H.Half.X + 1.6f), 0, Front + 1.8f);
 				if (B.Try(Firepit, F, 1.0f))
 				{
 					B.Try(BigPot, F + FVector(0, 0.15f, 0), 0.9f);
@@ -277,7 +298,6 @@ namespace Dressing
 					B.Try(Log, F + FVector(0, 0, -1.7f), 0.8f, 0.0f);
 				}
 			}
-			++Hi;
 		}
 		// logs to sit on behind the beach, between the banging rows and the first houses
 		for (float X : { -28.0f, -16.0f, 15.0f, 27.0f })

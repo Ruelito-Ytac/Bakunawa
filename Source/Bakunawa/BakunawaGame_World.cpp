@@ -2,6 +2,7 @@
 #include "BakunawaGame.h"
 #include "BakunawaPlayerController.h"
 #include "Dressing.h"
+#include "HouseKit.h"
 #include "Kid.h"
 #include "KidAnim.h"
 #include "Look.h"
@@ -202,58 +203,9 @@ UProceduralMeshComponent* ABakunawaGame::MakeSea()
 	return Sea;
 }
 
-UProceduralMeshComponent* ABakunawaGame::Prism(const FVector& SizeG, const FVector& PosG, UMaterialInterface* Mat)
-{
-	// Godot PrismMesh: triangle in x/y (apex on top), extruded along z. Flat-shaded, both windings.
-	const float W = SizeG.X * 0.5f, H = SizeG.Y * 0.5f, D = SizeG.Z * 0.5f;
-	auto P = [&](float X, float Y, float Z) { return G2U(FVector(X, Y, Z)); };
-	const FVector L0 = P(-W, -H, D), R0 = P(W, -H, D), T0 = P(0, H, D);
-	const FVector L1 = P(-W, -H, -D), R1 = P(W, -H, -D), T1 = P(0, H, -D);
-	TArray<FVector> V;
-	TArray<int32> Tri;
-	TArray<FVector> Nrm;
-	auto Face = [&](std::initializer_list<FVector> Pts, const FVector& Out)
-	{
-		const int32 Base = V.Num();
-		for (const FVector& Q : Pts)
-		{
-			V.Add(Q);
-			Nrm.Add(Out);
-		}
-		const int32 Count = int32(Pts.size());
-		for (int32 K = 1; K + 1 < Count; ++K)
-		{
-			Tri.Append({ Base, Base + K, Base + K + 1 });
-			Tri.Append({ Base, Base + K + 1, Base + K });
-		}
-	};
-	const FVector Center = P(0, 0, 0);
-	auto OutN = [&](const FVector& A, const FVector& B, const FVector& C)
-	{
-		FVector N = FVector::CrossProduct(B - A, C - A).GetSafeNormal();
-		if (FVector::DotProduct(N, (A + B + C) / 3.0 - Center) < 0.0)
-		{
-			N = -N;
-		}
-		return N;
-	};
-	Face({ L0, R0, T0 }, OutN(L0, R0, T0));
-	Face({ L1, T1, R1 }, OutN(L1, T1, R1));
-	Face({ L0, L1, R1, R0 }, OutN(L0, L1, R1));       // bottom
-	Face({ L0, T0, T1, L1 }, OutN(L0, T0, T1));       // left slope
-	Face({ R0, R1, T1, T0 }, OutN(R0, R1, T1));       // right slope
-	UProceduralMeshComponent* M = AddComp<UProceduralMeshComponent>(this, G2U(PosG));
-	M->CreateMeshSection_LinearColor(0, V, Tri, Nrm, {}, {}, {}, false);
-	M->SetMaterial(0, Mat);
-	M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	return M;
-}
-
 void ABakunawaGame::BuildWorld()
 {
 	MatWood = Shapes::Lit(this, FLinearColor(0.36f, 0.30f, 0.24f));
-	MatWall = Shapes::Lit(this, FLinearColor(0.40f, 0.33f, 0.24f));   // woven bamboo
-	MatRoof = Shapes::Lit(this, FLinearColor(0.24f, 0.19f, 0.13f));   // nipa thatch
 	// painted ground (M_Ground: sand on the shore, dirt in the village, grass at the edges; world-aligned)
 	GroundMat = UMaterialInstanceDynamic::Create(Shapes::Load(TEXT("/Game/Bakunawa/Materials/M_Ground.M_Ground")), this);
 	// land (top at y=0, from the shore z=0 back to z=36)
@@ -295,6 +247,7 @@ void ABakunawaGame::BuildWorld()
 	}
 	BuildShore();
 	BuildDressing();
+	BuildLandmarks();
 	BuildAnimGallery();
 	BuildMeshGallery();
 	// village drum + drummer (the beat comes from here)
@@ -502,77 +455,74 @@ int32 ABakunawaGame::AddLabel(const FString& Text, const FVector& PosG, const FL
 
 void ABakunawaGame::BuildHouses()
 {
-	// Proportions checked against the 1.65 m mannequin kids (2026-12-13): slim posts, thin floor, a real doorway and
-	// ladder. Floor top stays at 2.25 m (bots and villagers walk under it), walls 2.6 m, roof peak 7.05 m.
-	UMaterialInstanceDynamic* MatDoor = Shapes::Lit(this, FLinearColor(0.10f, 0.07f, 0.05f));
-	constexpr float FLOOR_TOP = 2.25f, FLOOR_T = 0.16f;
-	constexpr float DOOR_X = -1.0f, DOOR_W = 0.9f, DOOR_H = 1.85f;   // door left of centre, window right of it
-	for (const FVector2D& Sp : Tune::HOUSE_SPOTS)
+	// Lowpoly Handpainted Environment houses on the ground, doors to the sea (HouseKit.h measured and fitted them).
+	UStaticMesh* PostMesh = Look::Get<UStaticMesh>(Look::Lamppost);
+	constexpr float LANTERN_H = 2.4f;                 // door lantern post height (the pack lamppost is 5.12 m)
+	constexpr float LANTERN_HEAD = 0.93f * LANTERN_H;  // the lamp box near the top of the post
+	for (int32 Si = 0; Si < UE_ARRAY_COUNT(Tune::HOUSE_SPOTS); ++Si)
 	{
-		const float Hx = Sp.X, Hz = Sp.Y;
-		const float PostH = FLOOR_TOP - FLOOR_T;
-		for (float Cx : { -2.3f, 0.0f, 2.3f })
+		const HouseKit::FPlaced P = HouseKit::Place(Si);
+		const HouseKit::FModel& M = HouseKit::Model(P.Model);
+		if (UStaticMesh* Mesh = Look::Get<UStaticMesh>(M.Path))
 		{
-			for (float Cz : { -1.8f, 1.8f })
-			{
-				Shapes::Box(this, nullptr, FVector(0.16, PostH, 0.16), FVector(Hx + Cx, PostH * 0.5f, Hz + Cz), MatWood);
-			}
+			Shapes::AddMesh(this, nullptr, Mesh, G2U(P.Centre + M.PivotG), FVector(M.Scale), FRotator(0, M.YawDeg, 0), nullptr);   // no collision
 		}
-		Shapes::Box(this, nullptr, FVector(5.0, FLOOR_T, 4.0), FVector(Hx, FLOOR_TOP - FLOOR_T * 0.5f, Hz), MatWood);
-		Shapes::Box(this, nullptr, FVector(4.6, 2.6, 3.6), FVector(Hx, 3.55, Hz), MatWall);
-		// doorway on the sea-facing wall (front face at Hz - 1.8): dark door, wood jambs and lintel
-		const float DoorY = FLOOR_TOP + DOOR_H * 0.5f;
-		Shapes::Box(this, nullptr, FVector(DOOR_W, DOOR_H, 0.06), FVector(Hx + DOOR_X, DoorY, Hz - 1.82), MatDoor);
-		for (float Jx : { -1.0f, 1.0f })
-		{
-			Shapes::Box(this, nullptr, FVector(0.1, DOOR_H + 0.1, 0.1), FVector(Hx + DOOR_X + Jx * (DOOR_W * 0.5f + 0.05f), DoorY + 0.05f, Hz - 1.84), MatWood);
-		}
-		Shapes::Box(this, nullptr, FVector(DOOR_W + 0.3, 0.1, 0.1), FVector(Hx + DOOR_X, FLOOR_TOP + DOOR_H + 0.05f, Hz - 1.84), MatWood);
-		// ladder: two rails leaning from the ground up to the floor edge (Hz - 2.0), five rungs
-		{
-			const float Run = 0.8f;
-			const float Len = FMath::Sqrt(FLOOR_TOP * FLOOR_TOP + Run * Run);
-			const float Lean = FMath::RadiansToDegrees(FMath::Atan2(Run, FLOOR_TOP));   // +pitch tips the top toward the house
-			for (float Rx : { -0.35f, 0.35f })
-			{
-				Shapes::AddMesh(this, nullptr, Shapes::CubeMesh(), G2U(FVector(Hx + DOOR_X + Rx, FLOOR_TOP * 0.5f, Hz - 2.0f - Run * 0.5f)),
-					FVector(0.08, 0.08, Len), FRotator(Lean, 0, 0), MatWood);
-			}
-			for (int32 K = 1; K <= 5; ++K)
-			{
-				const float T = K / 6.0f;
-				Shapes::Box(this, nullptr, FVector(0.76, 0.06, 0.08), FVector(Hx + DOOR_X, FLOOR_TOP * T, Hz - 2.0f - Run * (1.0f - T)), MatWood);
-			}
-		}
-		// invisible blocker: stops you (and the camera), bots walk through (ECC_Destructible)
-		UStaticMeshComponent* Hc = Shapes::Box(this, nullptr, FVector(5.0, 5.2, 4.0), FVector(Hx, 2.6, Hz), nullptr, true);
+		// invisible blocker up to the eaves: stops you (and the camera), bots walk through (ECC_Destructible)
+		const float WallH = M.Height * 0.6f;
+		UStaticMeshComponent* Hc = Shapes::Box(this, nullptr, FVector(P.Half.X * 2.0, WallH, P.Half.Y * 2.0), P.Centre + FVector(0, WallH * 0.5f, 0), nullptr, true);
 		Hc->SetCollisionObjectType(ECC_Destructible);
 		Hc->SetHiddenInGame(true);
 		Hc->SetCastShadow(false);
-		Prism(FVector(5.8, 2.2, 4.6), FVector(Hx, 5.95, Hz), MatRoof);
-		// window faces the sea
+		// door lantern: a pack lamppost with a glass ball that lights up when the house wakes
 		FHouse H;
 		H.Id = Houses.Num();
+		const FVector Lantern = P.Centre + M.LanternG;
+		if (PostMesh)
+		{
+			Shapes::AddMesh(this, nullptr, PostMesh, G2U(Lantern), FVector(LANTERN_H / 5.12f), FRotator(0, M.YawDeg, 0), nullptr);
+		}
 		H.Win = Shapes::Lit(this, FLinearColor(0.05f, 0.05f, 0.06f), 0.6f);
-		Shapes::Box(this, nullptr, FVector(1.4, 0.9, 0.1), FVector(Hx + 1.1, 3.7, Hz - 1.83), H.Win);
-		H.WinLight = AddComp<UPointLightComponent>(this, G2U(FVector(Hx + 1.1, 3.0, Hz - 4.2)));   // 2 m out: spills on the ground, does not blow out its own wall
+		UStaticMeshComponent* Glass = Shapes::Ball(this, nullptr, 0.11f, Lantern + FVector(0, LANTERN_HEAD, 0), H.Win);
+		Glass->SetCastShadow(false);
+		H.WinLight = AddComp<UPointLightComponent>(this, G2U(Lantern + FVector(0, LANTERN_HEAD, -0.6)));   // a little out front: spills on the door and the ground
 		H.WinLight->SetIntensityUnits(ELightUnits::Candelas);   // runtime-made lights default to unitless
 		H.WinLight->SetLightColor(FLinearColor(1.0f, 0.7f, 0.35f));
 		H.WinLight->SetAttenuationRadius(800.0f);
 		H.WinLight->SetCastShadows(false);
 		H.WinLight->SetVolumetricScatteringIntensity(3.0f);   // a warm haze in the fog
 		H.WinLight->SetVisibility(false);
-		H.Pos = FVector(Hx, 0, Hz);
-		H.Door = FVector(Hx, 0, Hz - 3.0);
+		H.Pos = FVector(Tune::HOUSE_SPOTS[Si].X, 0, Tune::HOUSE_SPOTS[Si].Y);   // gameplay spot (bell reach)
+		H.Door = P.Door;
 		H.Need = Tune::WAKE_NEED;
 		H.Mark = Shapes::Disc(this, nullptr, Tune::WAKE_R, H.Door + FVector(0, 0.04, 0), Shapes::Flat(this, FLinearColor(0.6f, 0.7f, 1.0f, 0.10f)));
-		H.Zzz = AddLabel(TEXT("Zzz"), FVector(Hx, 7.8, Hz), FLinearColor(0.75f, 0.85f, 1.0f), 110, true);
+		H.Zzz = AddLabel(TEXT("Zzz"), FVector(P.Centre.X, M.Height + 0.8f, P.Centre.Z), FLinearColor(0.75f, 0.85f, 1.0f), 110, true);
 		const int32 Hi = Houses.Add(H);
 		for (int32 I = 0; I < 2; ++I)
 		{
 			MakeVillager(Hi, I);
 		}
 		HouseLabel(Houses[Hi]);
+	}
+}
+
+void ABakunawaGame::BuildLandmarks()
+{
+	for (const Dressing::FLandmark& L : Dressing::Landmarks())
+	{
+		UStaticMesh* Mesh = Look::Get<UStaticMesh>(L.Path);
+		if (!Mesh)
+		{
+			continue;
+		}
+		UStaticMeshComponent* C = Shapes::AddMesh(this, nullptr, Mesh, G2U(L.PosG), FVector(1.0f), FRotator(0, L.YawDeg, 0), nullptr);
+		if (L.Path == Look::Mill)
+		{
+			// the wings' hub, from the pack's Overview map: (0, 674, 631) cm in the mill's own frame
+			if (UStaticMesh* Wings = Look::Get<UStaticMesh>(Look::MillWings))
+			{
+				MillWings = Shapes::AddMesh(this, C, Wings, FVector(0.0, 674.0, 631.0), FVector(1.0f), FRotator::ZeroRotator, nullptr);
+			}
+		}
 	}
 }
 

@@ -41,6 +41,17 @@ namespace Dressing
 	/** Fixed-seed layout: the same village every run. */
 	TArray<FDressItem> Layout();
 
+	/** The two landmarks beyond the camera's reach (ABakunawaGame::BuildLandmarks): the windmill behind the village,
+	 *  the woodmill past its east end. Nothing of the dressing grows within KeepR of PosG (the mesh pivot). */
+	struct FLandmark
+	{
+		const TCHAR* Path = nullptr;   // a Look.h path
+		FVector PosG = FVector::ZeroVector;
+		float YawDeg = 0.0f;           // Unreal yaw
+		float KeepR = 8.0f;
+	};
+	const TArray<FLandmark>& Landmarks();
+
 	/** True when a thing of RadiusM at PosG covers no gameplay spot (door discs, houses, torches, bell, drum, docks,
 	 *  the villagers' banging rows, the kids' start). */
 	bool IsClear(const FVector& PosG, float RadiusM);

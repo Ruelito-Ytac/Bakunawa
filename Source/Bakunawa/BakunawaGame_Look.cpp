@@ -28,6 +28,11 @@ namespace Look
 
 void ABakunawaGame::UpdateLook(float Dt)
 {
+	if (MillWings)
+	{
+		// one slow turn every ~18 s about the hub (the wings' thin local Y axis)
+		MillWings->SetRelativeRotation(FQuat(FVector::YAxisVector, GetWorld()->GetTimeSeconds() * 0.35f));
+	}
 	const float E = FMath::Clamp(Eaten, 0.0f, 1.0f);
 	const DayLook::FLightSet L = DayLook::Preset(TimeOfDay, E);
 	const FLinearColor MoonCol = FMath::Lerp(FLinearColor(1.0f, 0.96f, 0.82f), FLinearColor(0.8f, 0.16f, 0.08f), E);
