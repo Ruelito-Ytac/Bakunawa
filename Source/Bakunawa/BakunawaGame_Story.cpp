@@ -136,6 +136,53 @@ void ABakunawaGame::EnterStep(EStep S)
 	{
 		LolaNode->SetWorldLocation(G2U(Story::LolaAt(S)));
 	}
+	AKid* Caloy = Kids.IsValidIndex(3) ? Kids[3] : nullptr;
+	switch (S)
+	{
+	case EStep::Wake:
+		WakeHouse = Story::WakeHouse();
+		break;
+	case EStep::Torch:
+		// the wind blows the beach torch out; only you can light it again
+		DayTorch = Story::DAY_TORCH;
+		if (Torches.IsValidIndex(DayTorch) && Torches[DayTorch].bLit)
+		{
+			Douse(Torches[DayTorch]);
+		}
+		break;
+	case EStep::PullCaloy:
+		if (Caloy)
+		{
+			bCaloyIn = false;
+			Caloy->bWaitForHelp = true;   // he cannot get out by himself: you pull him
+			Claims.Remove(Caloy);
+			Caloy->FlingTo(Story::CALOY_SEA);
+		}
+		break;
+	case EStep::Shadow:
+		// a long dark shape passes under the clear water
+		if (ShadowSegs.Num() == 0)
+		{
+			UMaterialInstanceDynamic* Dark = Shapes::Unlit(this, FLinearColor(0.01f, 0.015f, 0.02f), 1.0f);
+			for (int32 I = 0; I < Story::SHADOW_SEGS; ++I)
+			{
+				const float R = I == 0 ? 1.3f : FMath::Lerp(1.1f, 0.45f, I / float(Story::SHADOW_SEGS - 1));
+				UStaticMeshComponent* C = Shapes::Ball(this, RootComponent, R, Story::ShadowSeg(0.0f, I), Dark);
+				C->SetWorldScale3D(C->GetComponentScale() * FVector(1.6, 1.0, 0.35));   // long, flat
+				C->SetCastShadow(false);
+				ShadowSegs.Add(C);
+			}
+		}
+		break;
+	case EStep::DuskCard:
+		for (UStaticMeshComponent* C : ShadowSegs)
+		{
+			C->SetVisibility(false);
+		}
+		break;
+	default:
+		break;
+	}
 	UE_LOG(LogBakunawa, Display, TEXT("story: step %d at t=%.1f"), int32(S), Clock);
 	PlanStory();
 }
@@ -222,6 +269,17 @@ void ABakunawaGame::TickDay(float Dt)
 	ABakunawaHUD* H = Hud();
 	// what happened
 	DayIn.PlayerG = Player->GPos();
+	DayIn.bWoke = Houses.IsValidIndex(WakeHouse) && Houses[WakeHouse].State == EHouseState::Awake;
+	DayIn.bRelit = Torches.IsValidIndex(DayTorch) && Torches[DayTorch].bLit;
+	if (AKid* Caloy = Kids.IsValidIndex(3) ? Kids[3] : nullptr; Caloy && Day.Step == EStep::PullCaloy)
+	{
+		bCaloyIn |= Caloy->SwimT >= 0.0f;
+		DayIn.bPulled = bCaloyIn && Caloy->SwimT < 0.0f;
+		if (DayIn.bPulled)
+		{
+			Caloy->bWaitForHelp = false;
+		}
+	}
 	// the story sim skips the legend after 2 s (once a shot run has taken its shots)
 	DayIn.bSkip = bSkipPressed || (!Sim.IsEmpty() && Shots.Num() == 0 && Day.Step == EStep::Legend && Day.StepT > 2.0f);
 	if (Day.Tick(Dt, DayIn))
@@ -243,10 +301,20 @@ void ABakunawaGame::TickDay(float Dt)
 	}
 	if (LolaNode)
 	{
-		const FVector D = Player->GPos() - Story::LolaAt(Day.Step);
+		// she watches you; during the shadow, she watches it (Ana, Ben and Caloy face the sea when idle)
+		const FVector Look = Day.Step == EStep::Shadow ? Story::ShadowSeg(Day.StepT, 0) : Player->GPos();
+		const FVector D = Look - Story::LolaAt(Day.Step);
 		const float Want = FMath::RadiansToDegrees(FMath::Atan2(D.X, -D.Z));   // Godot heading -> Unreal yaw
 		const FRotator R = LolaNode->GetComponentRotation();
 		LolaNode->SetWorldRotation(FRotator(0.0f, FMath::FixedTurn(R.Yaw, Want, 240.0f * Dt), 0.0f));
+	}
+	// the shadow under the water
+	if (Day.Step == EStep::Shadow)
+	{
+		for (int32 I = 0; I < ShadowSegs.Num(); ++I)
+		{
+			ShadowSegs[I]->SetWorldLocation(G2U(Story::ShadowSeg(Day.StepT, I)));
+		}
 	}
 	// the bangka slides to where it has been pulled
 	if (Bangka && BangkaShown < BangkaPulled)
@@ -291,6 +359,10 @@ void ABakunawaGame::DayHud()
 	case EStep::PullCaloy:
 		H->MarkerG = Kids.IsValidIndex(3) ? Kids[3]->GPos() : FVector::ZeroVector;
 		H->MarkerLabel = TEXT("Caloy");
+		break;
+	case EStep::Shadow:
+		H->MarkerG = Story::ShadowSeg(Day.StepT, 0);
+		H->MarkerLabel = TEXT("?");
 		break;
 	default: H->bMarker = false; break;
 	}

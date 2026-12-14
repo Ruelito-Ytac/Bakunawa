@@ -1,4 +1,6 @@
 #include "Story.h"
+#include "HouseKit.h"
+#include "Tune.h"
 
 namespace
 {
@@ -169,5 +171,26 @@ namespace Story
 	FLine Tip(ETip T)
 	{
 		return TIPS[FMath::Clamp(int32(T), 0, int32(ETip::Count) - 1)];
+	}
+
+	int32 WakeHouse()
+	{
+		int32 Best = 0;
+		for (int32 I = 1; I < UE_ARRAY_COUNT(Tune::HOUSE_SPOTS); ++I)
+		{
+			if (FlatDist(HouseKit::Place(I).Door, DRUM) < FlatDist(HouseKit::Place(Best).Door, DRUM))
+			{
+				Best = I;
+			}
+		}
+		return Best;
+	}
+
+	FVector ShadowSeg(float T, int32 I)
+	{
+		// the head crosses the bay at a steady speed; the body follows the same wavy line behind it
+		const float HeadX = -80.0f + 160.0f * FMath::Clamp(T / SHADOW_SECS, 0.0f, 1.0f);
+		const float X = HeadX - 1.6f * I;
+		return FVector(X, Tune::SEA_Y - SHADOW_DEPTH + 0.3f * FMath::Sin(0.13f * X), SHADOW_Z + 2.0f * FMath::Sin(0.09f * X));
 	}
 }

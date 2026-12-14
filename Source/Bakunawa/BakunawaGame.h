@@ -287,6 +287,8 @@ private:
 	float BangkaPulled = 0.0f, BangkaShown = 0.0f;   // metres dragged (target / drawn)
 	float BangkaYaw = 0.0f, BangkaLift = 0.0f;
 	int32 WakeHouse = -1, DayTorch = -1;
+	bool bCaloyIn = false;     // Caloy reached the water (so "out again" means pulled)
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> ShadowSegs;
 	bool bMissSaid = false;
 	TArray<FLine> LineQ;       // Lola's lines still to say in this step
 	void BuildStoryProps();

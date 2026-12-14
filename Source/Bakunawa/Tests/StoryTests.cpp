@@ -345,4 +345,45 @@ bool FBakunawaStoryPlaces::RunTest(const FString&)
 	return true;
 }
 
+// The afternoon's things: the house to wake is the one nearest the drum; the doused torch is a beach torch near it;
+// the shadow crosses the whole bay under the clear water, head first, its body trailing.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaStoryAfternoon, "Bakunawa.Story.Afternoon", StoryFlags)
+bool FBakunawaStoryAfternoon::RunTest(const FString&)
+{
+	const int32 Wh = Story::WakeHouse();
+	TestTrue(TEXT("a real house"), Wh >= 0 && Wh < 12);
+	const float Mine = FlatDist(HouseKit::Place(FMath::Clamp(Wh, 0, 11)).Door, Story::DRUM);
+	for (int32 I = 0; I < 12; ++I)
+	{
+		TestTrue(FString::Printf(TEXT("house %d is no nearer the drum"), I), FlatDist(HouseKit::Place(I).Door, Story::DRUM) >= Mine - 1e-3f);
+	}
+	TestTrue(TEXT("the house is a short walk from the drum"), Mine < 12.0f);
+	const FVector Torch = Tune::TORCH_SPOTS[Story::DAY_TORCH];
+	TestTrue(TEXT("the doused torch is on the beach"), Torch.Z < 5.0f);
+	TestTrue(TEXT("the doused torch is near the drum"), FlatDist(Torch, Story::DRUM) < 14.0f);
+
+	const FVector Start = Story::ShadowSeg(0.0f, 0), End = Story::ShadowSeg(Story::SHADOW_SECS, 0);
+	TestTrue(TEXT("the head starts at the bay's west end"), FMath::IsNearlyEqual(Start.X, -80.0, 0.5));
+	TestTrue(TEXT("the head ends at the bay's east end"), FMath::IsNearlyEqual(End.X, 80.0, 0.5));
+	for (float T = 0.0f; T <= Story::SHADOW_SECS; T += 0.5f)
+	{
+		FVector Prev = Story::ShadowSeg(T, 0);
+		for (int32 I = 0; I < Story::SHADOW_SEGS; ++I)
+		{
+			const FVector P = Story::ShadowSeg(T, I);
+			const FString Tag = FString::Printf(TEXT("t %.1f seg %d"), T, I);
+			TestTrue(Tag + TEXT(" under the water"), P.Y <= Tune::SEA_Y - 1.8f);
+			TestTrue(Tag + TEXT(" in the bay in front of the village"), P.Z > -20.0f && P.Z < -8.0f);
+			if (I > 0)
+			{
+				TestTrue(Tag + TEXT(" trails behind"), P.X < Prev.X);
+				const double Gap = FVector::Dist(P, Prev);
+				TestTrue(Tag + TEXT(" keeps the body together"), Gap > 0.8 && Gap < 3.0);
+			}
+			Prev = P;
+		}
+	}
+	return true;
+}
+
 #endif

@@ -78,4 +78,15 @@ namespace Story
 	FVector LolaAt(EStep S);
 	/** Lola's night tip, said the first time each thing happens. */
 	FLine Tip(ETip T);
+
+	// ---- the afternoon ----
+	inline const FVector DRUM(0.0, 0.0, 9.5);
+	/** The wind blows out this beach torch (index into Tune::TORCH_SPOTS). */
+	constexpr int32 DAY_TORCH = 2;
+	/** The house to wake: the one whose door is nearest the drum. */
+	int32 WakeHouse();
+	/** The shadow under the water: SHADOW_SEGS dark shapes; segment 0 is the head. T in 0 .. SHADOW_SECS. */
+	constexpr int32 SHADOW_SEGS = 30;
+	constexpr float SHADOW_DEPTH = 2.4f;   // below the calm sea
+	FVector ShadowSeg(float T, int32 I);
 }
