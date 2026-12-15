@@ -6,6 +6,7 @@
 #include "Engine/Texture2D.h"
 #include "UiKit.h"
 #include "HudLogic.h"
+#include "Glyphs.h"
 #include "BeatClock.h"
 #include "BakunawaGame.h"
 #include "MenuUi.h"
@@ -464,6 +465,67 @@ bool FBakunawaUiPauseHoldTest::RunTest(const FString&)
 	{
 		TestEqual(TEXT("none skipped or doubled"), Sounded[I], Sounded[I - 1] + 1);
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaUiDeviceTrackTest, "Bakunawa.UI.DeviceTrack", UiFlags)
+bool FBakunawaUiDeviceTrackTest::RunTest(const FString&)
+{
+	const EDevice Kb = EDevice::KeyboardMouse, Pad = EDevice::Pad;
+	TestEqual(TEXT("a pad face button -> pad"), int32(Glyphs::Track(Kb, EKeys::Gamepad_FaceButton_Bottom, 1.0f)), int32(Pad));
+	TestEqual(TEXT("a stick at 0.1 changes nothing"), int32(Glyphs::Track(Kb, EKeys::Gamepad_LeftX, 0.1f)), int32(Kb));
+	TestEqual(TEXT("a stick at 0.5 -> pad"), int32(Glyphs::Track(Kb, EKeys::Gamepad_LeftX, 0.5f)), int32(Pad));
+	TestEqual(TEXT("a trigger pressed -> pad"), int32(Glyphs::Track(Kb, EKeys::Gamepad_RightTriggerAxis, 0.9f)), int32(Pad));
+	TestEqual(TEXT("the mouse moved 2 px changes nothing"), int32(Glyphs::Track(Pad, EKeys::Mouse2D, 2.0f)), int32(Pad));
+	TestEqual(TEXT("the mouse moved 8 px -> keyboard and mouse"), int32(Glyphs::Track(Pad, EKeys::Mouse2D, 8.0f)), int32(Kb));
+	TestEqual(TEXT("W -> keyboard and mouse"), int32(Glyphs::Track(Pad, EKeys::W, 1.0f)), int32(Kb));
+	TestEqual(TEXT("a click -> keyboard and mouse"), int32(Glyphs::Track(Pad, EKeys::LeftMouseButton, 1.0f)), int32(Kb));
+	TestEqual(TEXT("Settings: Controller"), int32(Glyphs::Effective(EPrompts::Controller, Kb)), int32(Pad));
+	TestEqual(TEXT("Settings: Keyboard"), int32(Glyphs::Effective(EPrompts::Keyboard, Pad)), int32(Kb));
+	TestEqual(TEXT("Settings: Auto follows the last"), int32(Glyphs::Effective(EPrompts::Auto, Pad)), int32(Pad));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaUiGlyphsTest, "Bakunawa.UI.Glyphs", UiFlags)
+bool FBakunawaUiGlyphsTest::RunTest(const FString&)
+{
+	auto Labels = [](EAction A, EDevice D)
+	{
+		TArray<FString> L;
+		for (const Glyphs::FGlyph& G : Glyphs::For(A, D))
+		{
+			L.Add(G.Label);
+		}
+		return FString::Join(L, TEXT(","));
+	};
+	TestEqual(TEXT("bang on a pad"), Labels(EAction::Bang, EDevice::Pad), FString(TEXT("X,RT")));
+	TestEqual(TEXT("bang on the keyboard"), Labels(EAction::Bang, EDevice::KeyboardMouse), FString(TEXT("LMB,J")));
+	TestEqual(TEXT("jump on the keyboard"), Labels(EAction::JumpPull, EDevice::KeyboardMouse), FString(TEXT("Space")));
+	TestEqual(TEXT("jump on a pad"), Labels(EAction::JumpPull, EDevice::Pad), FString(TEXT("A")));
+	TestEqual(TEXT("words: bang on a pad"), Glyphs::Words(EAction::Bang, EDevice::Pad), FString(TEXT("X / RT")));
+	TestEqual(TEXT("words: bang on the keyboard"), Glyphs::Words(EAction::Bang, EDevice::KeyboardMouse), FString(TEXT("CLICK / J")));
+	const TArray<Glyphs::FGlyph> Jump = Glyphs::For(EAction::JumpPull, EDevice::Pad);
+	TestEqual(TEXT("a round pad button's kit"), Jump.Num() > 0 ? FString(Jump[0].Kit) : FString(), FString(TEXT("PadRound")));
+	// the game's lines, said for a pad
+	ABakunawaGame::FPromptIn Sw;
+	Sw.Swimmer = TEXT("Ana");
+	const FString Kb = ABakunawaGame::PromptText(Sw);
+	const FString Pad = Glyphs::ForDevice(Kb, EDevice::Pad);
+	TestTrue(TEXT("a swimmer on the keyboard: CLICK"), Kb.Contains(TEXT("CLICK")));
+	TestTrue(TEXT("a swimmer on a pad: A"), Pad.StartsWith(TEXT("A:")));
+	TestFalse(TEXT("a swimmer on a pad: no CLICK"), Pad.Contains(TEXT("CLICK"), ESearchCase::IgnoreCase));
+	TestEqual(TEXT("the keyboard line is unchanged"), Glyphs::ForDevice(Kb, EDevice::KeyboardMouse), Kb);
+	TestEqual(TEXT("said twice is said once"), Glyphs::ForDevice(Pad, EDevice::Pad), Pad);
+	const FString Boat = Glyphs::ForDevice(TEXT("Hilahin ang bangka sa kumpas (J / click) · Pull the boat on the beat (J / click)"), EDevice::Pad);
+	TestFalse(TEXT("the boat objective on a pad: no click"), Boat.Contains(TEXT("click"), ESearchCase::IgnoreCase));
+	TestTrue(TEXT("the boat objective on a pad: X / RT"), Boat.Contains(TEXT("(X / RT)")));
+	TestEqual(TEXT("the lamp prompt's keys on a pad"), Glyphs::ForDevice(TEXT("CLICK / J sa kumpas"), EDevice::Pad), FString(TEXT("X / RT sa kumpas")));
+	TArray<FString> Keys;
+	HudLogic::LeadKeys(Glyphs::ForDevice(TEXT("CLICK / J sa kumpas: hila!"), EDevice::Pad), Keys);
+	TestEqual(TEXT("the prompt pill reads pad chips"), FString::Join(Keys, TEXT(",")), FString(TEXT("X,RT")));
+	TestEqual(TEXT("chip: RT is a trigger"), FString(Glyphs::ChipKit(TEXT("RT"), EDevice::Pad)), FString(TEXT("PadTrigger")));
+	TestEqual(TEXT("chip: A on a pad is round"), FString(Glyphs::ChipKit(TEXT("A"), EDevice::Pad)), FString(TEXT("PadRound")));
+	TestEqual(TEXT("chip: A on the keyboard is a key"), FString(Glyphs::ChipKit(TEXT("A"), EDevice::KeyboardMouse)), FString(TEXT("KeyCap")));
 	return true;
 }
 

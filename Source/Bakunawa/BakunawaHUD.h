@@ -9,6 +9,7 @@
 #include "Dialogue.h"
 #include "UiKit.h"
 #include "MenuUi.h"
+#include "Glyphs.h"
 #include "BakunawaHUD.generated.h"
 
 class UFont;
@@ -33,6 +34,8 @@ public:
 	/** A window point (pixels) in design units, and the last drawn design width. */
 	FVector2D ToDesign(const FVector2D& ScreenPx) const { return Ui > 0.0f ? ScreenPx / Ui : ScreenPx; }
 	float DesignWidth() const { return DesignW; }
+	/** The title menu's buttons (not the coming-soon cards): what the D-pad steps through. */
+	int32 MenuButtons() const;
 	/** The rhythm lane's look: the game's Prefs.Lane, read every frame (a -LaneStyle= argument overrides it for shots). */
 	ELaneStyle LaneStyle = ELaneStyle::Banig;
 
@@ -111,6 +114,8 @@ private:
 	void DrawPause(float W, float H);
 	/** Settings: the night-glass panel with the lane cards, prompts, beat timing (and its test tap) and volume. */
 	void DrawSettings(float W, float H);
+	/** The device the buttons are named for this frame (Settings' Prompts, else the last device used). */
+	EDevice Dev = EDevice::KeyboardMouse;
 	/** How wide Chip(Key, .., Size) draws. */
 	float ChipW(const FString& Key, float Size) const;
 	/** A footer of key hints: chips then words, centred on Cx. */

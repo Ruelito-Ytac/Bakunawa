@@ -27,7 +27,33 @@ public:
 		{
 			return false;
 		}
-		const FKey K = E.GetKey();
+		const FKey Raw = E.GetKey();
+		P->Device = Glyphs::Track(P->Device, Raw, 1.0f);
+		FKey K = Raw;
+		if (Raw.IsGamepadKey())
+		{
+			// a pad button is its keyboard twin: the D-pad the arrows, A Enter (Space in play), B Esc in menus,
+			// X / RT the beat (J), Menu Esc (pause), Y R (restart) or S (Settings on the title)
+			const bool bMenus = P->bUiOpen || P->bMenu;
+			if (Raw == EKeys::Gamepad_DPad_Up) K = EKeys::Up;
+			else if (Raw == EKeys::Gamepad_DPad_Down) K = EKeys::Down;
+			else if (Raw == EKeys::Gamepad_DPad_Left) K = EKeys::Left;
+			else if (Raw == EKeys::Gamepad_DPad_Right) K = EKeys::Right;
+			else if (Raw == EKeys::Gamepad_FaceButton_Bottom)
+			{
+				if (!bMenus)
+				{
+					P->bPadA = true;
+					return false;
+				}
+				K = EKeys::Enter;
+			}
+			else if (Raw == EKeys::Gamepad_FaceButton_Right) K = bMenus ? EKeys::Escape : FKey();
+			else if (Raw == EKeys::Gamepad_FaceButton_Left || Raw == EKeys::Gamepad_RightTrigger) K = EKeys::J;
+			else if (Raw == EKeys::Gamepad_Special_Right) K = EKeys::Escape;
+			else if (Raw == EKeys::Gamepad_FaceButton_Top) K = P->bMenu ? EKeys::S : EKeys::R;
+			else return false;
+		}
 		if (P->bUiOpen)
 		{
 			// the pause menu / Settings: arrows or WASD move, Enter / Space pick, Esc / Backspace go back; J / K tap
@@ -42,9 +68,21 @@ public:
 		}
 		if (P->bMenu)
 		{
-			if (K == EKeys::One || K == EKeys::NumPadOne || K == EKeys::Enter)
+			if (K == EKeys::One || K == EKeys::NumPadOne)
 			{
 				P->MenuKey = 0;
+			}
+			else if (K == EKeys::Enter)
+			{
+				P->bMenuEnter = true;   // the item picked with the arrows / D-pad, else the first (as before)
+			}
+			else if (K == EKeys::Up || K == EKeys::W)
+			{
+				P->MenuStep -= 1;
+			}
+			else if (K == EKeys::Down)
+			{
+				P->MenuStep += 1;
 			}
 			else if (K == EKeys::Two || K == EKeys::NumPadTwo)
 			{
@@ -91,6 +129,7 @@ public:
 		{
 			return false;
 		}
+		P->Device = EDevice::KeyboardMouse;
 		if (P->bUiOpen || P->bMenu || P->bAwaitMenu)
 		{
 			P->bMenuClick = true;
@@ -117,9 +156,52 @@ public:
 	virtual bool HandleMouseMoveEvent(FSlateApplication&, const FPointerEvent& E) override
 	{
 		ABakunawaPlayerController* P = Pc.Get();
-		if (P && P->IsMouseCaptured())
+		if (!P)
+		{
+			return false;
+		}
+		P->Device = Glyphs::Track(P->Device, EKeys::Mouse2D, float(E.GetCursorDelta().Size()));
+		if (P->Device == EDevice::KeyboardMouse && E.GetCursorDelta().Size() > 4.0)
+		{
+			P->MenuSel = -1;   // the mouse hovers again
+		}
+		if (P->IsMouseCaptured())
 		{
 			P->MouseDelta += E.GetCursorDelta();
+		}
+		return false;
+	}
+
+	virtual bool HandleAnalogInputEvent(FSlateApplication&, const FAnalogInputEvent& E) override
+	{
+		ABakunawaPlayerController* P = Pc.Get();
+		if (!P)
+		{
+			return false;
+		}
+		const FKey K = E.GetKey();
+		const float V = E.GetAnalogValue();
+		P->Device = Glyphs::Track(P->Device, K, FMath::Abs(V));
+		if (K == EKeys::Gamepad_LeftX) P->PadMove.X = V;
+		else if (K == EKeys::Gamepad_LeftY) P->PadMove.Y = V;
+		else if (K == EKeys::Gamepad_RightX) P->PadLook.X = V;
+		else if (K == EKeys::Gamepad_RightY) P->PadLook.Y = V;
+		// in menus the left stick steps like the D-pad: past 0.6, again once back under 0.3
+		if (P->bUiOpen || P->bMenu)
+		{
+			bool& bArmed = K == EKeys::Gamepad_LeftX ? P->bStickArmedX : P->bStickArmedY;
+			if (K == EKeys::Gamepad_LeftX || K == EKeys::Gamepad_LeftY)
+			{
+				if (bArmed && FMath::Abs(V) > 0.6f)
+				{
+					bArmed = false;
+					P->MenuNav(K == EKeys::Gamepad_LeftX ? (V > 0.0f ? EUiNav::Right : EUiNav::Left) : (V > 0.0f ? EUiNav::Up : EUiNav::Down));
+				}
+				else if (FMath::Abs(V) < 0.3f)
+				{
+					bArmed = true;
+				}
+			}
 		}
 		return false;
 	}
@@ -205,8 +287,10 @@ void ABakunawaPlayerController::PlayerTick(float Dt)
 	bMenu = G && G->Mode == EPlayMode::Menu;
 	// a story page turns on Space / Enter or a click (once per frame, on every path: the presses never carry over)
 	const bool bTurn = G && G->PageUp()
-		&& PageIn.TakeTurn(G->Lines.Shown.T, WasInputKeyJustPressed(EKeys::SpaceBar) || WasInputKeyJustPressed(EKeys::Enter));
+		&& PageIn.TakeTurn(G->Lines.Shown.T, WasInputKeyJustPressed(EKeys::SpaceBar) || WasInputKeyJustPressed(EKeys::Enter) || bPadA);
 	PageIn.Presses.Reset();
+	const bool bA = bPadA;   // A this frame (consumed on every path)
+	bPadA = false;
 	ABakunawaHUD* Hd = Cast<ABakunawaHUD>(GetHUD());
 	bUiOpen = G && Hd && (Hd->bPauseOpen || Hd->bSettingsOpen);
 	if (bUiOpen)
@@ -237,6 +321,17 @@ void ABakunawaPlayerController::PlayerTick(float Dt)
 		{
 			ReleaseMouse();   // the menu is clicked, not looked around
 		}
+		if (MenuStep != 0)
+		{
+			const int32 N = Hd ? Hd->MenuButtons() : 2;
+			MenuSel = MenuSel < 0 ? 0 : ((MenuSel + MenuStep) % N + N) % N;
+			MenuStep = 0;
+		}
+		if (bMenuEnter && MenuKey < 0)
+		{
+			MenuKey = FMath::Max(MenuSel, 0);
+		}
+		bMenuEnter = false;
 		int32 Pick = MenuKey;
 		if (Pick < 0 && bMenuClick)
 		{
@@ -279,7 +374,7 @@ void ABakunawaPlayerController::PlayerTick(float Dt)
 	}
 	if (bAwaitMenu)
 	{
-		const bool bGo = bMenuClick || WasInputKeyJustPressed(EKeys::Enter);
+		const bool bGo = bMenuClick || WasInputKeyJustPressed(EKeys::Enter) || bA;
 		bMenuClick = bWantRestart = bWantCapture = false;
 		HitPresses.Reset();
 		if (bGo)
@@ -343,16 +438,26 @@ void ABakunawaPlayerController::PlayerTick(float Dt)
 		// mouse look (Godot: 0.0025 rad per pixel; screen y grows downwards)
 		K->CamYaw -= MouseDelta.X * 0.0025f;
 		K->CamPitch = FMath::Clamp(K->CamPitch - MouseDelta.Y * 0.0025f, -1.1f, 0.35f);
+		// the right stick: 180 deg/s at full tilt across, 110 deg/s up and down (dead zone 0.2)
+		const auto Dead = [](FVector2D V) { const float L = float(V.Size()); return L < 0.2f ? FVector2D::ZeroVector : V * ((L - 0.2f) / 0.8f / L); };
+		const FVector2D Look = Dead(PadLook);
+		K->CamYaw -= Look.X * PI * Dt;
+		K->CamPitch = FMath::Clamp(K->CamPitch + Look.Y * 0.6f * PI * Dt, -1.1f, 0.35f);
+		const bool bPad = Device == EDevice::Pad;
+		if (bPad && bShowMouseCursor)
+		{
+			SetShowMouseCursor(false);   // a pad player plays without the mouse: no cursor in the middle of the view
+		}
 		const bool bFocus = IsMouseCaptured();
 		const float Right = bFocus ? (IsInputKeyDown(EKeys::D) || IsInputKeyDown(EKeys::Right) ? 1.0f : 0.0f) - (IsInputKeyDown(EKeys::A) || IsInputKeyDown(EKeys::Left) ? 1.0f : 0.0f) : 0.0f;
 		const float Fwd = bFocus ? (IsInputKeyDown(EKeys::W) || IsInputKeyDown(EKeys::Up) ? 1.0f : 0.0f) - (IsInputKeyDown(EKeys::S) || IsInputKeyDown(EKeys::Down) ? 1.0f : 0.0f) : 0.0f;
-		FVector2D Move(Right, Fwd);
+		FVector2D Move = FVector2D(Right, Fwd) + Dead(PadMove);
 		if (Move.Size() > 1.0f)
 		{
 			Move.Normalize();
 		}
 		K->MoveInput = Move;
-		if (bFocus && WasInputKeyJustPressed(EKeys::SpaceBar) && !G->PullNear(K))
+		if (((bFocus && WasInputKeyJustPressed(EKeys::SpaceBar)) || bA) && !G->PullNear(K))
 		{
 			K->bJumpPressed = true;   // Space pulls a kid in the sea within reach, else jumps
 		}
@@ -501,4 +606,16 @@ void ABakunawaPlayerController::TickUi(ABakunawaGame* G, ABakunawaHUD* Hd)
 	MouseDelta = FVector2D::ZeroVector;
 	bWantPause = bWantRelease = bWantCapture = bWantRestart = bWantSettings = false;
 	OffsetSteps = 0;
+}
+
+void ABakunawaPlayerController::MenuNav(EUiNav N)
+{
+	if (bUiOpen)
+	{
+		Nav.Add(N);
+	}
+	else if (bMenu && (N == EUiNav::Up || N == EUiNav::Down))
+	{
+		MenuStep += N == EUiNav::Up ? -1 : 1;
+	}
 }

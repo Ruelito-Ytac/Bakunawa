@@ -7,6 +7,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Dialogue.h"
 #include "MenuUi.h"
+#include "Glyphs.h"
 #include "BakunawaPlayerController.generated.h"
 
 class FBakunawaInput;
@@ -47,6 +48,16 @@ public:
 	bool bWantPause = false;      // Esc while playing
 	bool bWantSettings = false;   // S (or the gear) on the title menu
 	TArray<EUiNav> Nav;
+	// the pad (UI pass Task 11): the last device used names the buttons; the sticks are read here, not by PlayerInput
+	EDevice Device = EDevice::KeyboardMouse;
+	FVector2D PadMove = FVector2D::ZeroVector, PadLook = FVector2D::ZeroVector;
+	bool bPadA = false;          // A in play: jump / pull, turn a page, leave the unlock card
+	bool bMenuEnter = false;     // Enter / A on the title menu: the item picked with the D-pad (else the first)
+	int32 MenuStep = 0;          // D-pad / stick steps on the title menu
+	int32 MenuSel = -1;          // the title menu item picked with keys or a pad (-1: the mouse decides)
+	bool bStickArmedX = true, bStickArmedY = true;
+	/** A stick or D-pad step in a menu. */
+	void MenuNav(EUiNav N);
 
 private:
 	ABakunawaGame* Game() const;

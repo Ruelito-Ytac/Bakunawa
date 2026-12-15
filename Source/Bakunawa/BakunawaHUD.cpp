@@ -6,6 +6,8 @@
 #include "Story.h"
 #include "UiKit.h"
 #include "HudLogic.h"
+#include "Glyphs.h"
+#include "BakunawaPlayerController.h"
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Font.h"
@@ -211,6 +213,18 @@ void ABakunawaHUD::DrawHUD()
 		bShotUiRead = true;
 		FParse::Value(FCommandLine::Get(), TEXT("-OpenUi="), ShotUi);
 	}
+	{
+		const ABakunawaGame* Gm = GameNow();
+		const ABakunawaPlayerController* Pc = Cast<ABakunawaPlayerController>(PlayerOwner);
+		Dev = Glyphs::Effective(Gm ? Gm->Prefs.Prompts : EPrompts::Auto, Pc ? Pc->Device : EDevice::KeyboardMouse);
+		if (Dev == EDevice::Pad)
+		{
+			for (FString* S : { &Prompt, &Objective, &BannerT.Text, &PopT.Text, &EndBody, &CardSmall })
+			{
+				*S = Glyphs::ForDevice(*S, Dev);
+			}
+		}
+	}
 	DrawScreen(W, H, Dt);
 	if (bSettingsOpen || ShotUi == TEXT("settings"))
 	{
@@ -262,8 +276,9 @@ void ABakunawaHUD::DrawScreen(float W, float H, float Dt)
 		const FString Lbl = TEXT("Ihinto · Pause");
 		const float Ts = 15.0f, Cs = 26.0f, Tw = TextW(Lbl, Ts);
 		const float Cy = float(MenuBox.GetCenter().Y);
-		const float Kx = float(MenuBox.Max.X) - Tw - 8.0f - ChipW(TEXT("ESC"), Cs);
-		Chip(TEXT("ESC"), Kx, Cy, Cs, 0.85f);
+		const FString PauseKey = Glyphs::Words(EAction::Pause, Dev);
+		const float Kx = float(MenuBox.Max.X) - Tw - 8.0f - ChipW(PauseKey, Cs);
+		Chip(PauseKey, Kx, Cy, Cs, 0.85f);
 		Text(Lbl, float(MenuBox.Max.X) - Tw, Cy - Ts * 0.66f, Tw + 4.0f, Ts, WithA(WARM, 0.8f), EAlign::Left);
 	}
 
@@ -645,6 +660,10 @@ void ABakunawaHUD::DrawMenu(float W, float H)
 		{
 			Hover = MenuHit(FVector2D(Mx, My));
 		}
+		if (const ABakunawaPlayerController* Pc = Cast<ABakunawaPlayerController>(PlayerOwner))
+		{
+			Hover = Pc->MenuSel >= 0 ? Pc->MenuSel : Hover;   // picked with the arrows / D-pad
+		}
 	}
 	for (int32 I = 0; I < MenuItems.Num() && I < 5; ++I)
 	{
@@ -665,7 +684,10 @@ void ABakunawaHUD::DrawMenu(float W, float H)
 			const FLinearColor Ink = bHot ? FLinearColor::White : It.bEnabled ? WARM : FLinearColor(0.66f, 0.66f, 0.7f);
 			Text(It.Title, R.Min.X, R.Min.Y + 7.0f, S.X, 23, bHot ? GOLD : Ink, EAlign::Center, 1.0f, true, EFace::Title);
 			Text(It.Sub, R.Min.X, R.Min.Y + 38.0f, S.X, 14, WithA(Ink, It.bEnabled ? 0.85f : 0.7f), EAlign::Center);
-			Chip(FString::Printf(TEXT("%d"), I + 1), R.Max.X - 52.0f, R.Min.Y + S.Y * 0.5f, 30.0f, It.bEnabled ? 1.0f : 0.45f);
+			if (Dev != EDevice::Pad)
+			{
+				Chip(FString::Printf(TEXT("%d"), I + 1), R.Max.X - 52.0f, R.Min.Y + S.Y * 0.5f, 30.0f, It.bEnabled ? 1.0f : 0.45f);   // a pad picks with the D-pad
+			}
 			if (!It.bEnabled)
 			{
 				Padlock(R.Min.X + 24.0f, R.Min.Y + 21.0f, FLinearColor(0.75f, 0.75f, 0.78f, 0.85f));
@@ -695,7 +717,14 @@ void ABakunawaHUD::DrawMenu(float W, float H)
 		Sprite(TEXT("IconGear"), G.GetCenter(), G.GetSize(), bGearHot ? FLinearColor::White : FLinearColor(0.85f, 0.85f, 0.85f, 1.0f));
 		Text(TEXT("Mga Setting"), float(G.Min.X) - 90.0f, float(G.Max.Y) + 2.0f, float(G.GetSize().X) + 180.0f, 13, WithA(WARM, 0.75f), EAlign::Center);
 	}
-	KeyHints({ { TEXT("1"), TEXT("Kabanata 0") }, { TEXT("2"), TEXT("Bantay Buwan") }, { TEXT("S"), TEXT("Mga Setting · Settings") } }, W * 0.5f, H - 46.0f);
+	if (Dev == EDevice::Pad)
+	{
+		KeyHints({ { TEXT("A"), TEXT("Piliin · Select") }, { TEXT("Y"), TEXT("Mga Setting · Settings") } }, W * 0.5f, H - 46.0f);
+	}
+	else
+	{
+		KeyHints({ { TEXT("1"), TEXT("Kabanata 0") }, { TEXT("2"), TEXT("Bantay Buwan") }, { TEXT("S"), TEXT("Mga Setting · Settings") } }, W * 0.5f, H - 46.0f);
+	}
 }
 
 void ABakunawaHUD::TickStory(float Dt)
@@ -753,9 +782,12 @@ void ABakunawaHUD::DrawMarker(float W, float H)
 			{
 				const float Pulse = 0.5f + 0.5f * FMath::Sin(Now * 8.0f);
 				const float Ts = 26.0f + 4.0f * Pulse, Cs = 30.0f;
-				const float Tw = TextW(Dist, Ts, EFace::Title), X0 = C.X - (Cs * 0.8f + 8.0f + Tw) * 0.5f;
-				const float Cw = Chip(TEXT("CLICK"), X0, C.Y + 40.0f + Ts * 0.65f, Cs, 1.0f);
-				Text(Dist, X0 + Cw + 8.0f, C.Y + 40.0f, Tw + 8.0f, Ts, GOLD, EAlign::Left, 1.0f, true, EFace::Title);
+				const bool bPadNow = Dev == EDevice::Pad;
+				const FString Key = bPadNow ? TEXT("X") : TEXT("CLICK");
+				const FString Say = bPadNow ? TEXT("PALO!") : Dist;   // the pad: "strike!" (a pot, the bell, a door)
+				const float Tw = TextW(Say, Ts, EFace::Title), X0 = C.X - (ChipW(Key, Cs) + 8.0f + Tw) * 0.5f;
+				const float Cw = Chip(Key, X0, C.Y + 40.0f + Ts * 0.65f, Cs, 1.0f);
+				Text(Say, X0 + Cw + 8.0f, C.Y + 40.0f, Tw + 8.0f, Ts, GOLD, EAlign::Left, 1.0f, true, EFace::Title);
 			}
 			else if (Game->Player)
 			{
@@ -1048,8 +1080,27 @@ void ABakunawaHUD::CardWords(const FString& Big, const FString& Small, float Y, 
 	Text(Small, 0, Ry + 12.0f, W, 26, WithA(WARM, 0.9f), EAlign::Center, A, true, EFace::Italic);
 }
 
+int32 ABakunawaHUD::MenuButtons() const
+{
+	int32 N = 0;
+	for (const Menu::FItem& It : MenuItems)
+	{
+		N += It.bCard ? 0 : 1;
+	}
+	return FMath::Max(N, 1);
+}
+
 float ABakunawaHUD::ChipW(const FString& Key, float Size) const
 {
+	const FString Kit = Glyphs::ChipKit(Key, Dev);
+	if (Kit == TEXT("PadRound"))
+	{
+		return Size;
+	}
+	if (Kit == TEXT("PadTrigger"))
+	{
+		return FMath::Max(Size * 1.3f, TextW(Key, Size * 0.42f) + Size * 0.8f);
+	}
 	return Key == TEXT("CLICK") || Key == TEXT("LMB") ? Size * 0.78f : FMath::Max(Size, TextW(Key, Size * 0.5f) + Size * 0.55f);
 }
 
@@ -1097,7 +1148,7 @@ void ABakunawaHUD::DrawPause(float W, float H)
 		}
 		Text(Items[I], R.Min.X + 22.0f, R.Min.Y + (S.Y - 21.0f * 1.3f) * 0.5f, S.X - 40.0f, 21.0f, bOn ? FLinearColor::White : WARM, EAlign::Left);
 	}
-	KeyHints({ { TEXT("ESC"), TEXT("Ituloy · Resume") }, { TEXT("ENTER"), TEXT("Piliin · Select") } }, 75.0f + 200.0f, H - 70.0f);
+	KeyHints({ { Glyphs::Words(EAction::Back, Dev), TEXT("Ituloy · Resume") }, { Glyphs::Words(EAction::Select, Dev), TEXT("Piliin · Select") } }, 75.0f + 200.0f, H - 70.0f);
 }
 
 void ABakunawaHUD::DrawSettings(float W, float H)
@@ -1193,7 +1244,7 @@ void ABakunawaHUD::DrawSettings(float W, float H)
 			: FString(TEXT("Test tap: pumalo sa kumpas · tap J / click on the drum's beat"));
 		Text(Line, float(P.Min.X), float(P.Max.Y) - 128.0f, float(P.GetSize().X), 16.0f, WithA(WARM, 0.85f), EAlign::Center);
 	}
-	KeyHints({ { TEXT("ESC"), TEXT("Bumalik · Back") }, { TEXT("ENTER"), TEXT("Piliin · Select") }, { TEXT("‹"), TEXT("") }, { TEXT("›"), TEXT("Baguhin · Change") } }, Cx, float(P.Max.Y) - 82.0f);
+	KeyHints({ { Glyphs::Words(EAction::Back, Dev), TEXT("Bumalik · Back") }, { Glyphs::Words(EAction::Select, Dev), TEXT("Piliin · Select") }, { TEXT("‹"), TEXT("") }, { TEXT("›"), TEXT("Baguhin · Change") } }, Cx, float(P.Max.Y) - 82.0f);
 }
 
 ABakunawaGame* ABakunawaHUD::GameNow() const
@@ -1272,6 +1323,15 @@ void ABakunawaHUD::DrawTracker(float W, float H)
 
 float ABakunawaHUD::Chip(const FString& Key, float X, float Cy, float Size, float Alpha)
 {
+	const FString Kit = Glyphs::ChipKit(Key, Dev);
+	if (Kit == TEXT("PadRound") || Kit == TEXT("PadTrigger"))
+	{
+		const float Pw = ChipW(Key, Size);
+		const float Ks = Size * (Key.Len() > 2 ? 0.42f : 0.48f);
+		Sprite(*Kit, FVector2D(X + Pw * 0.5f, Cy), FVector2D(Pw * 1.08f, Size * 1.08f), FLinearColor(1, 1, 1, Alpha));
+		Text(Key, X, Cy - Ks * 0.7f, Pw, Ks, WARM, EAlign::Center, Alpha, false);
+		return Pw;
+	}
 	if (Key == TEXT("CLICK") || Key == TEXT("LMB"))
 	{
 		const float Mw = Size * 0.78f;
@@ -1297,7 +1357,7 @@ void ABakunawaHUD::DrawPrompt(float W, float H)
 	float ChipsW = 0.0f;
 	for (const FString& K : Keys)
 	{
-		ChipsW += (K == TEXT("CLICK") || K == TEXT("LMB") ? ChipS * 0.78f : FMath::Max(ChipS, TextW(K, ChipS * 0.5f) + ChipS * 0.55f)) + Gap;
+		ChipsW += ChipW(K, ChipS) + Gap;
 	}
 	const float Tw = TextW(Rest, S);
 	const float Pw = PadX * 2.0f + ChipsW + (Keys.Num() > 0 ? 4.0f : 0.0f) + Tw;
