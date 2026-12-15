@@ -46,4 +46,9 @@ namespace HudLogic
 
 	/** The judge word without its timing: "PERFECT  +12 ms" gives "PERFECT" (the ms shows only in Settings' test tap). */
 	FString JudgeWord(const FString& Judged);
+
+	/** The top of the night screen (design units): the quest tracker top left, its Gising row under it, the boss bar
+	 *  centred (narrower on a narrow screen), the menu hint top right. None overlap, all inside [16, W - 16]. */
+	struct FTopLayout { FBox2D Tracker, Boss, Gising, Menu; };
+	FTopLayout TopLayout(float W);
 }

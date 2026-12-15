@@ -29,7 +29,12 @@ public:
 
 	float Eaten = 0.0f;
 	float CallMeter = 0.0f;
-	FString Info;
+	FString Info;   // the night's stats as text (kept for logs; the HUD draws the fields below)
+	int32 Awake = -1, AwakeOf = 0, Frozen = 0;   // villagers awake / all / frozen in the dark (Awake -1: not a night)
+	float EclipseSec = -1.0f;                    // time since the eclipse began (-1: not yet)
+	/** A drum wave landed: the boss bar flashes (Strength 0..1) and fades over 0.4 s. The game calls it a few
+	 *  times a second at most. */
+	void PulseMoon(float Strength);
 	FString Corner;
 	FString Prompt;
 	bool bCallActive = false;
@@ -122,6 +127,19 @@ private:
 	/** The quest tracker, top left: diamond + small-caps title, the English objective with its gold count, the
 	 *  Tagalog in italics, on a fading night gradient with a brass edge. Hidden during THE CALL and the end. */
 	void DrawTracker(float W, float H);
+	/** The night's boss bar, top centre: BAKUNAWA, the moon's light eaten from the right, Buwan % and the eclipse time. */
+	void DrawBoss(float W, float H, float Dt);
+	/** IBALIK, bottom right: the bell in a brass ring that fills clockwise; when full it glows and says THE CALL. */
+	void DrawIbalik(float W, float H);
+	/** A banner as a band in its own hue across the upper middle, fading at both ends, with the WarnEnd ornaments. */
+	void DrawBanner(float W, float H);
+	/** A pop as a toast on the left under the tracker, with an edge in its colour. */
+	void DrawToast(float W, float H);
+	/** Three pieces of a kit picture across Dest: the end caps keep CapPx of the picture (CapDest wide), the middle stretches. */
+	void Bar3(const TCHAR* Kit, const FBox2D& Dest, float CapPx, float CapDest, float Alpha);
+	/** A ring segment from R0 to R1, clockwise from twelve o'clock, Frac of the way round. */
+	void Arc(FVector2D C, float R0, float R1, float Frac, const FLinearColor& Col);
+	float MoonFlash = 0.0f;
 	FBox2D TrackerBox = FBox2D(ForceInit);   // where the tracker was last drawn (design units): world tags keep out
 	/** The bottom prompt: a night pill, glyph chips for the keys it starts with, then the words. */
 	void DrawPrompt(float W, float H);

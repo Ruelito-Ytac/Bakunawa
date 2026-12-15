@@ -73,6 +73,7 @@ UFont* ABakunawaHUD::FontFor(EFace Face) const
 void ABakunawaHUD::Judge(const FString& S, const FLinearColor& Col) { JudgeT = { S, Col, 0.6f }; }
 void ABakunawaHUD::Banner(const FString& S, const FLinearColor& Col, float Dur) { BannerT = { S, Col, Dur }; }
 void ABakunawaHUD::Pop(const FString& S, const FLinearColor& Col) { PopT = { S, Col, 1.4f }; }
+void ABakunawaHUD::PulseMoon(float Strength) { MoonFlash = FMath::Max(MoonFlash, FMath::Clamp(Strength, 0.0f, 1.0f)); }
 
 void ABakunawaHUD::ShowEnd(const FString& Title, const FString& Body)
 {
@@ -231,28 +232,20 @@ void ABakunawaHUD::DrawHUD()
 
 	DrawLabels();
 
-	if (!bStory)
+	// the night: the boss bar top centre and IBALIK bottom right (the tracker carries the Gising row)
+	MoonFlash = FMath::Max(0.0f, MoonFlash - Dt / 0.4f);
+	const ABakunawaGame* Game = GameNow();
+	if (Game && (Game->Mode == EPlayMode::Night || Game->Mode == EPlayMode::Match))
 	{
-	// moon bar
-	const float Bw = 360.0f;
-	Rect(24, 38, Bw, 18, FLinearColor(0, 0, 0, 0.55f));
-	Rect(24, 38, Bw * (1.0f - Eaten), 18, FMath::Lerp(FLinearColor(1.0f, 0.95f, 0.78f), FLinearColor(0.85f, 0.12f, 0.08f), Eaten));
-	Frame(24, 38, Bw, 18, FLinearColor(1, 1, 1, 0.7f), 2);
-	// ibalik bar
-	Rect(24, 88, Bw, 14, FLinearColor(0, 0, 0, 0.55f));
-	float Glow = 1.0f;
-	if (CallMeter >= 1.0f)
-	{
-		Glow = 0.75f + 0.25f * FMath::Sin(FPlatformTime::Seconds() * 12.0);
+		DrawBoss(W, H, Dt);
+		if (!bEnded)
+		{
+			DrawIbalik(W, H);
+		}
 	}
-	Rect(24, 88, Bw * FMath::Clamp(CallMeter, 0.0f, 1.0f), 14, FLinearColor(1.0f * Glow, 0.78f * Glow, 0.25f * Glow, Glow));
-	Frame(24, 88, Bw, 14, FLinearColor(1, 0.9f, 0.6f, 0.7f), 2);
-
-	Text(FString::Printf(TEXT("MOON  %d%%   (all eaten = you lose)"), FMath::RoundToInt((1.0f - Eaten) * 100.0f)), 24, 12, 600, 18, FLinearColor::White, EAlign::Left);
-	Text(FString::Printf(TEXT("IBALIK  %d%%   (full = THE CALL)"), FMath::FloorToInt(CallMeter * 100.0f)), 24, 62, 600, 18, FLinearColor::White, EAlign::Left);
-	Text(Info, 24, 112, W * 0.5f, 20, FLinearColor::White, EAlign::Left);
-	}
-	Text(Corner, W * 0.5f - 24, 18, W * 0.5f, 16, FLinearColor::White, EAlign::Right);
+	// the keys hint, small, top right (Task 10 makes it the menu hint)
+	const FBox2D MenuBox = HudLogic::TopLayout(W).Menu;
+	Text(Corner, float(MenuBox.Min.X) - 200.0f, float(MenuBox.Min.Y), float(MenuBox.GetSize().X) + 200.0f, 14, WithA(WARM, 0.7f), EAlign::Right);
 
 	if (bEnded)
 	{
@@ -263,8 +256,7 @@ void ABakunawaHUD::DrawHUD()
 		return;
 	}
 
-	Text(BannerT.Text, 0, 150, W, 28, BannerT.Color, EAlign::Center, FMath::Clamp(BannerT.T / 0.6f, 0.0f, 1.0f));
-	Text(PopT.Text, 0, 196, W, 34, PopT.Color, EAlign::Center, FMath::Clamp(PopT.T / 0.4f, 0.0f, 1.0f));
+	DrawBanner(W, H);
 	DrawPrompt(W, H);
 
 	DrawLane(W, H, Dt);   // THE CALL plays on the lane: its gold notes carry the syllables
@@ -567,11 +559,13 @@ void ABakunawaHUD::DrawLabels()
 			const float Pulse = 1.0f + 0.06f * FMath::Sin(Now * 8.0f + Li);
 			const float Ts = 17.0f * K * Pulse, Th = 30.0f * K * Pulse, Tw = TextW(L.Text, Ts) + 26.0f * K, Ptr = 8.0f * K;
 			const float X = float(P.X) - Tw * 0.5f, Y = float(P.Y) - Ptr - Th;
-			const FLinearColor Red(0.72f, 0.14f, 0.09f, 0.94f * A);
-			Pill(X - 2.0f, Y - 2.0f, Tw + 4.0f, Th + 4.0f, WithA(CREAM, 0.9f * A));
+			// the UI pass: the warning band's deep red with a brass rim, warm text
+			const FLinearColor Red(0.36f, 0.05f, 0.06f, 0.92f * A);
+			Pill(X - 1.5f, Y - 1.5f, Tw + 3.0f, Th + 3.0f, WithA(BRASS, 0.95f * A));
+			Tri(FVector2D(P.X - Ptr - 1.5f, Y + Th), FVector2D(P.X + Ptr + 1.5f, Y + Th), FVector2D(P.X, P.Y + 2.0f), WithA(BRASS, 0.95f * A));
 			Pill(X, Y, Tw, Th, Red);
 			Tri(FVector2D(P.X - Ptr, Y + Th - 1.0f), FVector2D(P.X + Ptr, Y + Th - 1.0f), FVector2D(P.X, P.Y), Red);
-			Text(L.Text, X + 13.0f * K, Y + (Th - Ts * 1.2f) * 0.5f, Tw, Ts, CREAM, EAlign::Left, A, false);
+			Text(L.Text, X + 13.0f * K, Y + (Th - Ts * 1.2f) * 0.5f, Tw, Ts, FLinearColor(1.0f, 0.86f, 0.76f), EAlign::Left, A, false);
 			break;
 		}
 		}
@@ -729,6 +723,7 @@ void ABakunawaHUD::DrawStory(float W, float H, float Dt)
 {
 	// the tracker and the marker show whenever the game sets them (day or night), not during THE CALL
 	DrawTracker(W, H);
+	DrawToast(W, H);   // under the tracker
 	if (bMarker && CardT <= 0.0f && !bCallActive && !bEnded)
 	{
 		DrawMarker(W, H);
@@ -796,6 +791,187 @@ void ABakunawaHUD::Picture(UTexture2D* Tex, const FBox2D& Dest, const FVector2D&
 	Canvas->DrawItem(Tile);
 }
 
+void ABakunawaHUD::Bar3(const TCHAR* Kit, const FBox2D& Dest, float CapPx, float CapDest, float Alpha)
+{
+	UTexture2D* Tex = KitTex(Kit);
+	if (!Tex)
+	{
+		return;
+	}
+	const float Tw = float(Tex->GetSurfaceWidth());
+	const double X0 = Dest.Min.X, X1 = Dest.Max.X, Y0 = Dest.Min.Y, Y1 = Dest.Max.Y;
+	const double C = FMath::Min(double(CapDest), (X1 - X0) * 0.5);
+	const float U = CapPx / Tw;
+	Picture(Tex, FBox2D(FVector2D(X0, Y0), FVector2D(X0 + C, Y1)), FVector2D(0, 0), FVector2D(U, 1), Alpha);
+	Picture(Tex, FBox2D(FVector2D(X0 + C, Y0), FVector2D(X1 - C, Y1)), FVector2D(U, 0), FVector2D(1.0f - U, 1), Alpha);
+	Picture(Tex, FBox2D(FVector2D(X1 - C, Y0), FVector2D(X1, Y1)), FVector2D(1.0f - U, 0), FVector2D(1, 1), Alpha);
+}
+
+void ABakunawaHUD::Arc(FVector2D C, float R0, float R1, float Frac, const FLinearColor& Col)
+{
+	Frac = FMath::Clamp(Frac, 0.0f, 1.0f);
+	if (Frac <= 0.0f)
+	{
+		return;
+	}
+	const int32 N = FMath::Max(2, FMath::CeilToInt(72.0f * Frac));
+	TArray<FCanvasUVTri> Tris;
+	Tris.Reserve(N * 2);
+	for (int32 I = 0; I < N; ++I)
+	{
+		// clockwise from twelve o'clock (screen y points down)
+		const double A0 = -UE_DOUBLE_HALF_PI + UE_DOUBLE_TWO_PI * Frac * I / N, A1 = -UE_DOUBLE_HALF_PI + UE_DOUBLE_TWO_PI * Frac * (I + 1) / N;
+		const FVector2D D0(FMath::Cos(A0), FMath::Sin(A0)), D1(FMath::Cos(A1), FMath::Sin(A1));
+		const FVector2D P00 = (C + D0 * R0) * Ui, P01 = (C + D0 * R1) * Ui, P10 = (C + D1 * R0) * Ui, P11 = (C + D1 * R1) * Ui;
+		FCanvasUVTri T0;
+		T0.V0_Pos = P00; T0.V1_Pos = P01; T0.V2_Pos = P11;
+		T0.V0_Color = T0.V1_Color = T0.V2_Color = Col;
+		FCanvasUVTri T1;
+		T1.V0_Pos = P00; T1.V1_Pos = P11; T1.V2_Pos = P10;
+		T1.V0_Color = T1.V1_Color = T1.V2_Color = Col;
+		Tris.Add(T0);
+		Tris.Add(T1);
+	}
+	FCanvasTriangleItem Item(Tris, GWhiteTexture);
+	Item.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Item);
+}
+
+void ABakunawaHUD::DrawBoss(float W, float H, float Dt)
+{
+	const FBox2D B = HudLogic::TopLayout(W).Boss;
+	const float Cx = float(B.GetCenter().X), Bw = float(B.GetSize().X), Y0 = float(B.Min.Y);
+	// the name in spaced small caps between two gold lines that fade outward
+	const FString Name = TEXT("B A K U N A W A");
+	const float Ns = 16.0f, Nw = TextW(Name, Ns, EFace::Title);
+	Text(Name, Cx - Nw * 0.5f - 10.0f, Y0, Nw + 20.0f, Ns, GOLD, EAlign::Center, 1.0f, true, EFace::Title);
+	const float Ly = Y0 + Ns * 0.72f, Lw = FMath::Min(110.0f, Bw * 0.5f - Nw * 0.5f - 16.0f);
+	Gradient(Cx - Nw * 0.5f - 12.0f - Lw, Ly, Lw, 1.5f, WithA(GOLD, 0.0f), GOLD, false);
+	Gradient(Cx + Nw * 0.5f + 12.0f, Ly, Lw, 1.5f, GOLD, WithA(GOLD, 0.0f), false);
+	// the bar: the serpent's scales under the moon's light, which is eaten from the right
+	const float Fy = Y0 + 25.0f, Fh = 34.0f;
+	const float Cap = 64.0f * Fh / 96.0f;                    // BossFrame's end caps: 64 of its 1024 x 96
+	const float Wx0 = float(B.Min.X) + Cap * 0.92f, Wx1 = float(B.Max.X) - Cap * 0.92f;
+	const float Wy0 = Fy + Fh * 27.0f / 96.0f, Wy1 = Fy + Fh * 73.0f / 96.0f, Wh = Wy1 - Wy0;   // its window
+	Rect(Wx0, Wy0, Wx1 - Wx0, Wh, FLinearColor(0.1f, 0.01f, 0.02f, 0.95f));
+	if (UTexture2D* Scales = KitTex(TEXT("BossEaten")))
+	{
+		Picture(Scales, FBox2D(FVector2D(Wx0, Wy0), FVector2D(Wx1, Wy1)), FVector2D(0, 0), FVector2D((Wx1 - Wx0) / (Wh * 8.0f), 1), 1.0f);
+	}
+	const float Fill = HudLogic::BossFill(Eaten);
+	const float Mw = (Wx1 - Wx0) * Fill;
+	if (Mw > 0.5f)
+	{
+		Gradient(Wx0, Wy0, Mw, Wh, FLinearColor(1.0f, 0.98f, 0.9f), FLinearColor(0.88f, 0.82f, 0.64f), true);
+		if (MoonFlash > 0.0f)
+		{
+			Rect(Wx0, Wy0, Mw, Wh, FLinearColor(1.0f, 1.0f, 1.0f, 0.55f * MoonFlash));   // a drum wave landed
+		}
+		const float Gw = FMath::Min(14.0f, Mw);
+		Gradient(Wx0 + Mw - Gw, Wy0, Gw, Wh, FLinearColor(1.0f, 0.35f, 0.24f, 0.0f), FLinearColor(1.0f, 0.35f, 0.24f, 0.85f), false);
+	}
+	Bar3(TEXT("BossFrame"), FBox2D(FVector2D(B.Min.X, Fy), FVector2D(B.Max.X, Fy + Fh)), 64.0f, Cap, 1.0f);
+	if (MoonFlash > 0.0f)
+	{
+		Gradient(Wx0, Fy + Fh, Wx1 - Wx0, 8.0f, WithA(GOLD, 0.35f * MoonFlash), WithA(GOLD, 0.0f), true);
+	}
+	// "Buwan 93% · Eklipse 0:06"
+	FString Line = FString::Printf(TEXT("Buwan %d%%"), FMath::RoundToInt(Fill * 100.0f));
+	if (EclipseSec >= 0.0f)
+	{
+		const int32 Sec = FMath::FloorToInt(EclipseSec);
+		Line += FString::Printf(TEXT("  ·  Eklipse %d:%02d"), Sec / 60, Sec % 60);
+	}
+	Text(Line, Cx - 200.0f, Fy + Fh + 1.0f, 400.0f, 16.0f, WARM, EAlign::Center);
+}
+
+void ABakunawaHUD::DrawIbalik(float W, float H)
+{
+	const float S = 112.0f;
+	const FVector2D C(W - 100.0f, H - 128.0f);
+	const float Fill = FMath::Clamp(CallMeter, 0.0f, 1.0f);
+	const bool bFull = Fill >= 1.0f;
+	const float Now = GetWorld()->GetTimeSeconds();
+	const float Glow = bFull ? 0.5f + 0.5f * FMath::Sin(Now * 6.0f) : 0.0f;
+	if (bFull)
+	{
+		Disc(C, S * 0.5f + 6.0f + 3.0f * Glow, WithA(GOLD, 0.18f + 0.14f * Glow));
+	}
+	Sprite(TEXT("BellRing"), C, FVector2D(S, S));
+	Arc(C, S * 0.338f, S * 0.452f, Fill, FLinearColor(1.0f, 0.8f, 0.36f, 0.92f));   // the gold fills the ring's band
+	const float E = bFull ? 1.0f : 0.72f;
+	Sprite(TEXT("BellEmblem"), C, FVector2D(S, S) * 0.725f, FLinearColor(E, E, E, 1.0f));
+	if (bFull)
+	{
+		Ring(C, S * 0.5f + 3.0f + 4.0f * Glow, WithA(GOLD, 0.5f + 0.4f * Glow), 3.0f);
+	}
+	const FString Label = bFull ? FString(TEXT("THE CALL")) : FString::Printf(TEXT("IBALIK %d%%"), FMath::FloorToInt(Fill * 100.0f));
+	Text(Label, float(C.X) - 90.0f, float(C.Y) + S * 0.5f + 2.0f, 180.0f, 15.0f, GOLD, EAlign::Center, 1.0f, true, EFace::Title);
+}
+
+void ABakunawaHUD::DrawBanner(float W, float H)
+{
+	if (BannerT.T <= 0.0f || BannerT.Text.IsEmpty())
+	{
+		return;
+	}
+	const float A = FMath::Clamp(BannerT.T / 0.6f, 0.0f, 1.0f);
+	float S = 21.0f;
+	float Tw = TextW(BannerT.Text, S);
+	if (Tw + 220.0f > W - 40.0f)
+	{
+		S *= (W - 260.0f) / Tw;   // a long one shrinks to fit
+		Tw = TextW(BannerT.Text, S);
+	}
+	const float Bh = S * 1.3f + 16.0f, Bw = Tw + 220.0f;
+	const float X = W * 0.5f - Bw * 0.5f, Y = float(HudLogic::TopLayout(W).Boss.Max.Y) + 18.0f;
+	// the band in the banner's own hue (a warning reads red, THE CALL gold, the sea blue), fading at both ends
+	const FLinearColor Band(BannerT.Color.R * 0.3f, BannerT.Color.G * 0.3f, BannerT.Color.B * 0.3f, 0.85f * A);
+	const float Fade = Bw * 0.22f;
+	Gradient(X, Y, Fade, Bh, WithA(Band, 0.0f), Band, false);
+	Rect(X + Fade, Y, Bw - Fade * 2.0f, Bh, Band);
+	Gradient(X + Bw - Fade, Y, Fade, Bh, Band, WithA(Band, 0.0f), false);
+	if (UTexture2D* Orn = KitTex(TEXT("WarnEnd")))
+	{
+		const float Ow = 84.0f, Oh = 21.0f, Oy = Y + Bh * 0.5f - Oh * 0.5f, Tx0 = W * 0.5f - Tw * 0.5f;
+		Picture(Orn, FBox2D(FVector2D(Tx0 - 12.0f - Ow, Oy), FVector2D(Tx0 - 12.0f, Oy + Oh)), FVector2D(0, 0), FVector2D(1, 1), A);
+		Picture(Orn, FBox2D(FVector2D(Tx0 + Tw + 12.0f, Oy), FVector2D(Tx0 + Tw + 12.0f + Ow, Oy + Oh)), FVector2D(1, 0), FVector2D(0, 1), A);   // mirrored
+	}
+	const FLinearColor Ink = FMath::Lerp(BannerT.Color, FLinearColor::White, 0.5f);
+	Text(BannerT.Text, X, Y + (Bh - S * 1.3f) * 0.5f, Bw, S, Ink, EAlign::Center, A);
+}
+
+void ABakunawaHUD::DrawToast(float W, float H)
+{
+	if (PopT.T <= 0.0f || PopT.Text.IsEmpty())
+	{
+		return;
+	}
+	const float A = FMath::Clamp(PopT.T / 0.4f, 0.0f, 1.0f);
+	const float In = FMath::Clamp((1.4f - PopT.T) / 0.18f, 0.0f, 1.0f);   // slides in from the left
+	// "GISING!  +2 villagers": the shout in the pop's colour, the rest warm
+	FString Head = PopT.Text, Rest;
+	const int32 Sp = PopT.Text.Find(TEXT("  "));
+	if (Sp != INDEX_NONE)
+	{
+		Head = PopT.Text.Left(Sp);
+		Rest = PopT.Text.Mid(Sp).TrimStart();
+	}
+	const float S = 19.0f, Th = 34.0f;
+	const float Hw = TextW(Head, S), Rw = Rest.IsEmpty() ? 0.0f : TextW(Rest, S) + 8.0f;
+	const float Tw = 14.0f + Hw + Rw + 70.0f;
+	const float X = 32.0f - 24.0f * (1.0f - In);
+	const float Y = (TrackerBox.bIsValid ? float(TrackerBox.Max.Y) : 120.0f) + 12.0f;
+	Gradient(X, Y, Tw, Th, WithA(PANEL, 0.82f * A), WithA(PANEL, 0.0f), false);
+	Rect(X, Y, 2.5f, Th, WithA(PopT.Color, A));
+	const float Ty = Y + (Th - S * 1.3f) * 0.5f;
+	Text(Head, X + 14.0f, Ty, Hw + 8.0f, S, FMath::Lerp(PopT.Color, FLinearColor::White, 0.25f), EAlign::Left, A);
+	if (!Rest.IsEmpty())
+	{
+		Text(Rest, X + 14.0f + Hw + 8.0f, Ty, Rw + 8.0f, S, WARM, EAlign::Left, A);
+	}
+}
+
 ABakunawaGame* ABakunawaHUD::GameNow() const
 {
 	for (TActorIterator<ABakunawaGame> It(GetWorld()); It; ++It)
@@ -808,7 +984,7 @@ ABakunawaGame* ABakunawaHUD::GameNow() const
 void ABakunawaHUD::DrawTracker(float W, float H)
 {
 	TrackerBox = FBox2D(ForceInit);
-	if (Objective.IsEmpty() || bCallActive || bEnded)
+	if ((Objective.IsEmpty() && Awake < 0) || bCallActive || bEnded)
 	{
 		return;
 	}
@@ -819,12 +995,19 @@ void ABakunawaHUD::DrawTracker(float W, float H)
 	const float TitleS = 15.0f, EnS = 22.0f, TlS = 16.0f;
 	const float Tx = X0 + PadL + Indent;
 	const float CountW = O.Count.IsEmpty() ? 0.0f : TextW(O.Count, EnS) + 10.0f;
-	const TArray<FString> En = WrapText(O.English, MaxW - CountW, EnS);
-	const TArray<FString> Tl = WrapText(O.Tagalog, MaxW, TlS, EFace::Italic);
+	const TArray<FString> En = O.English.IsEmpty() ? TArray<FString>() : WrapText(O.English, FMath::Max(MaxW - CountW, MaxW * 0.6f), EnS);
+	const TArray<FString> Tl = O.Tagalog.IsEmpty() ? TArray<FString>() : WrapText(O.Tagalog, MaxW, TlS, EFace::Italic);
 	const float TitleY = Y0 + 12.0f;
 	const float EnY = TitleY + (Title.IsEmpty() ? 0.0f : TitleS * 1.3f + 6.0f);
 	const float TlY = EnY + En.Num() * EnS * 1.3f + 2.0f;
-	const float BoxH = TlY + Tl.Num() * TlS * 1.3f + 12.0f - Y0;
+	// the night's Gising row: a house, "Gising", the count in gold, the frozen ones in ice blue
+	const float RowS = 18.0f;
+	const float RowY = TlY + Tl.Num() * TlS * 1.3f + (Tl.Num() > 0 ? 6.0f : 0.0f);
+	const bool bRow = Awake >= 0;
+	const FString RowA = TEXT("Gising"), RowB = FString::Printf(TEXT("%d/%d"), Awake, AwakeOf);
+	const FString RowC = Frozen > 0 ? FString::Printf(TEXT("·  %d nanlalamig"), Frozen) : FString();
+	const float RowW = bRow ? TextW(RowA, RowS) + 8.0f + TextW(RowB, RowS) + (RowC.IsEmpty() ? 0.0f : 12.0f + TextW(RowC, RowS)) : 0.0f;
+	const float BoxH = (bRow ? RowY + RowS * 1.35f + 10.0f : TlY + Tl.Num() * TlS * 1.3f + 12.0f) - Y0;
 	float Wide = TextW(Title, TitleS, EFace::Title);
 	for (int32 I = 0; I < En.Num(); ++I)
 	{
@@ -834,6 +1017,7 @@ void ABakunawaHUD::DrawTracker(float W, float H)
 	{
 		Wide = FMath::Max(Wide, TextW(L, TlS, EFace::Italic));
 	}
+	Wide = FMath::Max(Wide, RowW);
 	const float BoxW = PadL + Indent + Wide + 70.0f;
 	TrackerBox = FBox2D(FVector2D(X0, Y0), FVector2D(X0 + BoxW, Y0 + BoxH));
 	Gradient(X0, Y0, BoxW, BoxH, WithA(PANEL, 0.62f), WithA(PANEL, 0.0f), false);
@@ -849,6 +1033,17 @@ void ABakunawaHUD::DrawTracker(float W, float H)
 		Text(O.Count, Tx + TextW(En.Last(), EnS) + 10.0f, EnY + (En.Num() - 1) * EnS * 1.3f, CountW + 10.0f, EnS, GOLD, EAlign::Left);
 	}
 	Text(FString::Join(Tl, TEXT("\n")), Tx, TlY, MaxW, TlS, WithA(WARM, 0.8f), EAlign::Left, 1.0f, true, EFace::Italic);
+	if (bRow)
+	{
+		Sprite(TEXT("IconHouse"), FVector2D(X0 + PadL + 10.0f, RowY + RowS * 0.62f), FVector2D(24, 24));
+		Text(RowA, Tx, RowY, TextW(RowA, RowS) + 8.0f, RowS, WARM, EAlign::Left);
+		const float Bx = Tx + TextW(RowA, RowS) + 8.0f;
+		Text(RowB, Bx, RowY, TextW(RowB, RowS) + 8.0f, RowS, GOLD, EAlign::Left);
+		if (!RowC.IsEmpty())
+		{
+			Text(RowC, Bx + TextW(RowB, RowS) + 12.0f, RowY, TextW(RowC, RowS) + 8.0f, RowS, FLinearColor(0.62f, 0.82f, 1.0f), EAlign::Left);
+		}
+	}
 }
 
 float ABakunawaHUD::Chip(const FString& Key, float X, float Cy, float Size, float Alpha)
@@ -882,7 +1077,23 @@ void ABakunawaHUD::DrawPrompt(float W, float H)
 	}
 	const float Tw = TextW(Rest, S);
 	const float Pw = PadX * 2.0f + ChipsW + (Keys.Num() > 0 ? 4.0f : 0.0f) + Tw;
-	const float X0 = W * 0.5f - Pw * 0.5f, Y0 = H - 58.0f;
+	if (!bLane && Keys.Num() > 0)
+	{
+		// an interaction (pull, relight): right of the centre, near your kid, on a dark plate with a brass edge that fades
+		// out past the words (a plain hint with no key goes to the bottom pill: it is not about what is in front of you)
+		const float Xi = FMath::Min(W * 0.5f + 70.0f, W - 24.0f - Pw - 40.0f), Yi = H * 0.5f + 40.0f;
+		Rect(Xi, Yi, Pw, Ph, WithA(PANEL, 0.8f));
+		Gradient(Xi + Pw, Yi, 48.0f, Ph, WithA(PANEL, 0.8f), WithA(PANEL, 0.0f), false);
+		Rect(Xi, Yi, 2.5f, Ph, BRASS);
+		float Xk = Xi + PadX;
+		for (const FString& K : Keys)
+		{
+			Xk += Chip(K, Xk, Yi + Ph * 0.5f, ChipS, 1.0f) + Gap;
+		}
+		Text(Rest, Xk + (Keys.Num() > 0 ? 4.0f : 0.0f), Yi + (Ph - S * 1.3f) * 0.5f, Tw + 10.0f, S, WARM, EAlign::Left);
+		return;
+	}
+	const float X0 = W * 0.5f - Pw * 0.5f, Y0 = H - 58.0f;   // the lane's beat hint: under the lane
 	Pill(X0, Y0, Pw, Ph, WithA(PANEL, 0.82f));
 	float X = X0 + PadX;
 	for (const FString& K : Keys)

@@ -453,6 +453,8 @@ void ABakunawaGame::DayHud()
 	H->Eaten = 0.0f;
 	H->CallMeter = 0.0f;
 	H->Info.Empty();
+	H->Awake = -1;
+	H->EclipseSec = -1.0f;
 	H->Objective = Story::Objective(S);
 	H->Corner = FString::Printf(TEXT("Timing offset %+d ms  ( [ / ] )\nEsc = free mouse"), int32(UserOffsetMs));
 	H->bMarker = true;

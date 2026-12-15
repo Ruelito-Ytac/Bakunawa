@@ -1385,6 +1385,10 @@ void ABakunawaGame::UpdateHudFeed()
 		InfoText += FString::Printf(TEXT("\nEclipse %d:%02d"), int32(SinceRise) / 60, int32(SinceRise) % 60);
 	}
 	H->Info = InfoText;
+	H->Awake = AwakeCount();
+	H->AwakeOf = Villagers.Num();
+	H->Frozen = Frozen;
+	H->EclipseSec = State == EMatchState::Bite || State == EMatchState::Call ? float(SinceRise) : -1.0f;
 	H->Corner = FString::Printf(TEXT("Timing offset %+d ms  ( [ / ] )\nEsc = free mouse · R = restart"), int32(UserOffsetMs));
 	H->Prompt = PlayerPrompt();
 }

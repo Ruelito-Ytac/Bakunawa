@@ -39,6 +39,10 @@ namespace HudLogic
 				return FString();
 			}
 			const FString After = S.Mid(C + 2).TrimStartAndEnd();
+			if (After.IsEmpty() || !FChar::IsDigit(After[0]))
+			{
+				return FString();   // a count starts with its number ("4 good hits"); a reason stays in the line
+			}
 			S = S.Left(C).TrimEnd();
 			return After;
 		}
@@ -138,6 +142,19 @@ namespace HudLogic
 	}
 
 	float BossFill(float Eaten) { return FMath::Clamp(1.0f - Eaten, 0.0f, 1.0f); }
+
+	FTopLayout TopLayout(float W)
+	{
+		FTopLayout L;
+		L.Tracker = FBox2D(FVector2D(32.0, 26.0), FVector2D(392.0, 150.0));
+		L.Gising = FBox2D(FVector2D(32.0, 156.0), FVector2D(392.0, 186.0));
+		L.Menu = FBox2D(FVector2D(W - 16.0 - 230.0, 16.0), FVector2D(W - 16.0, 62.0));
+		// the boss bar: centred, at most 525 wide, keeping a 24 gap to the tracker and the menu hint
+		constexpr double Gap = 24.0;
+		const double Half = FMath::Min(262.5, FMath::Min(W * 0.5 - (L.Tracker.Max.X + Gap), (L.Menu.Min.X - Gap) - W * 0.5));
+		L.Boss = FBox2D(FVector2D(W * 0.5 - Half, 14.0), FVector2D(W * 0.5 + Half, 104.0));
+		return L;
+	}
 
 	FString JudgeWord(const FString& Judged)
 	{

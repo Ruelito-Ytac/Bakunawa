@@ -124,6 +124,10 @@ bool FBakunawaUiObjectiveSplitTest::RunTest(const FString&)
 	const FObjective D = SplitObjective(TEXT("Hilahin ang bangka sa kumpas (J / click) · Pull the boat on the beat (J / click)"));
 	TestEqual(TEXT("key hint is not a count"), D.English, FString(TEXT("Pull the boat on the beat (J / click)")));
 	TestTrue(TEXT("key hint: no Count"), D.Count.IsEmpty());
+	// a reason after the colon is not a count: it stays in the line (the GoBell objective wrapped a word a line)
+	const FObjective E = SplitObjective(TEXT("Pumunta sa kampana · Go to the bell: it hits the Bakunawa hardest"));
+	TestEqual(TEXT("a reason: English"), E.English, FString(TEXT("Go to the bell: it hits the Bakunawa hardest")));
+	TestTrue(TEXT("a reason: no Count"), E.Count.IsEmpty());
 	for (int32 I = 0; I <= int32(EStep::Done); ++I)
 	{
 		const FString Obj = Story::Objective(EStep(I));
@@ -259,6 +263,31 @@ bool FBakunawaUiJudgeWordTest::RunTest(const FString&)
 	TestEqual(TEXT("miss"), HudLogic::JudgeWord(TEXT("MISS  +0 ms")), FString(TEXT("MISS")));
 	TestEqual(TEXT("a bare word"), HudLogic::JudgeWord(TEXT("MISS")), FString(TEXT("MISS")));
 	TestEqual(TEXT("empty"), HudLogic::JudgeWord(TEXT("")), FString());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaUiTopLayoutTest, "Bakunawa.UI.TopLayout", UiFlags)
+bool FBakunawaUiTopLayoutTest::RunTest(const FString&)
+{
+	// the night's top row at 4:3, 16:9 and 21:9 (design height 900): nothing overlaps, nothing leaves the screen
+	for (const float W : { 1200.0f, 1600.0f, 2100.0f })
+	{
+		const HudLogic::FTopLayout L = HudLogic::TopLayout(W);
+		const FBox2D Boxes[4] = { L.Tracker, L.Boss, L.Gising, L.Menu };
+		const TCHAR* Names[4] = { TEXT("tracker"), TEXT("boss"), TEXT("gising"), TEXT("menu") };
+		for (int32 I = 0; I < 4; ++I)
+		{
+			TestTrue(FString::Printf(TEXT("W %.0f: %s has a size"), W, Names[I]), Boxes[I].GetSize().X > 40.0 && Boxes[I].GetSize().Y > 16.0);
+			TestTrue(FString::Printf(TEXT("W %.0f: %s inside"), W, Names[I]), Boxes[I].Min.X >= 16.0 && Boxes[I].Max.X <= W - 16.0 && Boxes[I].Min.Y >= 0.0);
+			for (int32 J = I + 1; J < 4; ++J)
+			{
+				TestFalse(FString::Printf(TEXT("W %.0f: %s and %s overlap"), W, Names[I], Names[J]), Boxes[I].Intersect(Boxes[J]));
+			}
+		}
+		TestEqual(FString::Printf(TEXT("W %.0f: boss centred"), W), L.Boss.GetCenter().X, double(W) * 0.5, 0.01);
+		TestTrue(FString::Printf(TEXT("W %.0f: gising under the tracker"), W), L.Gising.Min.Y >= L.Tracker.Max.Y);
+	}
+	TestTrue(TEXT("the boss bar is narrower at 4:3"), HudLogic::TopLayout(1200.0f).Boss.GetSize().X < HudLogic::TopLayout(1600.0f).Boss.GetSize().X);
 	return true;
 }
 
