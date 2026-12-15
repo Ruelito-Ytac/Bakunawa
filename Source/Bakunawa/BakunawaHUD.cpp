@@ -255,7 +255,7 @@ void ABakunawaHUD::DrawScreen(float W, float H, float Dt)
 
 	DrawLabels();
 
-	// the night: the boss bar top centre and IBALIK bottom right (the tracker carries the Gising row)
+	// the night: the Bakunawa's HP top centre, the moon under it (the tracker carries the Gising row)
 	MoonFlash = FMath::Max(0.0f, MoonFlash - Dt / 0.4f);
 	const ABakunawaGame* Game = GameNow();
 	if (Game)
@@ -265,10 +265,6 @@ void ABakunawaHUD::DrawScreen(float W, float H, float Dt)
 	if (Game && (Game->Mode == EPlayMode::Night || Game->Mode == EPlayMode::Match))
 	{
 		DrawBoss(W, H, Dt);
-		if (!bEnded)
-		{
-			DrawIbalik(W, H);
-		}
 	}
 	// the keys hint, small, top right (Task 10 makes it the menu hint)
 	const FBox2D MenuBox = HudLogic::TopLayout(W).Menu;
@@ -940,65 +936,99 @@ void ABakunawaHUD::DrawBoss(float W, float H, float Dt)
 	const float Ly = Y0 + Ns * 0.72f, Lw = FMath::Min(110.0f, Bw * 0.5f - Nw * 0.5f - 16.0f);
 	Gradient(Cx - Nw * 0.5f - 12.0f - Lw, Ly, Lw, 1.5f, WithA(GOLD, 0.0f), GOLD, false);
 	Gradient(Cx + Nw * 0.5f + 12.0f, Ly, Lw, 1.5f, GOLD, WithA(GOLD, 0.0f), false);
-	// the bar: the serpent's scales under the moon's light, which is eaten from the right
+	// the bar: the Bakunawa's HP (IBALIK read the other way), red over its scales; a pale trail shows the last hits
 	const float Fy = Y0 + 25.0f, Fh = 34.0f;
 	const float Cap = 64.0f * Fh / 96.0f;                    // BossFrame's end caps: 64 of its 1024 x 96
 	const float Wx0 = float(B.Min.X) + Cap * 0.92f, Wx1 = float(B.Max.X) - Cap * 0.92f;
 	const float Wy0 = Fy + Fh * 27.0f / 96.0f, Wy1 = Fy + Fh * 73.0f / 96.0f, Wh = Wy1 - Wy0;   // its window
-	Rect(Wx0, Wy0, Wx1 - Wx0, Wh, FLinearColor(0.1f, 0.01f, 0.02f, 0.95f));
-	if (UTexture2D* Scales = KitTex(TEXT("BossEaten")))
+	const float Ww = Wx1 - Wx0;
+	const float Hp = HudLogic::BossHp(CallMeter);
+	HpTrail.Step(Hp, Dt);
+	const float Now = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0f;
+	const bool bTheCall = bCallActive && !bEnded;
+	Rect(Wx0, Wy0, Ww, Wh, FLinearColor(0.012f, 0.004f, 0.008f, 0.95f));
+	const float Tw = Ww * HpTrail.Shown, Mw = Ww * Hp;
+	if (Tw > Mw + 0.5f)
 	{
-		Picture(Scales, FBox2D(FVector2D(Wx0, Wy0), FVector2D(Wx1, Wy1)), FVector2D(0, 0), FVector2D((Wx1 - Wx0) / (Wh * 8.0f), 1), 1.0f);
+		Rect(Wx0 + Mw, Wy0, Tw - Mw, Wh, WithA(UiKit::Srgb(0xf6d9a8), 0.85f));   // the damage trail
 	}
-	const float Fill = HudLogic::BossFill(Eaten);
-	const float Mw = (Wx1 - Wx0) * Fill;
 	if (Mw > 0.5f)
 	{
-		Gradient(Wx0, Wy0, Mw, Wh, FLinearColor(1.0f, 0.98f, 0.9f), FLinearColor(0.88f, 0.82f, 0.64f), true);
+		Gradient(Wx0, Wy0, Mw, Wh, UiKit::Srgb(0xf0604a), UiKit::Srgb(0x9e1c2c), true);
+		if (UTexture2D* Scales = KitTex(TEXT("BossEaten")))
+		{
+			Picture(Scales, FBox2D(FVector2D(Wx0, Wy0), FVector2D(Wx0 + Mw, Wy1)), FVector2D(0, 0), FVector2D(Mw / (Wh * 8.0f), 1), 0.3f);
+		}
+		Gradient(Wx0, Wy0, Mw, Wh * 0.35f, FLinearColor(1.0f, 1.0f, 1.0f, 0.22f), FLinearColor(1.0f, 1.0f, 1.0f, 0.0f), true);   // a sheen
 		if (MoonFlash > 0.0f)
 		{
-			Rect(Wx0, Wy0, Mw, Wh, FLinearColor(1.0f, 1.0f, 1.0f, 0.55f * MoonFlash));   // a drum wave landed
+			Rect(Wx0, Wy0, Mw, Wh, FLinearColor(1.0f, 1.0f, 1.0f, 0.5f * MoonFlash));   // a drum wave landed
 		}
-		const float Gw = FMath::Min(14.0f, Mw);
-		Gradient(Wx0 + Mw - Gw, Wy0, Gw, Wh, FLinearColor(1.0f, 0.35f, 0.24f, 0.0f), FLinearColor(1.0f, 0.35f, 0.24f, 0.85f), false);
+		Rect(Wx0 + Mw - FMath::Min(2.0f, Mw), Wy0, FMath::Min(2.0f, Mw), Wh, UiKit::Srgb(0xffe2b8));   // the fill's bright edge
+	}
+	if (bTheCall)
+	{
+		const float Glow = 0.5f + 0.5f * FMath::Sin(Now * 6.0f);
+		Rect(Wx0, Wy0, Ww, Wh, WithA(FMath::Lerp(GOLD, FLinearColor::White, 0.25f * Glow), 0.55f + 0.35f * Glow));   // 0 HP: THE CALL, the finishing blow
 	}
 	Bar3(TEXT("BossFrame"), FBox2D(FVector2D(B.Min.X, Fy), FVector2D(B.Max.X, Fy + Fh)), 64.0f, Cap, 1.0f);
 	if (MoonFlash > 0.0f)
 	{
-		Gradient(Wx0, Fy + Fh, Wx1 - Wx0, 8.0f, WithA(GOLD, 0.35f * MoonFlash), WithA(GOLD, 0.0f), true);
+		Gradient(Wx0, Fy + Fh, Ww, 8.0f, WithA(GOLD, 0.35f * MoonFlash), WithA(GOLD, 0.0f), true);
 	}
-	// "Buwan 93% · Eklipse 0:06"
+	// under the bar: THE CALL, or the moon ("◐ Buwan 93%  ·  Eklipse 0:06"), red and pulsing when it is nearly gone
+	const float Ty = Fy + Fh + 1.0f, Ts = 16.0f;
+	if (bTheCall)
+	{
+		const float Glow = 0.5f + 0.5f * FMath::Sin(Now * 6.0f);
+		Text(TEXT("ANG TAWAG · THE CALL!"), Cx - 200.0f, Ty, 400.0f, 17.0f, FMath::Lerp(GOLD, FLinearColor::White, 0.3f * Glow), EAlign::Center, 1.0f, true, EFace::Title);
+		return;
+	}
+	const float Fill = HudLogic::BossFill(Eaten);
 	FString Line = FString::Printf(TEXT("Buwan %d%%"), FMath::RoundToInt(Fill * 100.0f));
 	if (EclipseSec >= 0.0f)
 	{
 		const int32 Sec = FMath::FloorToInt(EclipseSec);
 		Line += FString::Printf(TEXT("  ·  Eklipse %d:%02d"), Sec / 60, Sec % 60);
 	}
-	Text(Line, Cx - 200.0f, Fy + Fh + 1.0f, 400.0f, 16.0f, WARM, EAlign::Center);
+	const bool bLow = Fill < 0.3f && EclipseSec >= 0.0f;
+	const float Pulse = bLow ? 0.5f + 0.5f * FMath::Sin(Now * 7.0f) : 0.0f;
+	const FLinearColor Ink = bLow ? FMath::Lerp(UiKit::Srgb(0xff7a5c), UiKit::Srgb(0xffd0c0), Pulse) : WARM;
+	const float LineW = TextW(Line, Ts), R = 8.0f, Gap = 8.0f;
+	const float Lx = Cx - (LineW + R * 2.0f + Gap) * 0.5f;
+	DrawMoonIcon(FVector2D(Lx + R, Ty + Ts * 0.65f), R, Eaten);
+	Text(Line, Lx + R * 2.0f + Gap, Ty, LineW + 8.0f, Ts, Ink, EAlign::Left);
 }
 
-void ABakunawaHUD::DrawIbalik(float W, float H)
+void ABakunawaHUD::DrawMoonIcon(FVector2D C, float R, float EatenNow)
 {
-	const float S = 112.0f;
-	const FVector2D C(W - 100.0f, H - 128.0f);
-	const float Fill = FMath::Clamp(CallMeter, 0.0f, 1.0f);
-	const bool bFull = Fill >= 1.0f;
-	const float Now = GetWorld()->GetTimeSeconds();
-	const float Glow = bFull ? 0.5f + 0.5f * FMath::Sin(Now * 6.0f) : 0.0f;
-	if (bFull)
+	// one design-unit column at a time: the lit moon, with the serpent's dark shadow sliding in from the right
+	const FLinearColor Lit = UiKit::Srgb(0xf3ead2), Dark = WithA(UiKit::Srgb(0x3a1220), 0.95f);
+	Disc(C, R + 1.5f, WithA(UiKit::Srgb(0xf3ead2), 0.18f));   // a faint halo
+	const int32 N = FMath::Max(1, FMath::CeilToInt(R * 2.0f));
+	const float Step = R * 2.0f / float(N);
+	for (int32 I = 0; I < N; ++I)
 	{
-		Disc(C, S * 0.5f + 6.0f + 3.0f * Glow, WithA(GOLD, 0.18f + 0.14f * Glow));
+		const float X = -R + (float(I) + 0.5f) * Step;
+		const float Half = FMath::Sqrt(FMath::Max(0.0f, R * R - X * X));
+		const float S = HudLogic::MoonShadowHalf(X, R, EatenNow);
+		const float Cx = float(C.X) + X - Step * 0.5f;
+		if (S >= Half - 1e-3f)
+		{
+			Rect(Cx, float(C.Y) - Half, Step, Half * 2.0f, Dark);
+			continue;
+		}
+		if (S > 0.0f)
+		{
+			Rect(Cx, float(C.Y) - S, Step, S * 2.0f, Dark);
+			Rect(Cx, float(C.Y) - Half, Step, Half - S, Lit);
+			Rect(Cx, float(C.Y) + S, Step, Half - S, Lit);
+		}
+		else
+		{
+			Rect(Cx, float(C.Y) - Half, Step, Half * 2.0f, Lit);
+		}
 	}
-	Sprite(TEXT("BellRing"), C, FVector2D(S, S));
-	Arc(C, S * 0.338f, S * 0.452f, Fill, FLinearColor(1.0f, 0.8f, 0.36f, 0.92f));   // the gold fills the ring's band
-	const float E = bFull ? 1.0f : 0.72f;
-	Sprite(TEXT("BellEmblem"), C, FVector2D(S, S) * 0.725f, FLinearColor(E, E, E, 1.0f));
-	if (bFull)
-	{
-		Ring(C, S * 0.5f + 3.0f + 4.0f * Glow, WithA(GOLD, 0.5f + 0.4f * Glow), 3.0f);
-	}
-	const FString Label = bFull ? FString(TEXT("THE CALL")) : FString::Printf(TEXT("IBALIK %d%%"), FMath::FloorToInt(Fill * 100.0f));
-	Text(Label, float(C.X) - 90.0f, float(C.Y) + S * 0.5f + 2.0f, 180.0f, 15.0f, GOLD, EAlign::Center, 1.0f, true, EFace::Title);
 }
 
 void ABakunawaHUD::DrawBanner(float W, float H)

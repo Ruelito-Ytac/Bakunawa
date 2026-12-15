@@ -214,4 +214,47 @@ namespace HudLogic
 		// the toast sits under the tracker (12 below, ~32 tall): clear both
 		return Tracker.bIsValid && BandLeft < float(Tracker.Max.X) + 16.0f ? FMath::Max(Under, float(Tracker.Max.Y) + 60.0f) : Under;
 	}
+
+	float BossHp(float CallMeter)
+	{
+		return FMath::Clamp(1.0f - CallMeter, 0.0f, 1.0f);
+	}
+
+	void FHpTrail::Step(float Hp, float Dt)
+	{
+		if (Hp >= Shown)
+		{
+			Shown = Hp;   // a heal (or nothing lost): no trail
+			Hold = 0.0f;
+		}
+		else
+		{
+			if (Hp < LastHp - 1e-6f)
+			{
+				Hold = 0.45f;   // a new hit: the trail waits where the HP was
+			}
+			else
+			{
+				Hold -= Dt;
+			}
+			if (Hold <= 0.0f)
+			{
+				Shown = FMath::Max(Hp, Shown - Dt * FMath::Max(0.35f, (Shown - Hp) * 4.0f));
+			}
+		}
+		LastHp = Hp;
+	}
+
+	float MoonShadowHalf(float X, float R, float Eaten)
+	{
+		// the shadow's centre slides from 2R right of the moon's (just touching) to the moon's own centre
+		const float D = 2.0f * R * (1.0f - FMath::Clamp(Eaten, 0.0f, 1.0f));
+		const float Half = FMath::Sqrt(FMath::Max(0.0f, R * R - X * X));
+		const float Dx = X - D;
+		if (FMath::Abs(Dx) >= R)
+		{
+			return 0.0f;
+		}
+		return FMath::Min(Half, FMath::Sqrt(R * R - Dx * Dx));
+	}
 }

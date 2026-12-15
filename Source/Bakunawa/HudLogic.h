@@ -37,6 +37,20 @@ namespace HudLogic
 
 	/** How full the boss bar is: what is left of the moon, clamp(1 - Eaten, 0, 1). */
 	float BossFill(float Eaten);
+	/** The Bakunawa's HP on the boss bar: what is left before THE CALL (IBALIK's meter read the other way). */
+	float BossHp(float CallMeter);
+	/** The pale "damage trail" behind the HP fill: after a hit it holds a moment, then drains down to the HP;
+	 *  a heal (a failed CALL refills a little) moves it up at once. */
+	struct FHpTrail
+	{
+		float Shown = 1.0f;
+		float Hold = 0.0f;
+		float LastHp = 1.0f;
+		void Step(float Hp, float Dt);
+	};
+	/** The eaten-moon icon, one column at a time: the serpent's shadow (a disc of the moon's radius R that slides in
+	 *  from the right as Eaten goes 0 -> 1) covers this half-height of the column X (-R..R) of the moon; 0 = none. */
+	float MoonShadowHalf(float X, float R, float Eaten);
 	/** The banner's top: under the boss bar, or under the tracker (and its toast) when the banner's band reaches over
 	 *  the tracker (a long banner at 4:3 printed over the tracker's lines). */
 	float BannerY(float BandLeft, const FBox2D& Tracker, float BossBottom);

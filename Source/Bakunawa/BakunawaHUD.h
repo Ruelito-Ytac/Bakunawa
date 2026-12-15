@@ -1,4 +1,4 @@
-// On-screen info (port of hud.gd): MOON + IBALIK bars, the rhythm lane, judgments,
+// On-screen info (port of hud.gd): the Bakunawa's HP bar (the moon under it), the rhythm lane, judgments,
 // banners, the 4 boxes of THE CALL, world labels (Zzz, TORCH OUT, names) and the end screen.
 #pragma once
 
@@ -10,6 +10,7 @@
 #include "UiKit.h"
 #include "MenuUi.h"
 #include "Glyphs.h"
+#include "HudLogic.h"
 #include "BakunawaHUD.generated.h"
 
 class UFont;
@@ -77,7 +78,7 @@ public:
 	/** The menu item under a point in viewport pixels, or -1. */
 	int32 MenuHit(const FVector2D& ScreenPx) const;
 
-	/** Story layer (Chapter 0). bStory = the day: the objective replaces the MOON / IBALIK bars and the counts. */
+	/** Story layer (Chapter 0). bStory = the day: the objective replaces the boss bar and the counts. */
 	bool bStory = false;
 	FString Objective;
 	bool bMarker = false;
@@ -156,8 +157,9 @@ private:
 	void DrawTracker(float W, float H);
 	/** The night's boss bar, top centre: BAKUNAWA, the moon's light eaten from the right, Buwan % and the eclipse time. */
 	void DrawBoss(float W, float H, float Dt);
-	/** IBALIK, bottom right: the bell in a brass ring that fills clockwise; when full it glows and says THE CALL. */
-	void DrawIbalik(float W, float H);
+	/** The eaten-moon icon beside the "Buwan %" line: centre C, radius R. */
+	void DrawMoonIcon(FVector2D C, float R, float Eaten);
+	HudLogic::FHpTrail HpTrail;
 	/** A banner as a band in its own hue across the upper middle, fading at both ends, with the WarnEnd ornaments. */
 	void DrawBanner(float W, float H);
 	/** A pop as a toast on the left under the tracker, with an edge in its colour. */

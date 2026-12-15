@@ -1131,7 +1131,7 @@ void ABakunawaGame::RunState(float Dt)
 		{
 			State = EMatchState::Rise;
 			StateT = 0.0;
-			Banner(TEXT("The Bakunawa rises! Wake the village, fill IBALIK, then lead THE CALL!"), FLinearColor(1.0f, 0.75f, 0.4f), 4.5f);
+			Banner(TEXT("The Bakunawa rises! Wake the village, drum its life away, then lead THE CALL!"), FLinearColor(1.0f, 0.75f, 0.4f), 4.5f);
 			NightTip(ETip::Rise);
 		}
 		break;

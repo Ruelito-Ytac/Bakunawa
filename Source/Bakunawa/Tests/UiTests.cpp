@@ -600,4 +600,52 @@ bool FBakunawaUiSliderSelectTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaUiBossHpTest, "Bakunawa.UI.BossHp", UiFlags)
+bool FBakunawaUiBossHpTest::RunTest(const FString&)
+{
+	using namespace HudLogic;
+	TestEqual(TEXT("full HP before any wave"), BossHp(0.0f), 1.0f);
+	TestEqual(TEXT("IBALIK 43% is 57% HP"), BossHp(0.43f), 0.57f, 1e-5f);
+	TestEqual(TEXT("THE CALL at 0 HP"), BossHp(1.0f), 0.0f);
+	TestEqual(TEXT("clamped above"), BossHp(-0.2f), 1.0f);
+	TestEqual(TEXT("clamped below"), BossHp(1.3f), 0.0f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaUiHpTrailTest, "Bakunawa.UI.HpTrail", UiFlags)
+bool FBakunawaUiHpTrailTest::RunTest(const FString&)
+{
+	HudLogic::FHpTrail T;
+	T.Step(0.8f, 0.1f);
+	TestEqual(TEXT("a hit: the trail holds where the HP was"), T.Shown, 1.0f);
+	for (int32 I = 0; I < 3; ++I) T.Step(0.8f, 0.1f);
+	TestEqual(TEXT("still holding at 0.4 s"), T.Shown, 1.0f);
+	for (int32 I = 0; I < 3; ++I) T.Step(0.8f, 0.1f);
+	TestTrue(TEXT("then it drains"), T.Shown < 1.0f && T.Shown > 0.8f);
+	for (int32 I = 0; I < 30; ++I) T.Step(0.8f, 0.1f);
+	TestEqual(TEXT("and reaches the HP"), T.Shown, 0.8f, 1e-5f);
+	T.Step(0.9f, 0.1f);
+	TestEqual(TEXT("a heal moves it up at once"), T.Shown, 0.9f, 1e-5f);
+	T.Step(0.85f, 0.1f);
+	TestEqual(TEXT("a new hit holds again"), T.Shown, 0.9f, 1e-5f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaUiMoonIconTest, "Bakunawa.UI.MoonIcon", UiFlags)
+bool FBakunawaUiMoonIconTest::RunTest(const FString&)
+{
+	using HudLogic::MoonShadowHalf;
+	const float R = 10.0f;
+	for (float X = -9.5f; X <= 9.5f; X += 1.0f)
+	{
+		const float Half = FMath::Sqrt(R * R - X * X);
+		TestEqual(FString::Printf(TEXT("whole moon: no shadow at %g"), X), MoonShadowHalf(X, R, 0.0f), 0.0f);
+		TestEqual(FString::Printf(TEXT("all eaten: all shadow at %g"), X), MoonShadowHalf(X, R, 1.0f), Half, 1e-3f);
+	}
+	TestTrue(TEXT("half eaten: the right edge is in shadow"), MoonShadowHalf(9.5f, R, 0.5f) > 0.0f);
+	TestEqual(TEXT("half eaten: the left edge is lit"), MoonShadowHalf(-9.5f, R, 0.5f), 0.0f);
+	TestTrue(TEXT("more eaten, more shadow in the middle"), MoonShadowHalf(0.0f, R, 0.8f) > MoonShadowHalf(0.0f, R, 0.6f));
+	return true;
+}
+
 #endif
