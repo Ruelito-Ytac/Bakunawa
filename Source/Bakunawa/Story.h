@@ -35,11 +35,27 @@ public:
 	bool Tick(float Dt, const FStoryIn& In);
 };
 
+/** A story page stops the game for a painted picture and waits to be turned; a corner line shows while you play. */
+enum class ELineKind : uint8 { Corner, Page };
+/** Lola's 6 portraits (StoryArt/Lola_<Face>.png); None = the narrator (the time-of-day cards). */
+enum class ELolaFace : uint8 { None, Smile, Legend, Determined, Alarmed, Joy, Sad, Count };
+/** The story pages' pictures (StoryArt/<Name>.png). */
+enum class EStoryPic : uint8
+{
+	None, Card_Umaga, Card_Hapon, Card_Takipsilim, Beat_PullBangka, Beat_Caloy, Beat_Shadow,
+	Legend_1_SevenMoons, Legend_2_Rises, Legend_3_Swallows, Legend_4_Noise, Legend_5_Together, Legend_6_SpatOut,
+	Night_Eclipse, Night_Win, Night_Lose, Count
+};
+
 struct FLine
 {
 	const TCHAR* Tl;   // Tagalog (shown big)
 	const TCHAR* En;   // English (under it)
-	float Secs;
+	float Secs;        // a corner line shows this long; a headless run turns a page after this long
+	ELineKind Kind = ELineKind::Corner;
+	ELolaFace Face = ELolaFace::Smile;
+	EStoryPic Pic = EStoryPic::None;   // pages only
+	float NotBefore = 0.0f;            // seconds from the step's start (the day) or from the spit (the win)
 };
 
 enum class ETip : uint8 { Rise, Slam, Roar, Tongue, Call, Lost, Win1, Win2, Win3, Count };
@@ -80,6 +96,22 @@ namespace Story
 	FVector LolaAt(EStep S);
 	/** Lola's night tip, said the first time each thing happens. */
 	FLine Tip(ETip T);
+	/** The boat pull's missed-beat line. */
+	FLine MissLine();
+
+	// ---- the story pages' pictures ----
+	constexpr int32 LEGEND_PAGES = 6;
+	/** "Card_Umaga" ...; empty for None. */
+	const TCHAR* PicName(EStoryPic P);
+	/** "/Game/Bakunawa/UI/Story/T_Story_<Name>.T_Story_<Name>"; empty for None. */
+	FString PicPath(EStoryPic P);
+	/** "Lola_Smile" ...; empty for None. */
+	const TCHAR* FaceName(ELolaFace F);
+	FString FacePath(ELolaFace F);
+	/** Legend_k -> k (1..LEGEND_PAGES); any other picture -> 0. */
+	int32 LegendPage(EStoryPic P);
+	/** A card's picture -> its step (whose CardTl / CardEn head the page); any other picture -> EStep::Done. */
+	EStep CardStep(EStoryPic P);
 
 	// ---- the afternoon ----
 	inline const FVector DRUM(0.0, 0.0, 9.5);
@@ -99,11 +131,22 @@ namespace Story
 		uint32 Said = 0;
 		/** True the first time T is asked about, false after. */
 		bool First(ETip T);
+		/** Was T already said? (Does not mark it.) */
+		bool Told(ETip T) const;
 	};
+	/** Lola's tip as said tonight: the serpent's rise is a story page on the first night only (a corner line on a
+	 *  retried night, so the page does not come back on every try). */
+	FLine NightLine(ETip T, int32 NightsLost);
+	/** The night count a restart (R) carries: a night counts once the rise was told. */
+	int32 NightsForRetry(int32 NightsLost, bool bRiseTold);
+	/** The reload's options for another try at the night: "day=%.1f?nights=%d". */
+	FString RetryOptions(float DaySecs, int32 Nights);
 	/** The win: seconds from the spit. The camera tilts up to the moon over TILT_SECS; its spots fade in after. */
 	constexpr float TILT_SECS = 3.0f;
 	constexpr float SPOTS_FROM = 1.5f;
 	constexpr float SPOTS_SECS = 4.0f;
+	/** Lola's two win pages wait for the moon's spots to fade in (seconds from the spit). */
+	constexpr float WIN_PAGES_AT = SPOTS_FROM + SPOTS_SECS;
 	/** 0..1, eased. */
 	float TiltAt(float T);
 	/** 0..1. */

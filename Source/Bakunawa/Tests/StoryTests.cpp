@@ -500,4 +500,163 @@ bool FBakunawaStoryReviewFixes::RunTest(const FString&)
 	return true;
 }
 
+// The storybook dialogue (spec 2026-12-15-story-dialogue-design.md section 1): every line says whether it is a story
+// page or a corner line, which of Lola's 6 faces shows with it, and which picture a page uses.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaStoryLineKinds, "Bakunawa.Story.LineKinds", StoryFlags)
+bool FBakunawaStoryLineKinds::RunTest(const FString&)
+{
+	using K = ELineKind;
+	using F = ELolaFace;
+	using P = EStoryPic;
+	struct FWant { EStep S; int32 I; K Kind; F Face; P Pic; float NotBefore; };
+	const FWant Want[] = {
+		{ EStep::MorningCard, 0, K::Page, F::None, P::Card_Umaga, 0.0f },
+		{ EStep::FindLola, 0, K::Corner, F::Smile, P::None, 0.0f },
+		{ EStep::PullBangka, 0, K::Page, F::Determined, P::Beat_PullBangka, 0.0f },
+		{ EStep::PullBangka, 1, K::Page, F::Determined, P::Beat_PullBangka, 0.0f },
+		{ EStep::PullBangka, 2, K::Page, F::Determined, P::Beat_PullBangka, 0.0f },
+		{ EStep::Legend, 0, K::Page, F::Legend, P::Legend_1_SevenMoons, 0.0f },
+		{ EStep::Legend, 1, K::Page, F::Legend, P::Legend_2_Rises, 0.0f },
+		{ EStep::Legend, 2, K::Page, F::Legend, P::Legend_3_Swallows, 0.0f },
+		{ EStep::Legend, 3, K::Page, F::Legend, P::Legend_4_Noise, 0.0f },
+		{ EStep::Legend, 4, K::Page, F::Legend, P::Legend_5_Together, 0.0f },
+		{ EStep::Legend, 5, K::Page, F::Legend, P::Legend_6_SpatOut, 0.0f },
+		{ EStep::AfternoonCard, 0, K::Page, F::None, P::Card_Hapon, 0.0f },
+		{ EStep::TakePot, 0, K::Corner, F::Determined, P::None, 0.0f },
+		{ EStep::TakePot, 1, K::Corner, F::Determined, P::None, 0.0f },
+		{ EStep::DrumAlong, 0, K::Corner, F::Smile, P::None, 0.0f },
+		{ EStep::DrumAlong, 1, K::Corner, F::Smile, P::None, 0.0f },
+		{ EStep::Bell, 0, K::Corner, F::Smile, P::None, 0.0f },
+		{ EStep::Bell, 1, K::Corner, F::Smile, P::None, 0.0f },
+		{ EStep::Wake, 0, K::Corner, F::Smile, P::None, 0.0f },
+		{ EStep::Wake, 1, K::Corner, F::Smile, P::None, 0.0f },
+		{ EStep::Torch, 0, K::Corner, F::Alarmed, P::None, 0.0f },
+		{ EStep::Torch, 1, K::Corner, F::Alarmed, P::None, 0.0f },
+		{ EStep::PullCaloy, 0, K::Page, F::Alarmed, P::Beat_Caloy, 0.0f },
+		{ EStep::PullCaloy, 1, K::Page, F::Alarmed, P::Beat_Caloy, 0.0f },
+		{ EStep::Shadow, 0, K::Corner, F::Alarmed, P::None, 0.0f },
+		{ EStep::Shadow, 1, K::Page, F::Alarmed, P::Beat_Shadow, Story::SHADOW_SECS },
+		{ EStep::Shadow, 2, K::Page, F::Determined, P::Beat_Shadow, Story::SHADOW_SECS },
+		{ EStep::DuskCard, 0, K::Page, F::None, P::Card_Takipsilim, 0.0f },
+	};
+	auto Same = [this](const FLine& L, K Kind, F Face, P Pic, float NotBefore, const FString& Name)
+	{
+		TestEqual(Name + TEXT(" kind"), int32(L.Kind), int32(Kind));
+		TestEqual(Name + TEXT(" face"), int32(L.Face), int32(Face));
+		TestEqual(Name + TEXT(" picture"), int32(L.Pic), int32(Pic));
+		TestEqual(Name + TEXT(" not before"), L.NotBefore, NotBefore);
+	};
+	TArray<FLine> All;
+	int32 Rows = 0;
+	for (int32 S = 0; S < int32(EStep::Done); ++S)
+	{
+		const TArrayView<const FLine> Ls = Story::Lines(EStep(S));
+		for (int32 I = 0; I < Ls.Num(); ++I)
+		{
+			All.Add(Ls[I]);
+			const FString Name = FString::Printf(TEXT("step %d line %d"), S, I);
+			int32 Found = 0;
+			for (const FWant& W : Want)
+			{
+				if (int32(W.S) == S && W.I == I)
+				{
+					Found += 1;
+					Same(Ls[I], W.Kind, W.Face, W.Pic, W.NotBefore, Name);
+				}
+			}
+			TestEqual(Name + TEXT(" has one row in the table"), Found, 1);
+			Rows += Found;
+		}
+	}
+	TestEqual(TEXT("every row is a line"), Rows, int32(UE_ARRAY_COUNT(Want)));
+
+	Same(Story::Tip(ETip::Rise), K::Page, F::Alarmed, P::Night_Eclipse, 0.0f, TEXT("tip rise"));
+	Same(Story::Tip(ETip::Slam), K::Corner, F::Alarmed, P::None, 0.0f, TEXT("tip slam"));
+	Same(Story::Tip(ETip::Tongue), K::Corner, F::Alarmed, P::None, 0.0f, TEXT("tip tongue"));
+	Same(Story::Tip(ETip::Roar), K::Corner, F::Determined, P::None, 0.0f, TEXT("tip roar"));
+	Same(Story::Tip(ETip::Call), K::Corner, F::Determined, P::None, 0.0f, TEXT("tip call"));
+	Same(Story::Tip(ETip::Lost), K::Page, F::Sad, P::Night_Lose, 0.0f, TEXT("tip lost"));
+	Same(Story::Tip(ETip::Win1), K::Corner, F::Joy, P::None, 0.0f, TEXT("tip win1"));
+	Same(Story::Tip(ETip::Win2), K::Page, F::Legend, P::Night_Win, Story::WIN_PAGES_AT, TEXT("tip win2"));
+	Same(Story::Tip(ETip::Win3), K::Page, F::Smile, P::Night_Win, Story::WIN_PAGES_AT, TEXT("tip win3"));
+	TestEqual(TEXT("the win pages wait for the moon's spots"), Story::WIN_PAGES_AT, Story::SPOTS_FROM + Story::SPOTS_SECS);
+	for (int32 T = 0; T < int32(ETip::Count); ++T)
+	{
+		All.Add(Story::Tip(ETip(T)));
+	}
+	All.Add(Story::MissLine());
+	int32 Narrators = 0;
+	for (int32 I = 0; I < All.Num(); ++I)
+	{
+		const FLine& L = All[I];
+		const FString Name = FString::Printf(TEXT("line %d (%s)"), I, L.En);
+		TestEqual(Name + TEXT(": a page has a picture, a corner line none"), L.Kind == K::Page, L.Pic != P::None);
+		TestTrue(Name + TEXT(": a corner line never waits"), L.Kind == K::Page || L.NotBefore == 0.0f);
+		Narrators += L.Face == F::None ? 1 : 0;
+		if (L.Face == F::None)
+		{
+			TestTrue(Name + TEXT(": only the cards are the narrator's"), L.Pic == P::Card_Umaga || L.Pic == P::Card_Hapon || L.Pic == P::Card_Takipsilim);
+		}
+	}
+	TestEqual(TEXT("three narrator pages"), Narrators, 3);
+
+	const FLine First = Story::NightLine(ETip::Rise, 0);
+	TestEqual(TEXT("the first night's rise is a page"), int32(First.Kind), int32(K::Page));
+	const FLine Again = Story::NightLine(ETip::Rise, 1);
+	TestEqual(TEXT("a retried night's rise is a corner line"), int32(Again.Kind), int32(K::Corner));
+	TestEqual(TEXT("... with no picture"), int32(Again.Pic), int32(P::None));
+	TestEqual(TEXT("... and Lola alarmed"), int32(Again.Face), int32(F::Alarmed));
+	TestTrue(TEXT("... saying the same words"), Again.Tl == Story::Tip(ETip::Rise).Tl && Again.En == Story::Tip(ETip::Rise).En);
+	const FLine Slam = Story::NightLine(ETip::Slam, 0), SlamTip = Story::Tip(ETip::Slam);
+	TestTrue(TEXT("other tips are unchanged"), Slam.Tl == SlamTip.Tl && Slam.En == SlamTip.En && Slam.Secs == SlamTip.Secs
+		&& Slam.Kind == SlamTip.Kind && Slam.Face == SlamTip.Face && Slam.Pic == SlamTip.Pic && Slam.NotBefore == SlamTip.NotBefore);
+	const FLine Miss = Story::MissLine();
+	TestEqual(TEXT("the miss line is a corner line"), int32(Miss.Kind), int32(K::Corner));
+	TestEqual(TEXT("... with Lola smiling"), int32(Miss.Face), int32(F::Smile));
+	TestTrue(TEXT("... on the beat"), FString(Miss.Tl).StartsWith(TEXT("Sa kumpas")));
+
+	// every picture and face is an asset under /Game/Bakunawa/UI/Story, imported from StoryArt/<Name>.png
+	TSet<FString> Names;
+	auto CheckAsset = [this, &Names](const FString& Name, const FString& Path, const FString& What)
+	{
+		TestFalse(What + TEXT(" has a name"), Name.IsEmpty());
+		TestEqual(What + TEXT(" path"), Path, FString(TEXT("/Game/Bakunawa/UI/Story/T_Story_")) + Name + TEXT(".T_Story_") + Name);
+		TestTrue(What + TEXT(" source file ") + Name, FPaths::FileExists(FPaths::ProjectDir() / TEXT("StoryArt") / Name + TEXT(".png")));
+		bool bDup = false;
+		Names.Add(Name, &bDup);
+		TestFalse(What + TEXT(" unique"), bDup);
+	};
+	for (int32 I = 1; I < int32(P::Count); ++I)
+	{
+		CheckAsset(Story::PicName(P(I)), Story::PicPath(P(I)), FString::Printf(TEXT("picture %d"), I));
+	}
+	for (int32 I = 1; I < int32(F::Count); ++I)
+	{
+		CheckAsset(Story::FaceName(F(I)), Story::FacePath(F(I)), FString::Printf(TEXT("face %d"), I));
+	}
+	TestEqual(TEXT("21 pictures"), Names.Num(), 21);
+	TestTrue(TEXT("no picture: no path"), Story::PicPath(P::None).IsEmpty() && Story::FacePath(F::None).IsEmpty());
+
+	TestEqual(TEXT("legend page 3"), Story::LegendPage(P::Legend_3_Swallows), 3);
+	TestEqual(TEXT("legend page 6"), Story::LegendPage(P::Legend_6_SpatOut), Story::LEGEND_PAGES);
+	TestEqual(TEXT("not a legend page"), Story::LegendPage(P::Night_Win), 0);
+	TestEqual(TEXT("the afternoon card"), int32(Story::CardStep(P::Card_Hapon)), int32(EStep::AfternoonCard));
+	TestEqual(TEXT("the morning card"), int32(Story::CardStep(P::Card_Umaga)), int32(EStep::MorningCard));
+	TestEqual(TEXT("the dusk card"), int32(Story::CardStep(P::Card_Takipsilim)), int32(EStep::DuskCard));
+	TestEqual(TEXT("not a card"), int32(Story::CardStep(P::Beat_Caloy)), int32(EStep::Done));
+
+	Story::FTips Ts;
+	TestFalse(TEXT("nothing told yet"), Ts.Told(ETip::Rise));
+	TestFalse(TEXT("asking does not tell"), Ts.Told(ETip::Rise));
+	TestTrue(TEXT("first rise"), Ts.First(ETip::Rise));
+	TestTrue(TEXT("told after"), Ts.Told(ETip::Rise));
+	TestFalse(TEXT("only what was told"), Ts.Told(ETip::Slam));
+
+	TestEqual(TEXT("R after the rise counts a night"), Story::NightsForRetry(0, true), 1);
+	TestEqual(TEXT("R before the rise does not"), Story::NightsForRetry(0, false), 0);
+	TestEqual(TEXT("R on the third night"), Story::NightsForRetry(2, true), 3);
+	TestEqual(TEXT("retry options"), Story::RetryOptions(70.0f, 1), FString(TEXT("day=70.0?nights=1")));
+	return true;
+}
+
 #endif

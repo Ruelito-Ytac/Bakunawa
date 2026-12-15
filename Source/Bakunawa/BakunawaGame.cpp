@@ -1160,7 +1160,7 @@ void ABakunawaGame::End(const FString& Title)
 		UE_LOG(LogBakunawa, Display, TEXT("story: night %d lost (%s, eclipse %d:%02d)"), NightsLost, *Title, Mins, Secs);
 		if (Story::RetryNight(NightsLost))
 		{
-			Go(EPlayMode::Night, FString::Printf(TEXT("day=%.1f?nights=%d"), StoryDaySecs, NightsLost));
+			Go(EPlayMode::Night, Story::RetryOptions(StoryDaySecs, NightsLost));
 		}
 		else
 		{

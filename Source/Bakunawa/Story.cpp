@@ -12,25 +12,25 @@ namespace
 
 	// ---- Lola's lines (a card's line is the narrator's) ----
 	const FLine MORNING_CARD[] = {
-		{ TEXT("Ngayong gabi, sisikat ang ikapitong buwan."), TEXT("Tonight, the seventh moon will rise."), 3.0f } };
+		{ TEXT("Ngayong gabi, sisikat ang ikapitong buwan."), TEXT("Tonight, the seventh moon will rise."), 3.0f, ELineKind::Page, ELolaFace::None, EStoryPic::Card_Umaga } };
 	const FLine FIND_LOLA[] = {
 		{ TEXT("Apo! Dito ako, sa may bangka!"), TEXT("Child! Over here, by the boat!"), 3.5f } };
 	const FLine PULL_BANGKA[] = {
-		{ TEXT("Tulungan mo akong hilahin ang bangka sa buhangin."), TEXT("Help me pull the boat up the sand."), 3.5f },
-		{ TEXT("Hindi lakas ang kailangan, apo. Kumpas."), TEXT("It isn't strength we need, child. It's rhythm."), 3.5f },
-		{ TEXT("Hila sa bawat palo ng tambol ni Lolo!"), TEXT("Pull on every beat of Lolo's drum!"), 4.0f } };
+		{ TEXT("Tulungan mo akong hilahin ang bangka sa buhangin."), TEXT("Help me pull the boat up the sand."), 3.5f, ELineKind::Page, ELolaFace::Determined, EStoryPic::Beat_PullBangka },
+		{ TEXT("Hindi lakas ang kailangan, apo. Kumpas."), TEXT("It isn't strength we need, child. It's rhythm."), 3.5f, ELineKind::Page, ELolaFace::Determined, EStoryPic::Beat_PullBangka },
+		{ TEXT("Hila sa bawat palo ng tambol ni Lolo!"), TEXT("Pull on every beat of Lolo's drum!"), 4.0f, ELineKind::Page, ELolaFace::Determined, EStoryPic::Beat_PullBangka } };
 	const FLine LEGEND[] = {
-		{ TEXT("Noong una, pito ang buwan sa langit."), TEXT("Long ago, there were seven moons in the sky."), 4.0f },
-		{ TEXT("Gabi-gabi, umaahon ang Bakunawa mula sa dagat."), TEXT("Night after night, the Bakunawa rose from the sea."), 4.0f },
-		{ TEXT("Isa-isa, nilamon niya ang anim na buwan."), TEXT("One by one, it swallowed six of them."), 4.0f },
-		{ TEXT("Nang kakainin na ang huli, nag-ingay ang buong baryo."), TEXT("When it came for the last one, the whole village made noise."), 4.0f },
-		{ TEXT("Kaldero, kampana, tambol: nag-ingay ang lahat!"), TEXT("Pots, bells, drums: everyone made noise!"), 3.5f },
-		{ TEXT("Nagulat ang ahas at iniluwa ang buwan. Iyan ang buwan natin."), TEXT("The serpent took fright and spat it out. That is our moon."), 4.5f } };
+		{ TEXT("Noong una, pito ang buwan sa langit."), TEXT("Long ago, there were seven moons in the sky."), 4.0f, ELineKind::Page, ELolaFace::Legend, EStoryPic::Legend_1_SevenMoons },
+		{ TEXT("Gabi-gabi, umaahon ang Bakunawa mula sa dagat."), TEXT("Night after night, the Bakunawa rose from the sea."), 4.0f, ELineKind::Page, ELolaFace::Legend, EStoryPic::Legend_2_Rises },
+		{ TEXT("Isa-isa, nilamon niya ang anim na buwan."), TEXT("One by one, it swallowed six of them."), 4.0f, ELineKind::Page, ELolaFace::Legend, EStoryPic::Legend_3_Swallows },
+		{ TEXT("Nang kakainin na ang huli, nag-ingay ang buong baryo."), TEXT("When it came for the last one, the whole village made noise."), 4.0f, ELineKind::Page, ELolaFace::Legend, EStoryPic::Legend_4_Noise },
+		{ TEXT("Kaldero, kampana, tambol: nag-ingay ang lahat!"), TEXT("Pots, bells, drums: everyone made noise!"), 3.5f, ELineKind::Page, ELolaFace::Legend, EStoryPic::Legend_5_Together },
+		{ TEXT("Nagulat ang ahas at iniluwa ang buwan. Iyan ang buwan natin."), TEXT("The serpent took fright and spat it out. That is our moon."), 4.5f, ELineKind::Page, ELolaFace::Legend, EStoryPic::Legend_6_SpatOut } };
 	const FLine AFTERNOON_CARD[] = {
-		{ TEXT("Tanghali na. Tulog ang buong baryo."), TEXT("Midday. The whole village is asleep."), 3.0f } };
+		{ TEXT("Tanghali na. Tulog ang buong baryo."), TEXT("Midday. The whole village is asleep."), 3.0f, ELineKind::Page, ELolaFace::None, EStoryPic::Card_Hapon } };
 	const FLine TAKE_POT[] = {
-		{ TEXT("Ngayong gabi babalik ang Bakunawa. Kailangan nating maghanda."), TEXT("Tonight the Bakunawa comes back. We must get ready."), 4.0f },
-		{ TEXT("Kunin mo ang kaldero mo at lumapit sa tambol."), TEXT("Take your pot and come to the drum."), 3.5f } };
+		{ TEXT("Ngayong gabi babalik ang Bakunawa. Kailangan nating maghanda."), TEXT("Tonight the Bakunawa comes back. We must get ready."), 4.0f, ELineKind::Corner, ELolaFace::Determined },
+		{ TEXT("Kunin mo ang kaldero mo at lumapit sa tambol."), TEXT("Take your pot and come to the drum."), 3.5f, ELineKind::Corner, ELolaFace::Determined } };
 	const FLine DRUM_ALONG[] = {
 		{ TEXT("Pukpukin ang kaldero sa kumpas ng tambol."), TEXT("Bang your pot to the drum's beat."), 3.5f },
 		{ TEXT("Huwag magmadali. Pakinggan si Lolo."), TEXT("Don't rush. Listen to Lolo."), 3.0f } };
@@ -41,28 +41,28 @@ namespace
 		{ TEXT("Tulog pa ang mga kapitbahay. Siesta!"), TEXT("The neighbours are still asleep. Siesta!"), 3.5f },
 		{ TEXT("Pumalo sa pinto nila, sa kumpas, para magising sila."), TEXT("Bang at their door, on the beat, to wake them."), 4.0f } };
 	const FLine TORCH[] = {
-		{ TEXT("Ay! Pinatay ng hangin ang sulo!"), TEXT("Oh! The wind blew the torch out!"), 3.0f },
-		{ TEXT("Sa dilim, natitigilan sa takot ang mga tao. Sindihan mo!"), TEXT("In the dark, people freeze with fear. Light it again!"), 4.0f } };
+		{ TEXT("Ay! Pinatay ng hangin ang sulo!"), TEXT("Oh! The wind blew the torch out!"), 3.0f, ELineKind::Corner, ELolaFace::Alarmed },
+		{ TEXT("Sa dilim, natitigilan sa takot ang mga tao. Sindihan mo!"), TEXT("In the dark, people freeze with fear. Light it again!"), 4.0f, ELineKind::Corner, ELolaFace::Alarmed } };
 	const FLine PULL_CALOY[] = {
-		{ TEXT("Si Caloy! Nahulog sa dagat!"), TEXT("Caloy fell into the sea!"), 3.0f },
-		{ TEXT("Lumapit ka sa gilid at hilahin si Caloy!"), TEXT("Get to the edge and pull Caloy out!"), 3.5f } };
+		{ TEXT("Si Caloy! Nahulog sa dagat!"), TEXT("Caloy fell into the sea!"), 3.0f, ELineKind::Page, ELolaFace::Alarmed, EStoryPic::Beat_Caloy },
+		{ TEXT("Lumapit ka sa gilid at hilahin si Caloy!"), TEXT("Get to the edge and pull Caloy out!"), 3.5f, ELineKind::Page, ELolaFace::Alarmed, EStoryPic::Beat_Caloy } };
 	const FLine SHADOW[] = {
-		{ TEXT("Sandali... ano 'yon sa ilalim ng tubig?"), TEXT("Wait... what is that under the water?"), 3.0f },
-		{ TEXT("Nakita mo ba? Malapit na siya."), TEXT("Did you see it? It is close now."), 3.0f },
-		{ TEXT("Pagdilim, kailangan natin ang buong baryo."), TEXT("When night falls, we need the whole village."), 3.0f } };
+		{ TEXT("Sandali... ano 'yon sa ilalim ng tubig?"), TEXT("Wait... what is that under the water?"), 3.0f, ELineKind::Corner, ELolaFace::Alarmed },
+		{ TEXT("Nakita mo ba? Malapit na siya."), TEXT("Did you see it? It is close now."), 3.0f, ELineKind::Page, ELolaFace::Alarmed, EStoryPic::Beat_Shadow, Story::SHADOW_SECS },
+		{ TEXT("Pagdilim, kailangan natin ang buong baryo."), TEXT("When night falls, we need the whole village."), 3.0f, ELineKind::Page, ELolaFace::Determined, EStoryPic::Beat_Shadow, Story::SHADOW_SECS } };
 	const FLine DUSK_CARD[] = {
-		{ TEXT("Lumulubog na ang araw..."), TEXT("The sun is going down..."), 3.0f } };
+		{ TEXT("Lumulubog na ang araw..."), TEXT("The sun is going down..."), 3.0f, ELineKind::Page, ELolaFace::None, EStoryPic::Card_Takipsilim } };
 
 	const FLine TIPS[] = {
-		{ TEXT("Ayan na siya! Gisingin ang baryo: pumalo sa mga pinto!"), TEXT("There it is! Wake the village: bang on the doors!"), 4.0f },
-		{ TEXT("Ang buntot! Lumabas sa pulang bilog!"), TEXT("The tail! Get out of the red circle!"), 3.0f },
-		{ TEXT("Huwag matakot sa sigaw niya! Tuloy ang ingay!"), TEXT("Don't fear its roar! Keep the noise going!"), 3.5f },
-		{ TEXT("Ang dila! Tumakbo, huwag tumigil!"), TEXT("The tongue! Run, don't stand still!"), 3.0f },
-		{ TEXT("Ngayon na! Lahat tayo: IBALIK!"), TEXT("Now! All of us: IBALIK!"), 3.5f },
-		{ TEXT("Nilamon niya ang buwan... Subukan natin ulit, apo."), TEXT("It swallowed the moon... Let's try again, child."), 4.0f },
-		{ TEXT("Iniluwa niya! Iniluwa niya ang buwan!"), TEXT("It spat it out! It spat out the moon!"), 3.5f },
-		{ TEXT("Tingnan mo ang mga anino sa buwan: mga kawayan iyan."), TEXT("See the dark spots on the moon? That is the bamboo."), 4.0f },
-		{ TEXT("Babalik siya. Kaya lagi tayong handa."), TEXT("It will come back. So we stay ready."), 4.5f } };
+		{ TEXT("Ayan na siya! Gisingin ang baryo: pumalo sa mga pinto!"), TEXT("There it is! Wake the village: bang on the doors!"), 4.0f, ELineKind::Page, ELolaFace::Alarmed, EStoryPic::Night_Eclipse },
+		{ TEXT("Ang buntot! Lumabas sa pulang bilog!"), TEXT("The tail! Get out of the red circle!"), 3.0f, ELineKind::Corner, ELolaFace::Alarmed },
+		{ TEXT("Huwag matakot sa sigaw niya! Tuloy ang ingay!"), TEXT("Don't fear its roar! Keep the noise going!"), 3.5f, ELineKind::Corner, ELolaFace::Determined },
+		{ TEXT("Ang dila! Tumakbo, huwag tumigil!"), TEXT("The tongue! Run, don't stand still!"), 3.0f, ELineKind::Corner, ELolaFace::Alarmed },
+		{ TEXT("Ngayon na! Lahat tayo: IBALIK!"), TEXT("Now! All of us: IBALIK!"), 3.5f, ELineKind::Corner, ELolaFace::Determined },
+		{ TEXT("Nilamon niya ang buwan... Subukan natin ulit, apo."), TEXT("It swallowed the moon... Let's try again, child."), 4.0f, ELineKind::Page, ELolaFace::Sad, EStoryPic::Night_Lose },
+		{ TEXT("Iniluwa niya! Iniluwa niya ang buwan!"), TEXT("It spat it out! It spat out the moon!"), 3.5f, ELineKind::Corner, ELolaFace::Joy },
+		{ TEXT("Tingnan mo ang mga anino sa buwan: mga kawayan iyan."), TEXT("See the dark spots on the moon? That is the bamboo."), 4.0f, ELineKind::Page, ELolaFace::Legend, EStoryPic::Night_Win, Story::WIN_PAGES_AT },
+		{ TEXT("Babalik siya. Kaya lagi tayong handa."), TEXT("It will come back. So we stay ready."), 4.5f, ELineKind::Page, ELolaFace::Smile, EStoryPic::Night_Win, Story::WIN_PAGES_AT } };
 	static_assert(UE_ARRAY_COUNT(TIPS) == int32(ETip::Count), "one tip per ETip");
 }
 
@@ -173,6 +173,81 @@ namespace Story
 		return TIPS[FMath::Clamp(int32(T), 0, int32(ETip::Count) - 1)];
 	}
 
+	FLine MissLine()
+	{
+		return { TEXT("Sa kumpas, apo! Pakinggan ang tambol."), TEXT("On the beat, child! Listen to the drum."), 3.0f,
+			ELineKind::Corner, ELolaFace::Smile };
+	}
+
+	const TCHAR* PicName(EStoryPic P)
+	{
+		switch (P)
+		{
+		case EStoryPic::Card_Umaga: return TEXT("Card_Umaga");
+		case EStoryPic::Card_Hapon: return TEXT("Card_Hapon");
+		case EStoryPic::Card_Takipsilim: return TEXT("Card_Takipsilim");
+		case EStoryPic::Beat_PullBangka: return TEXT("Beat_PullBangka");
+		case EStoryPic::Beat_Caloy: return TEXT("Beat_Caloy");
+		case EStoryPic::Beat_Shadow: return TEXT("Beat_Shadow");
+		case EStoryPic::Legend_1_SevenMoons: return TEXT("Legend_1_SevenMoons");
+		case EStoryPic::Legend_2_Rises: return TEXT("Legend_2_Rises");
+		case EStoryPic::Legend_3_Swallows: return TEXT("Legend_3_Swallows");
+		case EStoryPic::Legend_4_Noise: return TEXT("Legend_4_Noise");
+		case EStoryPic::Legend_5_Together: return TEXT("Legend_5_Together");
+		case EStoryPic::Legend_6_SpatOut: return TEXT("Legend_6_SpatOut");
+		case EStoryPic::Night_Eclipse: return TEXT("Night_Eclipse");
+		case EStoryPic::Night_Win: return TEXT("Night_Win");
+		case EStoryPic::Night_Lose: return TEXT("Night_Lose");
+		default: return TEXT("");
+		}
+	}
+
+	const TCHAR* FaceName(ELolaFace F)
+	{
+		switch (F)
+		{
+		case ELolaFace::Smile: return TEXT("Lola_Smile");
+		case ELolaFace::Legend: return TEXT("Lola_Legend");
+		case ELolaFace::Determined: return TEXT("Lola_Determined");
+		case ELolaFace::Alarmed: return TEXT("Lola_Alarmed");
+		case ELolaFace::Joy: return TEXT("Lola_Joy");
+		case ELolaFace::Sad: return TEXT("Lola_Sad");
+		default: return TEXT("");
+		}
+	}
+
+	static FString StoryAsset(const TCHAR* Name)
+	{
+		return *Name ? FString::Printf(TEXT("/Game/Bakunawa/UI/Story/T_Story_%s.T_Story_%s"), Name, Name) : FString();
+	}
+
+	FString PicPath(EStoryPic P)
+	{
+		return StoryAsset(PicName(P));
+	}
+
+	FString FacePath(ELolaFace F)
+	{
+		return StoryAsset(FaceName(F));
+	}
+
+	int32 LegendPage(EStoryPic P)
+	{
+		const int32 K = int32(P) - int32(EStoryPic::Legend_1_SevenMoons) + 1;
+		return K >= 1 && K <= LEGEND_PAGES ? K : 0;
+	}
+
+	EStep CardStep(EStoryPic P)
+	{
+		switch (P)
+		{
+		case EStoryPic::Card_Umaga: return EStep::MorningCard;
+		case EStoryPic::Card_Hapon: return EStep::AfternoonCard;
+		case EStoryPic::Card_Takipsilim: return EStep::DuskCard;
+		default: return EStep::Done;
+		}
+	}
+
 	int32 WakeHouse()
 	{
 		int32 Best = 0;
@@ -192,6 +267,32 @@ namespace Story
 		const bool bFirst = (Said & Bit) == 0;
 		Said |= Bit;
 		return bFirst;
+	}
+
+	bool FTips::Told(ETip T) const
+	{
+		return (Said & (1u << uint32(T))) != 0;
+	}
+
+	FLine NightLine(ETip T, int32 NightsLost)
+	{
+		FLine L = Tip(T);
+		if (T == ETip::Rise && NightsLost > 0)
+		{
+			L.Kind = ELineKind::Corner;
+			L.Pic = EStoryPic::None;
+		}
+		return L;
+	}
+
+	int32 NightsForRetry(int32 NightsLost, bool bRiseTold)
+	{
+		return NightsLost + (bRiseTold ? 1 : 0);
+	}
+
+	FString RetryOptions(float DaySecs, int32 Nights)
+	{
+		return FString::Printf(TEXT("day=%.1f?nights=%d"), DaySecs, Nights);
 	}
 
 	float TiltAt(float T)
