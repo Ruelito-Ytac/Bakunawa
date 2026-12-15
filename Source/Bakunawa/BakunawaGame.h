@@ -396,6 +396,11 @@ private:
 		int32 Orb = INDEX_NONE;                 // Orbs index: the wave's glowing head
 		FVector From = FVector::ZeroVector;
 		double Launch = 0.0;
+		// the spell joins the orb a fifth of the way out (at the drummer it bloomed over the camera; 2026-12-16)
+		const TCHAR* Path = nullptr;
+		float Scale = 1.0f;
+		FLinearColor Tint = FLinearColor::Transparent;
+		bool bSpell = false;                    // spawned yet
 	};
 	TArray<FWaveFx> WaveFx;        // oldest first; at most Tune::WAVE_FX_MAX
 	// the waves' glowing heads, made on the first wave and reused (the pack's auras swirl around a standing caster:

@@ -15,11 +15,29 @@
 
 namespace
 {
-	/** Recolour a pack system: each of its colour user parameters keeps its brightness and takes Tint's hue. */
+	/** Recolour a pack system: each of its colour user parameters keeps its brightness and takes Tint's hue. Its
+	 *  "Ray" sprites (Aura_Lightning's rising chevrons: a level-up, not an attack) are switched off. */
 	void TintFx(UNiagaraComponent* C, UNiagaraSystem* S, const FLinearColor& Tint)
 	{
 		for (const FNiagaraVariable& V : S->GetExposedParameters().ReadParameterVariables())
 		{
+			if (V.GetName().ToString().EndsWith(TEXT("Scale_Ray")))
+			{
+				if (V.GetType() == FNiagaraTypeDefinition::GetFloatDef())
+				{
+					C->SetVariableFloat(V.GetName(), 0.0f);
+				}
+				else if (V.GetType() == FNiagaraTypeDefinition::GetVec3Def())
+				{
+					C->SetVariableVec3(V.GetName(), FVector::ZeroVector);
+				}
+				static bool bSaid = false;
+				if (!bSaid)
+				{
+					bSaid = true;
+					UE_LOG(LogBakunawa, Display, TEXT("FX %s: %s off (%s)"), *S->GetName(), *V.GetName().ToString(), *V.GetType().GetName());
+				}
+			}
 			if (V.GetType() == FNiagaraTypeDefinition::GetColorDef())
 			{
 				const FLinearColor D = S->GetExposedParameters().GetParameterValue<FLinearColor>(V);
@@ -138,17 +156,14 @@ void ABakunawaGame::LaunchWaveFx(const TCHAR* Path, const FVector& FromG, float 
 		Orbs[Orb]->SetRelativeScale3D(FVector(2.0f * OrbR[Orb]));
 		Orbs[Orb]->SetVisibility(true);
 	}
-	UNiagaraComponent* C = nullptr;
-	if (UNiagaraSystem* S = Look::Get<UNiagaraSystem>(Path))
-	{
-		C = UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, S, G2U(From), FRotator::ZeroRotator, FVector(Scale),
-			true, true, ENCPoolMethod::None);
-		if (C && Tint.A > 0.0f)
-		{
-			TintFx(C, S, Tint);
-		}
-	}
-	WaveFx.Add({ C, Orbs.IsValidIndex(Orb) ? Orb : INDEX_NONE, From, Clock });
+	FWaveFx F;
+	F.Orb = Orbs.IsValidIndex(Orb) ? Orb : INDEX_NONE;
+	F.From = From;
+	F.Launch = Clock;
+	F.Path = Path;
+	F.Scale = Scale;
+	F.Tint = Tint;
+	WaveFx.Add(F);
 }
 
 void ABakunawaGame::EndWaveFx(int32 I)
@@ -178,6 +193,20 @@ void ABakunawaGame::TickWaveFx()
 			continue;
 		}
 		const FVector P = G2U(Waves::ArcPoint(F.From, To, U));
+		if (!F.bSpell && U >= 0.2f)
+		{
+			F.bSpell = true;
+			if (UNiagaraSystem* S = Look::Get<UNiagaraSystem>(F.Path))
+			{
+				UNiagaraComponent* C = UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, S, P, FRotator::ZeroRotator,
+					FVector(F.Scale), true, true, ENCPoolMethod::None);
+				if (C && F.Tint.A > 0.0f)
+				{
+					TintFx(C, S, F.Tint);
+				}
+				F.C = C;
+			}
+		}
 		if (F.C.IsValid())
 		{
 			F.C->SetWorldLocation(P);
