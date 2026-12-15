@@ -139,6 +139,10 @@ private:
 	void Bar3(const TCHAR* Kit, const FBox2D& Dest, float CapPx, float CapDest, float Alpha);
 	/** A ring segment from R0 to R1, clockwise from twelve o'clock, Frac of the way round. */
 	void Arc(FVector2D C, float R0, float R1, float Frac, const FLinearColor& Col);
+	/** A gold rule centred on Cx, HalfW each way, fading out at both ends, with a small diamond in the middle. */
+	void Rule(float Cx, float Y, float HalfW, float Alpha);
+	/** A title card's words: the Cinzel title between two gold rules, its English in italics under it. */
+	void CardWords(const FString& Big, const FString& Small, float Y, float W, float BigS, float A);
 	float MoonFlash = 0.0f;
 	FBox2D TrackerBox = FBox2D(ForceInit);   // where the tracker was last drawn (design units): world tags keep out
 	/** The bottom prompt: a night pill, glyph chips for the keys it starts with, then the words. */

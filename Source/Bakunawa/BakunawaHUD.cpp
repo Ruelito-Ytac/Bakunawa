@@ -29,8 +29,8 @@ static constexpr float PX_TO_PT = 0.75f;
 namespace
 {
 	// the storybook colours: the story pages, the world tags and the rhythm lane
-	const FLinearColor CREAM(0.96f, 0.91f, 0.80f), BROWN(0.30f, 0.18f, 0.10f), INK(0.20f, 0.12f, 0.06f),
-		INK_EN(0.40f, 0.28f, 0.18f), RIBBON(0.55f, 0.10f, 0.08f), NIGHT(0.015f, 0.015f, 0.025f);
+	const FLinearColor CREAM(0.96f, 0.91f, 0.80f), BROWN(0.30f, 0.18f, 0.10f), INK(0.045f, 0.028f, 0.014f),
+		INK_EN(0.15f, 0.10f, 0.055f), RIBBON(0.55f, 0.10f, 0.08f), NIGHT(0.015f, 0.015f, 0.025f);
 	// the UI pass (kit) colours: brass gold text, the brass edge, warm white text, the night panel
 	const FLinearColor GOLD(0.94f, 0.78f, 0.44f), BRASS(0.89f, 0.73f, 0.35f), WARM(0.97f, 0.93f, 0.84f),
 		PANEL(0.063f, 0.071f, 0.133f);
@@ -249,9 +249,27 @@ void ABakunawaHUD::DrawHUD()
 
 	if (bEnded)
 	{
+		// the night-glass panel with its brass frame: the title in Cinzel, the stats, the keys line dimmer
 		Rect(0, 0, W, H, FLinearColor(0, 0, 0, 0.55f));
-		Text(EndTitle, 0, H * 0.3f, W, 56, FLinearColor::White, EAlign::Center);
-		Text(EndBody, 0, H * 0.3f + 100, W, 26, FLinearColor::White, EAlign::Center);
+		TArray<FString> Rows;
+		EndBody.ParseIntoArray(Rows, TEXT("\n"), false);
+		const float Ts = 46.0f, Bs = 20.0f, Rh = Bs * 1.45f;
+		float Pw = TextW(EndTitle, Ts, EFace::Title);
+		for (const FString& R : Rows)
+		{
+			Pw = FMath::Max(Pw, TextW(R, Bs));
+		}
+		Pw = FMath::Min(Pw + 120.0f, W - 40.0f);
+		const float Ph = 56.0f + Ts * 1.3f + 22.0f + Rows.Num() * Rh + 40.0f;
+		const float Px = W * 0.5f - Pw * 0.5f, Py = H * 0.46f - Ph * 0.5f;
+		Panel(TEXT("PanelGlass"), FBox2D(FVector2D(Px, Py), FVector2D(Px + Pw, Py + Ph)), 96.0f, 30.0f, FLinearColor(0.5f, 0.52f, 0.66f, 0.96f));
+		Text(EndTitle, Px, Py + 52.0f, Pw, Ts, GOLD, EAlign::Center, 1.0f, true, EFace::Title);
+		Rule(W * 0.5f, Py + 52.0f + Ts * 1.3f + 8.0f, FMath::Min(220.0f, Pw * 0.35f), 1.0f);
+		for (int32 I = 0; I < Rows.Num(); ++I)
+		{
+			const bool bKeys = I == Rows.Num() - 1 && Rows.Num() > 1;
+			Text(Rows[I], Px, Py + 52.0f + Ts * 1.3f + 22.0f + I * Rh, Pw, Bs, bKeys ? WithA(WARM, 0.7f) : WARM, EAlign::Center);
+		}
 		DrawStory(W, H, Dt);
 		return;
 	}
@@ -732,9 +750,9 @@ void ABakunawaHUD::DrawStory(float W, float H, float Dt)
 	{
 		const float A = FMath::Clamp((CardDur - CardT) / 0.4f, 0.0f, 1.0f) * FMath::Clamp(CardT / 0.6f, 0.0f, 1.0f);
 		Rect(0, 0, W, H, FLinearColor(0.0f, 0.0f, 0.0f, 0.97f * A));
-		Text(CardBig, 0, H * 0.34f, W, 84, FLinearColor(1.0f, 0.93f, 0.78f), EAlign::Center, A);
-		Rect(W * 0.5f - 110.0f, H * 0.34f + 104.0f, 220.0f, 2.0f, FLinearColor(1.0f, 0.8f, 0.35f, 0.8f * A));
-		Text(CardSmall, 0, H * 0.34f + 116.0f, W, 28, FLinearColor(0.85f, 0.85f, 0.9f), EAlign::Center, A);
+		Gradient(0, H * 0.34f - 60.0f, W, 120.0f, WithA(PANEL, 0.0f), WithA(PANEL, 0.9f * A), true);
+		Gradient(0, H * 0.34f + 60.0f, W, 140.0f, WithA(PANEL, 0.9f * A), WithA(PANEL, 0.0f), true);
+		CardWords(CardBig, CardSmall, H * 0.34f - 14.0f, W, 64.0f, A);
 	}
 	if (Shown.bCorner)
 	{
@@ -970,6 +988,24 @@ void ABakunawaHUD::DrawToast(float W, float H)
 	{
 		Text(Rest, X + 14.0f + Hw + 8.0f, Ty, Rw + 8.0f, S, WARM, EAlign::Left, A);
 	}
+}
+
+void ABakunawaHUD::Rule(float Cx, float Y, float HalfW, float Alpha)
+{
+	Gradient(Cx - HalfW, Y, HalfW - 10.0f, 1.5f, WithA(GOLD, 0.0f), WithA(GOLD, 0.85f * Alpha), false);
+	Gradient(Cx + 10.0f, Y, HalfW - 10.0f, 1.5f, WithA(GOLD, 0.85f * Alpha), WithA(GOLD, 0.0f), false);
+	Sprite(TEXT("QuestDiamond"), FVector2D(Cx, Y + 0.75f), FVector2D(18, 18), FLinearColor(1, 1, 1, Alpha));
+}
+
+void ABakunawaHUD::CardWords(const FString& Big, const FString& Small, float Y, float W, float BigS, float A)
+{
+	const float Bw = TextW(Big, BigS, EFace::Title);
+	const float Half = FMath::Max(160.0f, Bw * 0.5f + 60.0f);
+	Rule(W * 0.5f, Y, Half, A);
+	Text(Big, 0, Y + 12.0f, W, BigS, FLinearColor(1.0f, 0.93f, 0.78f), EAlign::Center, A, true, EFace::Title);
+	const float Ry = Y + 12.0f + BigS * 1.3f + 6.0f;
+	Rule(W * 0.5f, Ry, Half, A);
+	Text(Small, 0, Ry + 12.0f, W, 26, WithA(WARM, 0.9f), EAlign::Center, A, true, EFace::Italic);
 }
 
 ABakunawaGame* ABakunawaHUD::GameNow() const
@@ -1253,17 +1289,18 @@ void ABakunawaHUD::DrawPage(float W, float H)
 		const EStep S = Story::CardStep(Ln.Pic);
 		const TCHAR* Big = Story::CardTl(S);
 		const TCHAR* Small = Story::CardEn(S);
-		Text(Big ? Big : TEXT(""), 0, 48, W, 72, FLinearColor(1.0f, 0.95f, 0.82f), EAlign::Center, A);
-		Rect(W * 0.5f - 110.0f, 150.0f, 220.0f, 2.0f, FLinearColor(1.0f, 0.8f, 0.35f, 0.8f * A));
-		Text(Small ? Small : TEXT(""), 0, 162, W, 28, FLinearColor(0.92f, 0.92f, 0.95f), EAlign::Center, A);
+		CardWords(Big ? Big : TEXT(""), Small ? Small : TEXT(""), 40.0f, W, 60.0f, A);
 	}
 	else if (bLegend)
 	{
-		Text(TEXT("Ang Alamat ng Bakunawa · The Legend of the Bakunawa"), 0, 22, W, 20, FLinearColor(1.0f, 0.93f, 0.8f), EAlign::Center, A);
+		const FString Head = TEXT("Ang Alamat ng Bakunawa · The Legend of the Bakunawa");
+		const float Hw = TextW(Head, 17.0f, EFace::Title);
+		Text(Head, 0, 22, W, 17, GOLD, EAlign::Center, A, true, EFace::Title);
+		Gradient(W * 0.5f - Hw * 0.5f - 96.0f, 34.0f, 80.0f, 1.5f, WithA(GOLD, 0.0f), WithA(GOLD, 0.8f * A), false);
+		Gradient(W * 0.5f + Hw * 0.5f + 16.0f, 34.0f, 80.0f, 1.5f, WithA(GOLD, 0.8f * A), WithA(GOLD, 0.0f), false);
 	}
-	const FVector2D B0 = L.Box.Min, Bs = L.Box.GetSize();
-	Rect(float(B0.X), float(B0.Y), float(Bs.X), float(Bs.Y), WithA(CREAM, 0.97f * A));
-	Frame(float(B0.X), float(B0.Y), float(Bs.X), float(Bs.Y), WithA(BROWN, A), 4.0f);
+	// the parchment with its brass edge and sun-fan corners (the UI pass)
+	Panel(TEXT("Parchment"), L.Box, 96.0f, 26.0f, FLinearColor(1.0f, 1.0f, 1.0f, 0.98f * A));
 	if (L.Portrait.bIsValid)
 	{
 		// Lola, cut off below the knees by the screen's bottom edge, in front of the box's left end
@@ -1271,10 +1308,11 @@ void ABakunawaHUD::DrawPage(float W, float H)
 	}
 	if (L.Ribbon.bIsValid)
 	{
+		// the red-lacquer ribbon with brass notched ends, the name in Cinzel
 		const FVector2D R0 = L.Ribbon.Min, Rs = L.Ribbon.GetSize();
-		Rect(float(R0.X), float(R0.Y), float(Rs.X), float(Rs.Y), WithA(RIBBON, A));
-		Frame(float(R0.X), float(R0.Y), float(Rs.X), float(Rs.Y), WithA(BROWN, A), 2.0f);
-		Text(TEXT("LOLA"), float(R0.X), float(R0.Y) + 7.0f, float(Rs.X), 22, CREAM, EAlign::Center, A, false);
+		Bar3(TEXT("Ribbon"), L.Ribbon, 64.0f, float(Rs.Y) * 0.5f, A);
+		const float Ns = FMath::Min(20.0f, float(Rs.Y) * 0.56f);
+		Text(TEXT("LOLA"), float(R0.X), float(R0.Y) + (float(Rs.Y) - Ns * 1.3f) * 0.5f, float(Rs.X), Ns, WARM, EAlign::Center, A, true, EFace::Title);
 	}
 	const float Tx = float(L.Text.Min.X), Ty = float(L.Text.Min.Y);
 	Text(FString::Join(Tl, TEXT("\n")), Tx, Ty, Tw, Dialogue::PAGE_TL, INK, EAlign::Left, A, false);
@@ -1283,9 +1321,10 @@ void ABakunawaHUD::DrawPage(float W, float H)
 	if (T >= Dialogue::ARROW_AFTER)
 	{
 		const float Aa = FMath::Clamp((T - Dialogue::ARROW_AFTER) / 0.2f, 0.0f, 1.0f);
-		const float Bob = 4.0f * FMath::Sin(T * 4.0f);
-		const FVector2D C = L.Arrow.GetCenter() + FVector2D(Bob, 0.0f);
-		Tri(C + FVector2D(-9.0f, -13.0f), C + FVector2D(-9.0f, 13.0f), C + FVector2D(13.0f, 0.0f), WithA(RIBBON, Aa));
+		// the brass sun-arrow, bobbing gently
+		const float Bob = 3.0f * FMath::Sin(T * 4.0f);
+		const FVector2D C = L.Arrow.GetCenter() + FVector2D(0.0f, Bob);
+		Sprite(TEXT("SunArrow"), C, FVector2D(38, 38), FLinearColor(1, 1, 1, Aa));
 		const int32 Page = Story::LegendPage(Ln.Pic);
 		if (Page > 0)
 		{
