@@ -139,4 +139,25 @@ bool FBakunawaGuideWakeTargetTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaGuideMoonUrgencyTest, "Bakunawa.Guide.MoonUrgency", GuideTestFlags)
+bool FBakunawaGuideMoonUrgencyTest::RunTest(const FString&)
+{
+	// half the moon gone and the houses still asleep: to the bell anyway (grill 2026-12-16: a night of bad luck kept the
+	// player waking until the moon was lost, never ringing it)
+	using Guide::EGuide;
+	Guide::FGuideIn In = Base();
+	In.Eaten = Tune::GUIDE_BELL_EATEN - 0.05f;
+	TestTrue(TEXT("before it: keep waking"), Guide::Pick(In) == EGuide::Wake);
+	In.Eaten = Tune::GUIDE_BELL_EATEN;
+	TestTrue(TEXT("at it: go to the bell"), Guide::Pick(In) == EGuide::GoBell);
+	In.bAtBell = true;
+	TestTrue(TEXT("at the bell: ring it"), Guide::Pick(In) == EGuide::RingBell);
+	In.bAtBell = false;
+	In.bInjured = true;
+	In.InjuredDist = 3.0f;
+	TestTrue(TEXT("someone hurt close by still comes first"), Guide::Pick(In) == EGuide::Heal);
+	TestTrue(TEXT("the threshold is mid-night"), Tune::GUIDE_BELL_EATEN > 0.3f && Tune::GUIDE_BELL_EATEN < 0.7f);
+	return true;
+}
+
 #endif

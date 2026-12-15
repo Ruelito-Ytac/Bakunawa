@@ -252,6 +252,8 @@ void ABakunawaGame::UpdateGuide()
 	In.bBite = (State == EMatchState::Rise || State == EMatchState::Bite) && !bOver;
 	In.Houses = Houses.Num();
 	In.Target = WakeTarget;
+	// the grill's wakeall player wakes every house whatever the moon does (a strategy, not Lola's advice)
+	In.Eaten = Sim == TEXT("wakeall") ? 0.0f : Eaten;
 	In.PlayerG = Pg;
 	In.bAtBell = AtBell(Player);
 	// the nearest sleeping door

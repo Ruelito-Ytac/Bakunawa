@@ -20,7 +20,8 @@ namespace Guide
 		{
 			return EGuide::Torch;
 		}
-		if (In.bWakeDoor && In.Awake < FMath::Min(In.Target, In.Houses))
+		// waking stops when the target is reached, or when half the moon is gone (the bell then, whatever is awake)
+		if (In.bWakeDoor && In.Awake < FMath::Min(In.Target, In.Houses) && In.Eaten < Tune::GUIDE_BELL_EATEN)
 		{
 			return EGuide::Wake;
 		}

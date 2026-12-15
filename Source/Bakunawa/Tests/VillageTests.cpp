@@ -87,10 +87,14 @@ bool FBakunawaVillageDodgeTargetTest::RunTest(const FString&)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaVillageDelaysTest, "Bakunawa.Village.Delays", VillageTestFlags)
 bool FBakunawaVillageDelaysTest::RunTest(const FString&)
 {
-	TestTrue(TEXT("fastest reaction 0.15 s"), FMath::IsNearlyEqual(Village::ReactDelay(0.0f), 0.15f));
-	TestTrue(TEXT("slowest reaction 0.9 s"), FMath::IsNearlyEqual(Village::ReactDelay(1.0f), 0.9f));
-	TestTrue(TEXT("shortest stay 8 s"), FMath::IsNearlyEqual(Village::DriftDelay(0.0f), 8.0f));
-	TestTrue(TEXT("longest stay 16 s"), FMath::IsNearlyEqual(Village::DriftDelay(1.0f), 16.0f));
+	// the mapping, against the Tune range (the balance grill moves the ranges; 2026-12-16)
+	TestTrue(TEXT("fastest reaction"), FMath::IsNearlyEqual(Village::ReactDelay(0.0f), Tune::DODGE_REACT_MIN));
+	TestTrue(TEXT("slowest reaction"), FMath::IsNearlyEqual(Village::ReactDelay(1.0f), Tune::DODGE_REACT_MAX));
+	TestTrue(TEXT("half way"), FMath::IsNearlyEqual(Village::ReactDelay(0.5f), 0.5f * (Tune::DODGE_REACT_MIN + Tune::DODGE_REACT_MAX)));
+	TestTrue(TEXT("out of range is clamped"), FMath::IsNearlyEqual(Village::ReactDelay(2.0f), Tune::DODGE_REACT_MAX));
+	TestTrue(TEXT("shortest stay"), FMath::IsNearlyEqual(Village::DriftDelay(0.0f), Tune::DRIFT_MIN));
+	TestTrue(TEXT("longest stay"), FMath::IsNearlyEqual(Village::DriftDelay(1.0f), Tune::DRIFT_MAX));
+	TestTrue(TEXT("a villager reacts before the slam lands"), Tune::DODGE_REACT_MAX < Tune::SLAM_TELE);
 	return true;
 }
 

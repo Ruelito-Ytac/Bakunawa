@@ -724,10 +724,12 @@ void ABakunawaGame::ResolveBeats()
 			}
 			const int32 Nd = Drummers.Num();
 			Crowd = Nd > 0 ? Crowd / double(Nd) : FVector::ZeroVector;
+			bool bLed = false;   // you rang the bell on this beat: the village follows it (BELL_LEAD), its notes turn gold
 			for (const Waves::FWave& W : Waves::FromBeat(WaveHits, BangingCount(), Crowd, Clock))
 			{
 				Share.Add(W);
 				InFlight.Add(W);
+				bLed |= W.Kind == Waves::EKind::Village && W.bLed;
 				if (W.Kind != Waves::EKind::Village)
 				{
 					const bool bBellWave = W.Kind == Waves::EKind::Bell;
@@ -737,7 +739,7 @@ void ABakunawaGame::ResolveBeats()
 				}
 			}
 			// the village's look: warm amber notes from up to 3 drummers (taking turns), and the crowd's big wave on the bar
-			const FLinearColor VillageTint(1.0f, 0.42f, 0.16f);
+			const FLinearColor VillageTint = bLed ? FLinearColor(1.0f, 0.62f, 0.12f) : FLinearColor(1.0f, 0.42f, 0.16f);
 			for (int32 J = 0; J < FMath::Min(3, Nd); ++J)
 			{
 				LaunchWaveFx(Look::FxNotes, Drummers[(VillageWaveRot + J * FMath::Max(1, Nd / 3)) % Nd], 0.7f, VillageTint);
@@ -1540,6 +1542,10 @@ void ABakunawaGame::TickWaves(float Dt)
 	{
 		// the beat hits home: a burst on the Bakunawa's head, as big as the push (it is 40 m out: 1 to 3 times the pack size)
 		Fx(Look::FxImpact, Serpent->HeadG(), FMath::Clamp(Landed / 0.005f, 1.0f, 3.0f), 1.2f);
+		if (ABakunawaHUD* H = Hud())
+		{
+			H->PulseMoon(FMath::Clamp(Landed / 0.005f, 0.3f, 1.0f));   // the boss bar flashes with the hit
+		}
 	}
 	TickWaveFx();
 }

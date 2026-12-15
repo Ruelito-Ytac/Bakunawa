@@ -30,9 +30,11 @@ namespace Waves
 		float Call = 0.0f;     // IBALIK filled on landing
 		float Flinch = 0.0f;   // the serpent's flinch on landing
 		double LandT = 0.0;
+		bool bLed = false;     // a village wave on a beat you rang the bell: louder (BELL_LEAD), gold
 	};
 
-	/** A resolved beat's waves: one per kid hit, plus one from the crowd (CrowdFrom) when villagers drum. */
+	/** A resolved beat's waves: one per kid hit, plus one from the crowd (CrowdFrom) when villagers drum; the crowd's
+	 *  is BELL_LEAD louder when the player rang the bell on this beat (the bell leads the village). */
 	TArray<FWave> FromBeat(TArrayView<const FHitIn> Hits, int32 Banging, const FVector& CrowdFrom, double Now);
 
 	/** The moon push a landing wave gives: its Push in the bite, nothing once the bite is over (CALL, win, loss). */

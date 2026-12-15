@@ -24,9 +24,10 @@ bool FBakunawaWavesSumTest::RunTest(const FString&)
 		Call += V.Call;
 		Flinch += V.Flinch;
 	}
-	// ResolveBeats before the waves: KidPart = sum of hit noise, Village = Banging * VILLAGER_NOISE
+	// ResolveBeats before the waves: KidPart = sum of hit noise, Village = Banging * VILLAGER_NOISE; the player rang
+	// the bell on this beat, so the village drums BELL_LEAD louder (2026-12-16)
 	const float KidPart = 1.0f + Tune::BELL_STRENGTH * 0.6f;
-	const float Village = 10 * Tune::VILLAGER_NOISE;
+	const float Village = 10 * Tune::VILLAGER_NOISE * Tune::BELL_LEAD;
 	TestTrue(TEXT("push"), FMath::IsNearlyEqual(Push, (KidPart + Village) * float(Tune::K_PUSH), 1e-6f));
 	TestTrue(TEXT("IBALIK"), FMath::IsNearlyEqual(Call, (KidPart * float(Tune::KID_CALL_SHARE) + Village) * float(Tune::K_CALL), 1e-6f));
 	TestTrue(TEXT("flinch"), FMath::IsNearlyEqual(Flinch, (KidPart + Village) * float(Tune::K_PUSH) * 20.0f, 1e-6f));
@@ -83,10 +84,11 @@ bool FBakunawaWavesShareTest::RunTest(const FString&)
 	}
 	TestTrue(TEXT("player"), FMath::IsNearlyEqual(S.Player, 3.0f));
 	TestTrue(TEXT("friends"), FMath::IsNearlyEqual(S.Friends, 1.0f));
-	TestTrue(TEXT("villagers"), FMath::IsNearlyEqual(S.Villagers, 2 * Tune::VILLAGER_NOISE));
+	// the player rang the bell on this beat: the village's lead counts as the villagers' noise
+	TestTrue(TEXT("villagers"), FMath::IsNearlyEqual(S.Villagers, 2 * Tune::VILLAGER_NOISE * Tune::BELL_LEAD));
 	TestTrue(TEXT("every bell wave"), FMath::IsNearlyEqual(S.Bell, 3.0f));
 	TestTrue(TEXT("the player's bell"), FMath::IsNearlyEqual(S.PlayerBell, 3.0f));
-	TestTrue(TEXT("total"), FMath::IsNearlyEqual(S.Total, 4.0f + 2 * Tune::VILLAGER_NOISE));
+	TestTrue(TEXT("total"), FMath::IsNearlyEqual(S.Total, 4.0f + 2 * Tune::VILLAGER_NOISE * Tune::BELL_LEAD));
 	return true;
 }
 
@@ -110,6 +112,34 @@ bool FBakunawaWavesChorusTest::RunTest(const FString&)
 	TestTrue(TEXT("ten: 1.3"), FMath::IsNearlyEqual(Waves::ChorusScale(10), 1.3f));
 	TestTrue(TEXT("the whole village: 2.0"), FMath::IsNearlyEqual(Waves::ChorusScale(24), 2.0f));
 	TestTrue(TEXT("never bigger"), FMath::IsNearlyEqual(Waves::ChorusScale(60), 2.0f));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaWavesBellLeadTest, "Bakunawa.Waves.BellLeadsVillage", WavesTestFlags)
+bool FBakunawaWavesBellLeadTest::RunTest(const FString&)
+{
+	// your bell on a beat leads the village: everyone drumming drums BELL_LEAD louder on it. A friend's bell or your
+	// pot does not (the bell is the player's main attack; waking every house instead must not beat it)
+	auto Village = [](const Waves::FHitIn& H)
+	{
+		const TArray<Waves::FHitIn> Hits = { H };
+		for (const Waves::FWave& W : Waves::FromBeat(Hits, 10, FVector::ZeroVector, 0.0))
+		{
+			if (W.Kind == Waves::EKind::Village)
+			{
+				return W;
+			}
+		}
+		return Waves::FWave();
+	};
+	const Waves::FWave Led = Village({ Tune::BELL_POS, Tune::BELL_STRENGTH, true, true });
+	TestTrue(TEXT("your bell: the village drums louder"), FMath::IsNearlyEqual(Led.Noise, 10 * Tune::VILLAGER_NOISE * Tune::BELL_LEAD));
+	TestTrue(TEXT("and it is marked led"), Led.bLed);
+	const Waves::FWave Friend = Village({ Tune::BELL_POS, Tune::BELL_STRENGTH, true, false });
+	TestTrue(TEXT("a friend's bell: as usual"), FMath::IsNearlyEqual(Friend.Noise, 10 * Tune::VILLAGER_NOISE) && !Friend.bLed);
+	const Waves::FWave Pot = Village({ FVector::ZeroVector, 1.0f, false, true });
+	TestTrue(TEXT("your pot: as usual"), FMath::IsNearlyEqual(Pot.Noise, 10 * Tune::VILLAGER_NOISE) && !Pot.bLed);
+	TestTrue(TEXT("the lead is a real boost"), Tune::BELL_LEAD > 1.0f);
 	return true;
 }
 

@@ -19,13 +19,19 @@ namespace Waves
 			W.LandT = Land;
 			Out.Add(W);
 		}
+		bool bLed = false;
+		for (const FHitIn& H : Hits)
+		{
+			bLed |= H.bBell && H.bPlayer;
+		}
 		if (Banging > 0)
 		{
 			FWave W;
 			W.Kind = EKind::Village;
 			W.Source = ESource::Villagers;
 			W.From = CrowdFrom;
-			W.Noise = Banging * Tune::VILLAGER_NOISE;
+			W.bLed = bLed;
+			W.Noise = Banging * Tune::VILLAGER_NOISE * (bLed ? Tune::BELL_LEAD : 1.0f);
 			W.Push = W.Noise * float(Tune::K_PUSH);
 			W.Call = W.Noise * float(Tune::K_CALL);
 			W.Flinch = W.Noise * float(Tune::K_PUSH) * 20.0f;

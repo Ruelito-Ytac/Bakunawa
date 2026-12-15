@@ -17,6 +17,7 @@ namespace Guide
 		int32 Awake = 0;                  // houses awake
 		int32 Houses = 0;                 // houses in the village
 		int32 Target = 0;                 // houses to wake before the bell
+		float Eaten = 0.0f;               // how much of the moon is gone: from GUIDE_BELL_EATEN on, the bell before waking
 		bool bInjured = false;            // the nearest injured person
 		float InjuredDist = 0.0f;
 		FVector InjuredG = FVector::ZeroVector;

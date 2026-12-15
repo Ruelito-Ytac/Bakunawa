@@ -18,18 +18,19 @@ namespace Tune
 	// match flow
 	constexpr double WARMUP_TIME = 8.0;
 	constexpr double RISE_TIME = 3.0;
-	constexpr double BITE_BASE = 0.018;        // moon eaten per second at the rise...
+	constexpr double BITE_BASE = 0.016;        // moon eaten per second at the rise... (grill 2026-12-16: 0.018 lost 1 in 10 good nights)
 	constexpr double BITE_RAMP = 0.0001;       // ...plus this much more per second after it
 	constexpr double K_PUSH = 0.0016;          // moon pushed back per unit of noise
 	constexpr double K_CALL = 0.0011;          // IBALIK filled per unit of noise
 	constexpr double KID_CALL_SHARE = 0.4;     // kids alone fill IBALIK slowly: you need the village
 	constexpr float POT_STRENGTH = 1.0f;
 	constexpr float BELL_STRENGTH = 3.0f;      // the bell is the main attack (2026-12-15 night village; was 2.2)
+	constexpr float BELL_LEAD = 3.0f;          // ...and it leads the village: on a beat you ring it, every drummer is this much louder
 	constexpr float BELL_REACH = 2.6f;        // every dry kid this close to the bell rings it
 	constexpr float BELL_WAKE = 0.35f;         // each bell hit nudges every sleeping house within BELL_WAKE_R
 	constexpr float BELL_WAKE_R = 16.0f;
 	constexpr float VILLAGER_NOISE = 0.35f;    // per family member banging (not frozen), per beat
-	constexpr float WAKE_NEED = 5.0f;
+	constexpr float WAKE_NEED = 6.0f;          // grill (2026-12-16): 5 let waking every house beat the bell, 7 kept you off it
 	constexpr float LIGHT_SLEEP_NEED = 2.0f;   // a family scared back home wakes faster
 	constexpr float WAKE_R = 3.8f;
 	constexpr float TORCH_LIGHT_R = 11.0f;
@@ -52,17 +53,18 @@ namespace Tune
 	constexpr float INJURY_SECS = 25.0f;       // unhealed, they get up by themselves after this long
 	constexpr float DODGE_SENSE = 0.5f;        // villagers this far past SLAM_R still run out of a red circle
 	constexpr float DODGE_OUT = 1.5f;          // they run to SLAM_R + this from its centre
-	constexpr float DODGE_SPEED = 6.0f;
-	constexpr float DODGE_REACT_MIN = 0.15f;   // seconds before a villager reacts to a red circle
-	constexpr float DODGE_REACT_MAX = 0.9f;
-	constexpr float DRIFT_MIN = 8.0f;          // a drumming villager moves to another spot every 8-16 s
-	constexpr float DRIFT_MAX = 16.0f;
+	constexpr float DODGE_SPEED = 4.8f;        // a scared run (grill: 6 m/s escaped 98 %, 3.4 only 33 %, 4.6 60 %, 5.0 75 %)
+	constexpr float DODGE_REACT_MIN = 0.3f;    // seconds before a villager reacts to a red circle
+	constexpr float DODGE_REACT_MAX = 1.2f;
+	constexpr float DRIFT_MIN = 12.0f;         // a drumming villager moves to another spot every 12-20 s (grill r2: 8-16 lost 6-7 %)
+	constexpr float DRIFT_MAX = 20.0f;
 	constexpr float DRIFT_R = 8.0f;
 	constexpr float FRIEND_HEAL_R = 16.0f;     // friends go to help a hurt villager this close (from the bell: most of the shore)
 	constexpr double WAVE_FLIGHT = 0.6;        // a drum wave lands on the Bakunawa this long after its beat resolves
 	constexpr int32 WAVE_FX_MAX = 14;          // drum-wave effects in flight at once (the logic never drops a wave)
 	constexpr int32 WAKE_TARGET = 6;           // the guidance says "wake the houses" until this many are awake
 	constexpr double GUIDE_HOLD = 1.5;         // a new objective waits this long before replacing the shown one
+	constexpr float GUIDE_BELL_EATEN = 0.45f;  // this much of the moon gone: the guidance sends you to the bell, houses or not
 	constexpr float GUIDE_HEAL_R = 14.0f;      // the guidance sends you to an injured person this close
 	constexpr float GUIDE_TORCH_R = 18.0f;     // ...and to a torch leaving a family in the dark this close
 
