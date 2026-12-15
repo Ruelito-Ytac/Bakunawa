@@ -1,0 +1,99 @@
+// Drum waves (plan docs/superpowers/plans/2026-12-15-night-village.md, Task 2): every resolved beat becomes waves
+// that land on the Bakunawa WAVE_FLIGHT later and push the moon back by exactly what the beat used to.
+#include "Misc/AutomationTest.h"
+#include "Waves.h"
+#include "Tune.h"
+
+#if WITH_AUTOMATION_TESTS
+
+static constexpr EAutomationTestFlags WavesTestFlags =
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter;
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaWavesSumTest, "Bakunawa.Waves.SumMatchesToday", WavesTestFlags)
+bool FBakunawaWavesSumTest::RunTest(const FString&)
+{
+	const TArray<Waves::FHitIn> Hits = {
+		{ FVector(-3, 0, 6), 1.0f, false, false },
+		{ Tune::BELL_POS, Tune::BELL_STRENGTH * 0.6f, true, true } };
+	const TArray<Waves::FWave> W = Waves::FromBeat(Hits, 10, FVector(0, 0, 5), 100.0);
+	TestEqual(TEXT("two kid waves and the village's"), W.Num(), 3);
+	float Push = 0, Call = 0, Flinch = 0;
+	for (const Waves::FWave& V : W)
+	{
+		Push += V.Push;
+		Call += V.Call;
+		Flinch += V.Flinch;
+	}
+	// ResolveBeats before the waves: KidPart = sum of hit noise, Village = Banging * VILLAGER_NOISE
+	const float KidPart = 1.0f + Tune::BELL_STRENGTH * 0.6f;
+	const float Village = 10 * Tune::VILLAGER_NOISE;
+	TestTrue(TEXT("push"), FMath::IsNearlyEqual(Push, (KidPart + Village) * float(Tune::K_PUSH), 1e-6f));
+	TestTrue(TEXT("IBALIK"), FMath::IsNearlyEqual(Call, (KidPart * float(Tune::KID_CALL_SHARE) + Village) * float(Tune::K_CALL), 1e-6f));
+	TestTrue(TEXT("flinch"), FMath::IsNearlyEqual(Flinch, (KidPart + Village) * float(Tune::K_PUSH) * 20.0f, 1e-6f));
+	TestTrue(TEXT("the bell hit is a bell wave from the player"), W[1].Kind == Waves::EKind::Bell && W[1].Source == Waves::ESource::Player);
+	TestTrue(TEXT("the pot hit is a friend's pot wave"), W[0].Kind == Waves::EKind::Pot && W[0].Source == Waves::ESource::Friend);
+	TestTrue(TEXT("the village wave starts at the crowd"), W[2].Kind == Waves::EKind::Village && W[2].From.Equals(FVector(0, 0, 5)));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaWavesNoVillageTest, "Bakunawa.Waves.NoVillageWave", WavesTestFlags)
+bool FBakunawaWavesNoVillageTest::RunTest(const FString&)
+{
+	const TArray<Waves::FHitIn> Hits = { { FVector::ZeroVector, 1.0f, false, true } };
+	const TArray<Waves::FWave> W = Waves::FromBeat(Hits, 0, FVector::ZeroVector, 0.0);
+	TestEqual(TEXT("nobody drumming: no village wave"), W.Num(), 1);
+	TestEqual(TEXT("no hits and nobody: nothing"), Waves::FromBeat({}, 0, FVector::ZeroVector, 0.0).Num(), 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaWavesLandTest, "Bakunawa.Waves.LandT", WavesTestFlags)
+bool FBakunawaWavesLandTest::RunTest(const FString&)
+{
+	const TArray<Waves::FHitIn> Hits = { { FVector::ZeroVector, 1.0f, false, true }, { FVector::ZeroVector, 3.0f, true, false } };
+	for (const Waves::FWave& V : Waves::FromBeat(Hits, 4, FVector::ZeroVector, 12.5))
+	{
+		TestTrue(TEXT("lands WAVE_FLIGHT after the beat resolves"), FMath::IsNearlyEqual(V.LandT, 12.5 + Tune::WAVE_FLIGHT, 1e-9));
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaWavesArcTest, "Bakunawa.Waves.Arc", WavesTestFlags)
+bool FBakunawaWavesArcTest::RunTest(const FString&)
+{
+	const FVector From(5, 1.2, 8), To(0, 6, -42);
+	TestTrue(TEXT("starts at From"), Waves::ArcPoint(From, To, 0.0f).Equals(From, 1e-4));
+	TestTrue(TEXT("ends at To"), Waves::ArcPoint(From, To, 1.0f).Equals(To, 1e-4));
+	const FVector Mid = Waves::ArcPoint(From, To, 0.5f);
+	TestTrue(TEXT("rises above both ends"), Mid.Y >= From.Y && Mid.Y >= To.Y);
+	TestTrue(TEXT("no higher than 14 m over the higher end"), Mid.Y <= FMath::Max(From.Y, To.Y) + 14.0 + 1e-4);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaWavesShareTest, "Bakunawa.Waves.Share", WavesTestFlags)
+bool FBakunawaWavesShareTest::RunTest(const FString&)
+{
+	const TArray<Waves::FHitIn> Hits = { { FVector::ZeroVector, 3.0f, true, true }, { FVector::ZeroVector, 1.0f, false, false } };
+	Waves::FShare S;
+	for (const Waves::FWave& V : Waves::FromBeat(Hits, 2, FVector::ZeroVector, 0.0))
+	{
+		S.Add(V);
+	}
+	TestTrue(TEXT("player"), FMath::IsNearlyEqual(S.Player, 3.0f));
+	TestTrue(TEXT("friends"), FMath::IsNearlyEqual(S.Friends, 1.0f));
+	TestTrue(TEXT("villagers"), FMath::IsNearlyEqual(S.Villagers, 2 * Tune::VILLAGER_NOISE));
+	TestTrue(TEXT("every bell wave"), FMath::IsNearlyEqual(S.Bell, 3.0f));
+	TestTrue(TEXT("the player's bell"), FMath::IsNearlyEqual(S.PlayerBell, 3.0f));
+	TestTrue(TEXT("total"), FMath::IsNearlyEqual(S.Total, 4.0f + 2 * Tune::VILLAGER_NOISE));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaWavesLateTest, "Bakunawa.Waves.LateWaveDoesNothing", WavesTestFlags)
+bool FBakunawaWavesLateTest::RunTest(const FString&)
+{
+	const TArray<Waves::FWave> W = Waves::FromBeat({ { FVector::ZeroVector, 1.0f, false, true } }, 0, FVector::ZeroVector, 0.0);
+	TestTrue(TEXT("lands in the bite: pushes"), FMath::IsNearlyEqual(Waves::LandPush(W[0], true), W[0].Push));
+	TestEqual(TEXT("lands after it (CALL, win, loss): nothing"), Waves::LandPush(W[0], false), 0.0f);
+	return true;
+}
+
+#endif

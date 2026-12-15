@@ -1,0 +1,142 @@
+// Night guidance (plan docs/superpowers/plans/2026-12-15-night-village.md, Task 3): what the player should do now:
+// wake houses until enough are up, then the bell; help the injured or relight a torch when it matters more.
+#include "Misc/AutomationTest.h"
+#include "Guide.h"
+#include "Tune.h"
+
+#if WITH_AUTOMATION_TESTS
+
+static constexpr EAutomationTestFlags GuideTestFlags =
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter;
+
+namespace
+{
+	/** A bite with 2 of 12 houses awake, a sleeping door 6 m away, nobody hurt, every torch lit, away from the bell. */
+	Guide::FGuideIn Base()
+	{
+		Guide::FGuideIn In;
+		In.bBite = true;
+		In.Awake = 2;
+		In.Houses = 12;
+		In.Target = 6;
+		In.bWakeDoor = true;
+		In.WakeDoorG = FVector(10, 0, 11);
+		In.PlayerG = FVector(10, 0, 5);
+		return In;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaGuidePriorityTest, "Bakunawa.Guide.Priority", GuideTestFlags)
+bool FBakunawaGuidePriorityTest::RunTest(const FString&)
+{
+	using Guide::EGuide;
+	Guide::FGuideIn In = Base();
+	TestTrue(TEXT("few awake: wake the houses"), Guide::Pick(In) == EGuide::Wake);
+
+	In.bInjured = true;
+	In.InjuredDist = 13.9f;
+	TestTrue(TEXT("someone hurt within 14 m: help them first"), Guide::Pick(In) == EGuide::Heal);
+	In.InjuredDist = 14.1f;
+	TestTrue(TEXT("hurt but far: keep waking"), Guide::Pick(In) == EGuide::Wake);
+	In.bInjured = false;
+
+	In.bFrozenTorch = true;
+	In.TorchDist = 17.0f;
+	TestTrue(TEXT("a family frozen in the dark: the torch"), Guide::Pick(In) == EGuide::Torch);
+	In.TorchDist = 19.0f;
+	TestTrue(TEXT("torch far: keep waking"), Guide::Pick(In) == EGuide::Wake);
+	In.bFrozenTorch = false;
+
+	In.bInjured = true;
+	In.InjuredDist = 5.0f;
+	In.bCall = true;
+	TestTrue(TEXT("THE CALL beats everything"), Guide::Pick(In) == EGuide::Call);
+	In.bCall = false;
+	In.bInjured = false;
+
+	In.Awake = 6;
+	TestTrue(TEXT("enough awake: go to the bell"), Guide::Pick(In) == EGuide::GoBell);
+	In.bAtBell = true;
+	TestTrue(TEXT("at the bell: ring it"), Guide::Pick(In) == EGuide::RingBell);
+	In.bAtBell = false;
+	In.Awake = 3;
+	In.bWakeDoor = false;
+	TestTrue(TEXT("no door to wake: the bell"), Guide::Pick(In) == EGuide::GoBell);
+
+	In.bBite = false;
+	TestTrue(TEXT("no bite and no CALL (warm-up, the end): nothing"), Guide::Pick(In) == EGuide::None);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaGuideTextsTest, "Bakunawa.Guide.Texts", GuideTestFlags)
+bool FBakunawaGuideTextsTest::RunTest(const FString&)
+{
+	using Guide::EGuide;
+	Guide::FGuideIn In = Base();
+	In.InjuredName = TEXT("Ana");
+	In.InjuredG = FVector(3, 0, 6);
+	In.InjuredDist = 2.0f;
+	In.TorchG = FVector(-7, 0, 2.5);
+	In.TorchDist = 3.0f;
+	for (const EGuide G : { EGuide::Heal, EGuide::Torch, EGuide::Wake, EGuide::GoBell, EGuide::RingBell })
+	{
+		const Guide::FGuideOut O = Guide::Describe(G, In);
+		TestTrue(FString::Printf(TEXT("guide %d is Tagalog · English"), int32(G)), O.Objective.Contains(TEXT(" · ")));
+		TestTrue(FString::Printf(TEXT("guide %d has a marker"), int32(G)), O.bMarker);
+	}
+	TestTrue(TEXT("the wake count"), Guide::Describe(EGuide::Wake, In).Objective.EndsWith(TEXT("(2/6)")));
+	const Guide::FGuideOut H = Guide::Describe(EGuide::Heal, In);
+	TestEqual(TEXT("the marker names who is hurt"), H.MarkerLabel, FString(TEXT("Ana")));
+	TestTrue(TEXT("on them"), H.MarkerG.Equals(In.InjuredG));
+	TestTrue(TEXT("2 m: in heal reach"), H.bReach);
+	TestFalse(TEXT("5 m from the door: not in wake reach"), Guide::Describe(EGuide::Wake, In).bReach);
+	TestTrue(TEXT("the bell marker is the bell"), Guide::Describe(EGuide::GoBell, In).MarkerG.Equals(Tune::BELL_POS));
+	TestTrue(TEXT("ringing: in reach"), Guide::Describe(EGuide::RingBell, In).bReach);
+	TestTrue(TEXT("the CALL draws its own prompt"), Guide::Describe(EGuide::Call, In).Objective.IsEmpty() && !Guide::Describe(EGuide::Call, In).bMarker);
+	TestTrue(TEXT("nothing: nothing"), Guide::Describe(EGuide::None, In).Objective.IsEmpty());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaGuideHoldTest, "Bakunawa.Guide.Hold", GuideTestFlags)
+bool FBakunawaGuideHoldTest::RunTest(const FString&)
+{
+	using Guide::EGuide;
+	Guide::FHold H;
+	TestTrue(TEXT("the first objective shows at once"), Guide::Hold(H, EGuide::Wake, 0.0) == EGuide::Wake);
+	TestTrue(TEXT("1.0 s later a new one waits"), Guide::Hold(H, EGuide::Heal, 1.0) == EGuide::Wake);
+	TestTrue(TEXT("1.6 s later it shows"), Guide::Hold(H, EGuide::Heal, 1.6) == EGuide::Heal);
+	TestTrue(TEXT("THE CALL shows at once"), Guide::Hold(H, EGuide::Call, 1.7) == EGuide::Call);
+	TestTrue(TEXT("and leaves at once"), Guide::Hold(H, EGuide::None, 1.8) == EGuide::None);
+
+	// someone hurt right at the 14 m edge flickers in and out every 0.5 s: the objective changes at most every 1.5 s
+	Guide::FHold F;
+	EGuide Last = Guide::Hold(F, EGuide::Wake, 10.0);
+	double LastChange = 10.0;
+	for (int32 I = 1; I <= 40; ++I)
+	{
+		const double T = 10.0 + 0.5 * I;
+		const EGuide Now = Guide::Hold(F, I % 2 ? EGuide::Heal : EGuide::Wake, T);
+		if (Now != Last)
+		{
+			TestTrue(FString::Printf(TEXT("change at %.1f s comes %.1f s after the last"), T, T - LastChange), T - LastChange >= Tune::GUIDE_HOLD - 1e-9);
+			Last = Now;
+			LastChange = T;
+		}
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaGuideWakeTargetTest, "Bakunawa.Guide.WakeTargetClamp", GuideTestFlags)
+bool FBakunawaGuideWakeTargetTest::RunTest(const FString&)
+{
+	using Guide::EGuide;
+	Guide::FGuideIn In = Base();
+	In.Houses = 4;
+	In.Awake = 1;
+	TestTrue(TEXT("a target above the houses counts to the houses"), Guide::Describe(EGuide::Wake, In).Objective.EndsWith(TEXT("(1/4)")));
+	In.Awake = 4;
+	TestTrue(TEXT("every house awake: the bell"), Guide::Pick(In) == EGuide::GoBell);
+	return true;
+}
+
+#endif

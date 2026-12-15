@@ -58,6 +58,12 @@ namespace Tune
 	constexpr float DRIFT_MIN = 8.0f;          // a drumming villager moves to another spot every 8-16 s
 	constexpr float DRIFT_MAX = 16.0f;
 	constexpr float DRIFT_R = 8.0f;
+	constexpr double WAVE_FLIGHT = 0.6;        // a drum wave lands on the Bakunawa this long after its beat resolves
+	constexpr int32 WAVE_FX_MAX = 14;          // drum-wave effects in flight at once (the logic never drops a wave)
+	constexpr int32 WAKE_TARGET = 6;           // the guidance says "wake the houses" until this many are awake
+	constexpr double GUIDE_HOLD = 1.5;         // a new objective waits this long before replacing the shown one
+	constexpr float GUIDE_HEAL_R = 14.0f;      // the guidance sends you to an injured person this close
+	constexpr float GUIDE_TORCH_R = 18.0f;     // ...and to a torch leaving a family in the dark this close
 
 	// world layout (Godot space)
 	constexpr float SEA_Y = -1.2f;
