@@ -20,8 +20,8 @@ namespace Tune
 	constexpr double RISE_TIME = 3.0;
 	constexpr double BITE_BASE = 0.018;        // moon eaten per second at the rise...
 	constexpr double BITE_RAMP = 0.0001;       // ...plus this much more per second after it
-	constexpr double K_PUSH = 0.001;           // moon pushed back per unit of noise
-	constexpr double K_CALL = 0.00065;         // IBALIK filled per unit of noise
+	constexpr double K_PUSH = 0.0016;          // moon pushed back per unit of noise
+	constexpr double K_CALL = 0.0011;          // IBALIK filled per unit of noise
 	constexpr double KID_CALL_SHARE = 0.4;     // kids alone fill IBALIK slowly: you need the village
 	constexpr float POT_STRENGTH = 1.0f;
 	constexpr float BELL_STRENGTH = 2.2f;
