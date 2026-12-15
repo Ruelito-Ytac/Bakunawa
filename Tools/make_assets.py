@@ -891,6 +891,51 @@ def import_logo():
     log("imported " + tex.get_path_name())
 
 
+UIART_DIR = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "UIArt"))
+UIKIT_CPP = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Source", "Bakunawa", "UiKit.cpp"))
+UI_TILED = {"BossEaten"}   # wrapped left-right; everything else is clamped (9-sliced or drawn whole)
+
+
+def import_ui():
+    """The UI art kit (UIArt/<Name>.png, made in ChatGPT and grilled, see UIArt/PROMPTS.md) -> /Game/Bakunawa/UI/Kit/
+    T_UI_<Name>: uncompressed RGBA UI textures, no mips, never streamed, sRGB. The list and sizes come from UiKit.cpp
+    (the game's table), and a picture whose size differs from its entry stops the step."""
+    import re
+    import struct
+    with open(UIKIT_CPP, encoding="utf-8") as f:
+        kit = [(n, int(w), int(h)) for n, w, h in re.findall(r'\{ TEXT\("(\w+)"\), (\d+), (\d+) \}', f.read())]
+    if not kit:
+        raise RuntimeError("no kit entries found in " + UIKIT_CPP)
+    dest = "/Game/Bakunawa/UI/Kit"
+    eal.make_directory(dest)
+    for name, w, h in kit:
+        src = os.path.join(UIART_DIR, name + ".png")
+        with open(src, "rb") as f:
+            head = f.read(26)     # PNG signature, IHDR: width, height, bit depth, colour type (6 = RGBA)
+        pw, ph = struct.unpack(">II", head[16:24])
+        if head[:8] != b"\x89PNG\r\n\x1a\n" or (pw, ph) != (w, h) or head[25] != 6:
+            raise RuntimeError("%s is %dx%d colour type %d, the kit says %dx%d RGBA" % (src, pw, ph, head[25], w, h))
+        t = unreal.AssetImportTask()
+        t.set_editor_property("filename", src)
+        t.set_editor_property("destination_path", dest)
+        t.set_editor_property("destination_name", "T_UI_" + name)
+        t.set_editor_property("automated", True)
+        t.set_editor_property("replace_existing", True)
+        t.set_editor_property("save", False)
+        tools.import_asset_tasks([t])
+        tex = unreal.load_asset(dest + "/T_UI_" + name + ".T_UI_" + name)
+        tex.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_UI)
+        tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
+        tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_EDITOR_ICON)
+        tex.set_editor_property("never_stream", True)
+        tex.set_editor_property("srgb", True)
+        addr = unreal.TextureAddress.TA_WRAP if name in UI_TILED else unreal.TextureAddress.TA_CLAMP
+        tex.set_editor_property("address_x", addr)
+        tex.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
+        eal.save_loaded_asset(tex)
+        log("imported " + tex.get_path_name())
+
+
 FONTS_DIR = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Fonts"))
 # The HUD's faces (SIL OFL, Fonts/OFL-*.txt): Cinzel Bold for titles and small caps, Nunito SemiBold for text, its
 # italic for the second (English / Tagalog) lines. Nunito ships only as a variable font: the SemiBold files are static
@@ -1234,7 +1279,7 @@ STEPS = [("lit", lambda: make_lit()), ("translucent", lambda: make_translucent()
          ("groundring", lambda: make_ground_ring()),
          ("moon", lambda: make_moon()), ("sea", lambda: make_sea()), ("sky", lambda: make_sky()),
          ("painterly", lambda: make_painterly()), ("ground", lambda: make_ground()), ("planks", lambda: make_planks()),
-         ("foliage", lambda: make_foliage()), ("sounds", lambda: import_sounds()), ("logo", lambda: import_logo()), ("fonts", lambda: import_fonts()),
+         ("foliage", lambda: make_foliage()), ("sounds", lambda: import_sounds()), ("logo", lambda: import_logo()), ("fonts", lambda: import_fonts()), ("ui", lambda: import_ui()),
          ("storyart", lambda: import_storyart()),
          ("tripo", lambda: import_tripo()), ("tripolook", lambda: tripo_look()), ("map", lambda: make_map())]
 

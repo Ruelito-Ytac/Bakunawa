@@ -3,6 +3,8 @@
 #include "Misc/AutomationTest.h"
 #include "Engine/Font.h"
 #include "Fonts/CompositeFont.h"
+#include "Engine/Texture2D.h"
+#include "UiKit.h"
 
 #if WITH_AUTOMATION_TESTS
 
@@ -24,6 +26,31 @@ bool FBakunawaUiFontsTest::RunTest(const FString&)
 		TestEqual(FString(Path) + TEXT(" is a runtime font"), F->FontCacheType, EFontCacheType::Runtime);
 		TestTrue(FString(Path) + TEXT(" has a typeface"), F->GetCompositeFont() && F->GetCompositeFont()->DefaultTypeface.Fonts.Num() > 0
 			&& F->GetCompositeFont()->DefaultTypeface.Fonts[0].Font.GetFontFaceAsset() != nullptr);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaUiKitTest, "Bakunawa.UI.Kit", UiFlags)
+bool FBakunawaUiKitTest::RunTest(const FString&)
+{
+	// every kit picture is imported at exactly its listed size, as a UI texture; names are unique
+	TestEqual(TEXT("path"), UiKit::Path(TEXT("Gong")), FString(TEXT("/Game/Bakunawa/UI/Kit/T_UI_Gong.T_UI_Gong")));
+	TestEqual(TEXT("kit size"), UiKit::All().Num(), 29);
+	TSet<FString> Names;
+	for (const UiKit::FAsset& A : UiKit::All())
+	{
+		TestFalse(FString(A.Name) + TEXT(" is unique"), Names.Contains(A.Name));
+		Names.Add(A.Name);
+		const UTexture2D* T = LoadObject<UTexture2D>(nullptr, *UiKit::Path(A.Name));
+		if (!TestNotNull(FString(A.Name) + TEXT(" loads"), T))
+		{
+			continue;
+		}
+		TestEqual(FString(A.Name) + TEXT(" size"), T->GetImportedSize(), FIntPoint(A.W, A.H));
+		TestEqual(FString(A.Name) + TEXT(" is a UI texture"), int32(T->LODGroup), int32(TEXTUREGROUP_UI));
+#if WITH_EDITORONLY_DATA
+		TestEqual(FString(A.Name) + TEXT(" has no mips"), int32(T->MipGenSettings), int32(TMGS_NoMipmaps));
+#endif
 	}
 	return true;
 }
