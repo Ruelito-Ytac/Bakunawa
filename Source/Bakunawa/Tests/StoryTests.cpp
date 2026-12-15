@@ -13,6 +13,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Materials/MaterialInterface.h"
+#include "Engine/Texture2D.h"
 #include "UObject/UObjectGlobals.h"
 
 #if WITH_AUTOMATION_TESTS
@@ -656,6 +657,39 @@ bool FBakunawaStoryLineKinds::RunTest(const FString&)
 	TestEqual(TEXT("R before the rise does not"), Story::NightsForRetry(0, false), 0);
 	TestEqual(TEXT("R on the third night"), Story::NightsForRetry(2, true), 3);
 	TestEqual(TEXT("retry options"), Story::RetryOptions(70.0f, 1), FString(TEXT("day=70.0?nights=1")));
+	return true;
+}
+
+// The story pictures are game textures (Tools/make_assets.py step "storyart"): UI group, no mips, never streamed,
+// sRGB; the scenes 1536x1024, Lola's portraits 1024x1536.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaStoryPictures, "Bakunawa.Story.Pictures", StoryFlags)
+bool FBakunawaStoryPictures::RunTest(const FString&)
+{
+	auto Check = [this](const FString& Path, int32 Wx, int32 Hy)
+	{
+		UTexture2D* Tex = LoadObject<UTexture2D>(nullptr, *Path);
+		TestNotNull(Path + TEXT(" loads"), Tex);
+		if (!Tex)
+		{
+			return;
+		}
+		TestEqual(Path + TEXT(" UI group"), int32(Tex->LODGroup), int32(TEXTUREGROUP_UI));
+		TestTrue(Path + TEXT(" never streamed"), Tex->NeverStream);
+		TestTrue(Path + TEXT(" sRGB"), Tex->SRGB);
+#if WITH_EDITORONLY_DATA
+		TestEqual(Path + TEXT(" no mips"), int32(Tex->MipGenSettings), int32(TMGS_NoMipmaps));
+		TestEqual(Path + TEXT(" width"), int32(Tex->Source.GetSizeX()), Wx);
+		TestEqual(Path + TEXT(" height"), int32(Tex->Source.GetSizeY()), Hy);
+#endif
+	};
+	for (int32 I = 1; I < int32(EStoryPic::Count); ++I)
+	{
+		Check(Story::PicPath(EStoryPic(I)), 1536, 1024);
+	}
+	for (int32 I = 1; I < int32(ELolaFace::Count); ++I)
+	{
+		Check(Story::FacePath(ELolaFace(I)), 1024, 1536);
+	}
 	return true;
 }
 

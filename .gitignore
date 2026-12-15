@@ -20,3 +20,5 @@ Content/__ExternalActors__/
 Content/__ExternalObjects__/
 Build/Windows/FileOpenOrder/
 Build/Wasm/FileOpenOrder/
+# the story pictures' ChatGPT originals (the finals in StoryArt/ are the import's source)
+StoryArt/raw/

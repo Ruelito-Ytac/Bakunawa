@@ -810,6 +810,35 @@ def import_logo():
     log("imported " + tex.get_path_name())
 
 
+def import_storyart():
+    """Chapter 0's story pictures (StoryArt/*.png, made for the jam): the scenes and Lola's 6 portraits as UI
+    textures T_Story_<name> (no mips, never streamed); the scenes have no alpha, the portraits keep theirs.
+    Bakunawa_Sheet.png is a design reference only and is not imported."""
+    src_dir = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "StoryArt"))
+    dest = "/Game/Bakunawa/UI/Story"
+    eal.make_directory(dest)
+    for name in sorted(os.listdir(src_dir)):
+        stem, ext = os.path.splitext(name)
+        if ext.lower() != ".png" or stem == "Bakunawa_Sheet":
+            continue
+        t = unreal.AssetImportTask()
+        t.set_editor_property("filename", os.path.join(src_dir, name))
+        t.set_editor_property("destination_path", dest)
+        t.set_editor_property("destination_name", "T_Story_" + stem)
+        t.set_editor_property("automated", True)
+        t.set_editor_property("replace_existing", True)
+        t.set_editor_property("save", False)
+        tools.import_asset_tasks([t])
+        path = dest + "/T_Story_" + stem + ".T_Story_" + stem
+        tex = unreal.load_asset(path)
+        tex.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_UI)
+        tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
+        tex.set_editor_property("never_stream", True)
+        tex.set_editor_property("srgb", True)
+        eal.save_loaded_asset(tex)
+        log("imported " + tex.get_path_name())
+
+
 # The user's Tripo models (Tripo/*.fbx, generated in Tripo for the jam; docs/tripo-assets.md): file id -> asset name
 TRIPO_DIR = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Tripo"))
 MODELS_DIR = ROOT + "/Models"
@@ -1006,6 +1035,7 @@ STEPS = [("lit", lambda: make_lit()), ("translucent", lambda: make_translucent()
          ("moon", lambda: make_moon()), ("sea", lambda: make_sea()), ("sky", lambda: make_sky()),
          ("painterly", lambda: make_painterly()), ("ground", lambda: make_ground()), ("planks", lambda: make_planks()),
          ("foliage", lambda: make_foliage()), ("sounds", lambda: import_sounds()), ("logo", lambda: import_logo()),
+         ("storyart", lambda: import_storyart()),
          ("tripo", lambda: import_tripo()), ("map", lambda: make_map())]
 
 
