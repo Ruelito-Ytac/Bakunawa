@@ -861,13 +861,17 @@ void ABakunawaGame::Tick(float Dt)
 		FpsSum += RealDt;
 		FpsWorst = FMath::Max(FpsWorst, RealDt);
 	}
-	// a story page at night holds the match still: no clock, so no drum beats pile up for when it closes
-	const bool bHold = Mode == EPlayMode::Night && PageUp();
+	// a story page at night, or the pause menu, holds the game still: no clock, so no drum beats pile up for after
+	const bool bHold = ShouldHold(Mode, PageUp(), bPaused);
 	HoldMatch(bHold);
+	Clock = StepClock(Clock, Dt, bHold);
 	if (!bHold)
 	{
-		Clock += Dt;
 		StateT += Dt;
+	}
+	if (bPaused)
+	{
+		return;   // behind the pause menu everything stands still (the HUD and the menu still draw)
 	}
 	if (ABakunawaHUD* H = Hud())
 	{

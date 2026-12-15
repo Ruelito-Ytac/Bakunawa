@@ -206,6 +206,24 @@ void ABakunawaHUD::DrawHUD()
 	const float W = Canvas->ClipX / Ui;   // design width (aspect: expand)
 	const float H = DESIGN_H;
 	DesignW = W;
+	if (!bShotUiRead)
+	{
+		bShotUiRead = true;
+		FParse::Value(FCommandLine::Get(), TEXT("-OpenUi="), ShotUi);
+	}
+	DrawScreen(W, H, Dt);
+	if (bSettingsOpen || ShotUi == TEXT("settings"))
+	{
+		DrawSettings(W, H);
+	}
+	else if (bPauseOpen || ShotUi == TEXT("pause"))
+	{
+		DrawPause(W, H);
+	}
+}
+
+void ABakunawaHUD::DrawScreen(float W, float H, float Dt)
+{
 	if (bMenu)
 	{
 		DrawMenu(W, H);
@@ -239,7 +257,15 @@ void ABakunawaHUD::DrawHUD()
 	}
 	// the keys hint, small, top right (Task 10 makes it the menu hint)
 	const FBox2D MenuBox = HudLogic::TopLayout(W).Menu;
-	Text(Corner, float(MenuBox.Min.X) - 200.0f, float(MenuBox.Min.Y), float(MenuBox.GetSize().X) + 200.0f, 14, WithA(WARM, 0.7f), EAlign::Right);
+	{
+		// the pause key, top right (Esc opens the pause menu; the timing offset lives in Settings now)
+		const FString Lbl = TEXT("Ihinto · Pause");
+		const float Ts = 15.0f, Cs = 26.0f, Tw = TextW(Lbl, Ts);
+		const float Cy = float(MenuBox.GetCenter().Y);
+		const float Kx = float(MenuBox.Max.X) - Tw - 8.0f - ChipW(TEXT("ESC"), Cs);
+		Chip(TEXT("ESC"), Kx, Cy, Cs, 0.85f);
+		Text(Lbl, float(MenuBox.Max.X) - Tw, Cy - Ts * 0.66f, Tw + 4.0f, Ts, WithA(WARM, 0.8f), EAlign::Left);
+	}
 
 	if (bEnded)
 	{
@@ -620,36 +646,56 @@ void ABakunawaHUD::DrawMenu(float W, float H)
 			Hover = MenuHit(FVector2D(Mx, My));
 		}
 	}
-	const FLinearColor Gold(1.0f, 0.82f, 0.42f);
 	for (int32 I = 0; I < MenuItems.Num() && I < 5; ++I)
 	{
+		// the UI pass: the items on night glass with Cinzel titles, the coming-soon cards dimmer with a padlock
 		const Menu::FItem& It = MenuItems[I];
 		const FBox2D R = Menu::Rect(I, W);
 		const FVector2D S = R.GetSize();
 		if (!It.bCard)
 		{
 			const bool bHot = It.bEnabled && Hover == I;
-			Rect(R.Min.X, R.Min.Y, S.X, S.Y, bHot ? FLinearColor(0.96f, 0.74f, 0.28f, 0.95f)
-				: It.bEnabled ? FLinearColor(0.03f, 0.06f, 0.10f, 0.78f) : FLinearColor(0.03f, 0.04f, 0.06f, 0.6f));
-			Frame(R.Min.X, R.Min.Y, S.X, S.Y, It.bEnabled ? Gold : FLinearColor(0.6f, 0.6f, 0.6f, 0.45f), 2.0f);
-			const FLinearColor Ink = bHot ? FLinearColor(0.10f, 0.06f, 0.02f) : It.bEnabled ? FLinearColor::White : FLinearColor(0.62f, 0.62f, 0.66f);
-			Text(It.Title, R.Min.X, R.Min.Y + 6.0f, S.X, 25, Ink, EAlign::Center);
-			Text(It.Sub, R.Min.X, R.Min.Y + 38.0f, S.X, 14, bHot ? Ink : FLinearColor(0.85f, 0.8f, 0.7f, It.bEnabled ? 0.9f : 0.7f), EAlign::Center);
-			Text(FString::Printf(TEXT("%d"), I + 1), R.Max.X - 44.0f, R.Min.Y + 17.0f, 30.0f, 19, It.bEnabled ? (bHot ? Ink : Gold) : FLinearColor(0.5f, 0.5f, 0.5f, 0.6f), EAlign::Center);
+			const FLinearColor Tint = bHot ? FLinearColor(0.7f, 0.68f, 0.66f, 1.0f) : It.bEnabled ? FLinearColor(0.46f, 0.48f, 0.62f, 0.95f) : FLinearColor(0.3f, 0.31f, 0.38f, 0.85f);
+			if (bHot)
+			{
+				Gradient(R.Min.X - 30.0f, R.Min.Y - 8.0f, S.X * 0.5f + 30.0f, S.Y + 16.0f, WithA(GOLD, 0.0f), WithA(GOLD, 0.18f), false);
+				Gradient(R.Min.X + S.X * 0.5f, R.Min.Y - 8.0f, S.X * 0.5f + 30.0f, S.Y + 16.0f, WithA(GOLD, 0.18f), WithA(GOLD, 0.0f), false);
+			}
+			Panel(TEXT("PanelGlass"), R, 96.0f, 18.0f, Tint);
+			const FLinearColor Ink = bHot ? FLinearColor::White : It.bEnabled ? WARM : FLinearColor(0.66f, 0.66f, 0.7f);
+			Text(It.Title, R.Min.X, R.Min.Y + 7.0f, S.X, 23, bHot ? GOLD : Ink, EAlign::Center, 1.0f, true, EFace::Title);
+			Text(It.Sub, R.Min.X, R.Min.Y + 38.0f, S.X, 14, WithA(Ink, It.bEnabled ? 0.85f : 0.7f), EAlign::Center);
+			Chip(FString::Printf(TEXT("%d"), I + 1), R.Max.X - 52.0f, R.Min.Y + S.Y * 0.5f, 30.0f, It.bEnabled ? 1.0f : 0.45f);
 			if (!It.bEnabled)
 			{
-				Padlock(R.Min.X + 22.0f, R.Min.Y + 21.0f, FLinearColor(0.7f, 0.7f, 0.72f, 0.8f));
+				Padlock(R.Min.X + 24.0f, R.Min.Y + 21.0f, FLinearColor(0.75f, 0.75f, 0.78f, 0.85f));
 			}
 		}
 		else
 		{
-			Rect(R.Min.X, R.Min.Y, S.X, S.Y, FLinearColor(0.02f, 0.03f, 0.05f, 0.62f));
-			Frame(R.Min.X, R.Min.Y, S.X, S.Y, FLinearColor(0.55f, 0.6f, 0.7f, 0.35f), 1.5f);
-			Text(It.Title, R.Min.X, R.Min.Y + 22.0f, S.X, 22, FLinearColor(0.78f, 0.8f, 0.86f, 0.85f), EAlign::Center);
-			Text(It.Sub, R.Min.X, R.Min.Y + 56.0f, S.X, 14, FLinearColor(0.7f, 0.72f, 0.78f, 0.7f), EAlign::Center);
+			Panel(TEXT("PanelGlass"), R, 96.0f, 16.0f, FLinearColor(0.28f, 0.3f, 0.38f, 0.8f));
+			Text(It.Title, R.Min.X, R.Min.Y + 22.0f, S.X, 20, FLinearColor(0.8f, 0.8f, 0.84f, 0.85f), EAlign::Center, 1.0f, true, EFace::Title);
+			Text(It.Sub, R.Min.X, R.Min.Y + 56.0f, S.X, 14, FLinearColor(0.72f, 0.73f, 0.78f, 0.7f), EAlign::Center, 1.0f, true, EFace::Italic);
+			Padlock(R.Max.X - 34.0f, R.Min.Y + 12.0f, FLinearColor(0.7f, 0.7f, 0.74f, 0.6f));
 		}
 	}
-	Text(TEXT("I-click o pindutin ang 1 / 2   ·   Click or press 1 / 2   ·   Enter = Kabanata 0"), 0, H - 46.0f, W, 14, FLinearColor(0.85f, 0.85f, 0.9f, 0.7f), EAlign::Center);
+	// the gear (Settings), top right
+	{
+		const FBox2D G = MenuUi::GearRect(W);
+		bool bGearHot = false;
+		if (PlayerOwner)
+		{
+			float Mx = 0.0f, My = 0.0f;
+			bGearHot = PlayerOwner->GetMousePosition(Mx, My) && G.IsInsideOrOn(ToDesign(FVector2D(Mx, My)));
+		}
+		if (bGearHot)
+		{
+			Disc(G.GetCenter(), 34.0f, WithA(GOLD, 0.2f));
+		}
+		Sprite(TEXT("IconGear"), G.GetCenter(), G.GetSize(), bGearHot ? FLinearColor::White : FLinearColor(0.85f, 0.85f, 0.85f, 1.0f));
+		Text(TEXT("Mga Setting"), float(G.Min.X) - 90.0f, float(G.Max.Y) + 2.0f, float(G.GetSize().X) + 180.0f, 13, WithA(WARM, 0.75f), EAlign::Center);
+	}
+	KeyHints({ { TEXT("1"), TEXT("Kabanata 0") }, { TEXT("2"), TEXT("Bantay Buwan") }, { TEXT("S"), TEXT("Mga Setting · Settings") } }, W * 0.5f, H - 46.0f);
 }
 
 void ABakunawaHUD::TickStory(float Dt)
@@ -1000,6 +1046,154 @@ void ABakunawaHUD::CardWords(const FString& Big, const FString& Small, float Y, 
 	const float Ry = Y + 12.0f + BigS * 1.3f + 6.0f;
 	Rule(W * 0.5f, Ry, Half, A);
 	Text(Small, 0, Ry + 12.0f, W, 26, WithA(WARM, 0.9f), EAlign::Center, A, true, EFace::Italic);
+}
+
+float ABakunawaHUD::ChipW(const FString& Key, float Size) const
+{
+	return Key == TEXT("CLICK") || Key == TEXT("LMB") ? Size * 0.78f : FMath::Max(Size, TextW(Key, Size * 0.5f) + Size * 0.55f);
+}
+
+void ABakunawaHUD::KeyHints(const TArray<FKeyHint>& Hints, float Cx, float Y)
+{
+	const float Cs = 28.0f, Ts = 16.0f, Gap = 26.0f;
+	float Total = 0.0f;
+	for (const FKeyHint& Hn : Hints)
+	{
+		Total += ChipW(Hn.Key, Cs) + 8.0f + (Hn.Label.IsEmpty() ? -8.0f : TextW(Hn.Label, Ts)) + Gap;
+	}
+	float X = Cx - (Total - Gap) * 0.5f;
+	for (const FKeyHint& Hn : Hints)
+	{
+		X += Chip(Hn.Key, X, Y + Cs * 0.5f, Cs, 1.0f);
+		if (Hn.Label.IsEmpty())
+		{
+			X += 6.0f;   // a chip pair (‹ ›) shares one label
+			continue;
+		}
+		X += 8.0f;
+		const float Tw = TextW(Hn.Label, Ts);
+		Text(Hn.Label, X, Y + (Cs - Ts * 1.3f) * 0.5f, Tw + 8.0f, Ts, WARM, EAlign::Left);
+		X += Tw + Gap;
+	}
+}
+
+void ABakunawaHUD::DrawPause(float W, float H)
+{
+	Rect(0, 0, W, H, FLinearColor(0.004f, 0.005f, 0.012f, 0.62f));
+	Gradient(0, 0, 600.0f, H, WithA(PANEL, 0.9f), WithA(PANEL, 0.0f), false);
+	Text(TEXT("NAKAHINTO · PAUSED"), 75.0f, 276.0f, 500.0f, 18.0f, GOLD, EAlign::Left, 1.0f, true, EFace::Title);
+	Gradient(75.0f, 306.0f, 260.0f, 1.5f, GOLD, WithA(GOLD, 0.0f), false);
+	const TArray<FString> Items = MenuUi::PauseItems(PauseUi.bCanRestart);
+	for (int32 I = 0; I < Items.Num(); ++I)
+	{
+		const FBox2D R = MenuUi::PauseRect(I, W);
+		const bool bOn = I == PauseUi.Sel;
+		const FVector2D S = R.GetSize();
+		Gradient(R.Min.X, R.Min.Y, S.X, S.Y, bOn ? FLinearColor(0.94f, 0.78f, 0.44f, 0.24f) : WithA(PANEL, 0.9f), WithA(PANEL, 0.35f), false);
+		Rect(R.Min.X, R.Min.Y, 3.0f, S.Y, bOn ? GOLD : WithA(GOLD, 0.33f));
+		if (bOn)
+		{
+			Sprite(TEXT("QuestDiamond"), FVector2D(R.Max.X - 26.0f, R.GetCenter().Y), FVector2D(22, 22));
+		}
+		Text(Items[I], R.Min.X + 22.0f, R.Min.Y + (S.Y - 21.0f * 1.3f) * 0.5f, S.X - 40.0f, 21.0f, bOn ? FLinearColor::White : WARM, EAlign::Left);
+	}
+	KeyHints({ { TEXT("ESC"), TEXT("Ituloy · Resume") }, { TEXT("ENTER"), TEXT("Piliin · Select") } }, 75.0f + 200.0f, H - 70.0f);
+}
+
+void ABakunawaHUD::DrawSettings(float W, float H)
+{
+	using namespace MenuUi;
+	Rect(0, 0, W, H, FLinearColor(0.004f, 0.005f, 0.012f, 0.66f));
+	const ABakunawaGame* Game = GameNow();
+	const Settings::FSettings S = Game ? Game->Prefs : Settings::FSettings();
+	const FBox2D P = SettingsPanel(W);
+	Panel(TEXT("PanelGlass"), P, 96.0f, 30.0f, FLinearColor(0.42f, 0.44f, 0.58f, 0.97f));
+	const float Cx = float(P.GetCenter().X);
+	Text(TEXT("M G A   S E T T I N G"), float(P.Min.X), float(P.Min.Y) + 34.0f, float(P.GetSize().X), 24.0f, GOLD, EAlign::Center, 1.0f, true, EFace::Title);
+	Rule(Cx, float(P.Min.Y) + 78.0f, 150.0f, 1.0f);
+	static const TCHAR* En[ROWS] = { TEXT("Lane style"), TEXT("Button prompts"), TEXT("Beat timing"), TEXT("Volume") };
+	static const TCHAR* Tl[ROWS] = { TEXT("Itsura ng kumpas"), TEXT("Mga pindutan"), TEXT("Kung huli ang tunog o ilaw"), TEXT("Lakas ng tunog") };
+	for (int32 Rw = 0; Rw < ROWS; ++Rw)
+	{
+		const FBox2D R = SettingsRow(Rw, W);
+		const bool bOn = Rw == SettingsUi.Row;
+		if (bOn)
+		{
+			Gradient(R.Min.X, R.Min.Y, float(R.GetSize().X), float(R.GetSize().Y), FLinearColor(0.94f, 0.78f, 0.44f, 0.13f), FLinearColor(0.94f, 0.78f, 0.44f, 0.0f), false);
+			Rect(R.Min.X, R.Min.Y, 3.0f, float(R.GetSize().Y), GOLD);
+		}
+		const float Ly = float(R.GetCenter().Y) - 22.0f;
+		Text(En[Rw], float(R.Min.X) + 18.0f, Ly, 230.0f, 20.0f, bOn ? FLinearColor::White : WARM, EAlign::Left);
+		Text(Tl[Rw], float(R.Min.X) + 18.0f, Ly + 26.0f, 230.0f, 14.0f, WithA(WARM, 0.68f), EAlign::Left, 1.0f, true, EFace::Italic);
+	}
+	// the lane cards: the real bases
+	static const TCHAR* Cards[3] = { TEXT("A · Banig (default)"), TEXT("B · Narra wood"), TEXT("C · Night glass") };
+	for (int32 I = 0; I < 3; ++I)
+	{
+		const FBox2D C = LaneCard(I, W);
+		const bool bOn = int32(S.Lane) == I;
+		const FVector2D Cs = C.GetSize();
+		Pill(C.Min.X, C.Min.Y, Cs.X, Cs.Y, FLinearColor(0.02f, 0.025f, 0.05f, 0.92f));
+		if (bOn)
+		{
+			Frame(C.Min.X, C.Min.Y, Cs.X, Cs.Y, GOLD, 2.0f);
+		}
+		else
+		{
+			Frame(C.Min.X, C.Min.Y, Cs.X, Cs.Y, WithA(GOLD, 0.27f), 1.0f);
+		}
+		const FBox2D Mini(FVector2D(C.Min.X + 14.0f, C.Min.Y + 14.0f), FVector2D(C.Max.X - 14.0f, C.Min.Y + 50.0f));
+		Panel(UiKit::LaneBase(ELaneStyle(I)), Mini, 64.0f, 18.0f, FLinearColor::White);
+		Text(Cards[I], C.Min.X, C.Min.Y + 60.0f, Cs.X, 15.0f, bOn ? GOLD : WARM, EAlign::Center);
+	}
+	// the prompts segments
+	static const TCHAR* Segs[3] = { TEXT("Auto"), TEXT("Keyboard & mouse"), TEXT("Controller") };
+	for (int32 I = 0; I < 3; ++I)
+	{
+		const FBox2D G = PromptSeg(I, W);
+		const bool bOn = int32(S.Prompts) == I;
+		const FVector2D Gs = G.GetSize();
+		Rect(G.Min.X, G.Min.Y, Gs.X, Gs.Y, bOn ? GOLD : FLinearColor(0.02f, 0.025f, 0.05f, 0.92f));
+		Frame(G.Min.X, G.Min.Y, Gs.X, Gs.Y, WithA(GOLD, 0.45f), 1.0f);
+		Text(Segs[I], G.Min.X, G.Min.Y + (Gs.Y - 16.0f * 1.3f) * 0.5f, Gs.X, 16.0f, bOn ? FLinearColor(0.1f, 0.07f, 0.04f) : WARM, EAlign::Center, 1.0f, !bOn);
+	}
+	// the sliders: beat timing (+-200 ms) and volume (0..100%)
+	for (const int32 Rw : { ROW_TIMING, ROW_VOLUME })
+	{
+		const FBox2D T = Slider(Rw, W);
+		const float F = Rw == ROW_TIMING ? (S.OffsetMs + Settings::OFFSET_MAX_MS) / (2.0f * Settings::OFFSET_MAX_MS) : S.VolumePct / 100.0f;
+		const float Yc = float(T.GetCenter().Y), Tw = float(T.GetSize().X);
+		Pill(T.Min.X, Yc - 3.0f, Tw, 6.0f, FLinearColor(0.1f, 0.11f, 0.17f, 1.0f));
+		if (Rw == ROW_VOLUME)
+		{
+			Pill(T.Min.X, Yc - 3.0f, FMath::Max(6.0f, Tw * F), 6.0f, WithA(GOLD, 0.85f));
+		}
+		else
+		{
+			Rect(T.Min.X + Tw * 0.5f - 1.0f, Yc - 9.0f, 2.0f, 18.0f, WithA(GOLD, 0.5f));   // 0 ms
+		}
+		const FVector2D K(T.Min.X + Tw * F, Yc);
+		Disc(K, 12.0f, BRASS);
+		Disc(K, 9.5f, FLinearColor(0.93f, 0.95f, 0.96f));
+		const FString V = Rw == ROW_TIMING ? FString::Printf(TEXT("%+d ms"), S.OffsetMs) : FString::Printf(TEXT("%d%%"), S.VolumePct);
+		Text(V, T.Max.X + 22.0f, Yc - 18.0f * 0.66f, 120.0f, 18.0f, GOLD, EAlign::Left);
+	}
+	// the test tap: while the timing row is picked the drum plays; each tap shows how far off it was
+	if (SettingsUi.Row == ROW_TIMING)
+	{
+		FString Taps;
+		int32 Sum = 0;
+		for (const int32 Ms : TapMs)
+		{
+			Taps += FString::Printf(TEXT("%+d  "), Ms);
+			Sum += Ms;
+		}
+		const FString Line = TapMs.Num() > 0
+			? FString::Printf(TEXT("Test tap:  %s ms   ·   avg %+d"), *Taps.TrimEnd(), Sum / TapMs.Num())
+			: FString(TEXT("Test tap: pumalo sa kumpas · tap J / click on the drum's beat"));
+		Text(Line, float(P.Min.X), float(P.Max.Y) - 128.0f, float(P.GetSize().X), 16.0f, WithA(WARM, 0.85f), EAlign::Center);
+	}
+	KeyHints({ { TEXT("ESC"), TEXT("Bumalik · Back") }, { TEXT("ENTER"), TEXT("Piliin · Select") }, { TEXT("‹"), TEXT("") }, { TEXT("›"), TEXT("Baguhin · Change") } }, Cx, float(P.Max.Y) - 82.0f);
 }
 
 ABakunawaGame* ABakunawaHUD::GameNow() const

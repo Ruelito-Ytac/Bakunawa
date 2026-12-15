@@ -2,6 +2,7 @@
 #include "BakunawaGame.h"
 #include "BakunawaHUD.h"
 #include "Kid.h"
+#include "MenuUi.h"
 #include "Engine/GameViewportClient.h"
 #include "EngineUtils.h"
 #include "Framework/Application/IInputProcessor.h"
@@ -27,6 +28,18 @@ public:
 			return false;
 		}
 		const FKey K = E.GetKey();
+		if (P->bUiOpen)
+		{
+			// the pause menu / Settings: arrows or WASD move, Enter / Space pick, Esc / Backspace go back; J / K tap
+			if (K == EKeys::Up || K == EKeys::W) P->Nav.Add(EUiNav::Up);
+			else if (K == EKeys::Down || K == EKeys::S) P->Nav.Add(EUiNav::Down);
+			else if (K == EKeys::Left || K == EKeys::A) P->Nav.Add(EUiNav::Left);
+			else if (K == EKeys::Right || K == EKeys::D) P->Nav.Add(EUiNav::Right);
+			else if (K == EKeys::Enter || K == EKeys::SpaceBar) P->Nav.Add(EUiNav::Select);
+			else if (K == EKeys::Escape || K == EKeys::BackSpace) P->Nav.Add(EUiNav::Back);
+			else if (K == EKeys::J || K == EKeys::K) P->HitPresses.Add(FPlatformTime::Seconds());   // the test tap
+			return false;
+		}
 		if (P->bMenu)
 		{
 			if (K == EKeys::One || K == EKeys::NumPadOne || K == EKeys::Enter)
@@ -41,6 +54,10 @@ public:
 			{
 				P->bWantRelease = true;
 			}
+			else if (K == EKeys::S)
+			{
+				P->bWantSettings = true;
+			}
 			return false;
 		}
 		if (K == EKeys::J || K == EKeys::K)
@@ -50,7 +67,7 @@ public:
 		}
 		else if (K == EKeys::Escape)
 		{
-			P->bWantRelease = true;
+			P->bWantPause = true;   // the pause menu while playing (it frees the mouse); elsewhere Esc frees the mouse
 		}
 		else if (K == EKeys::R)
 		{
@@ -74,9 +91,13 @@ public:
 		{
 			return false;
 		}
-		if (P->bMenu || P->bAwaitMenu)
+		if (P->bUiOpen || P->bMenu || P->bAwaitMenu)
 		{
 			P->bMenuClick = true;
+			if (P->bUiOpen)
+			{
+				P->HitPresses.Add(FPlatformTime::Seconds());   // the test tap takes clicks too
+			}
 			return false;
 		}
 		// a story page may take this click (Dialogue::FPageInput: not too soon after it opened or after a beat click);
@@ -186,6 +207,29 @@ void ABakunawaPlayerController::PlayerTick(float Dt)
 	const bool bTurn = G && G->PageUp()
 		&& PageIn.TakeTurn(G->Lines.Shown.T, WasInputKeyJustPressed(EKeys::SpaceBar) || WasInputKeyJustPressed(EKeys::Enter));
 	PageIn.Presses.Reset();
+	ABakunawaHUD* Hd = Cast<ABakunawaHUD>(GetHUD());
+	bUiOpen = G && Hd && (Hd->bPauseOpen || Hd->bSettingsOpen);
+	if (bUiOpen)
+	{
+		TickUi(G, Hd);
+		return;
+	}
+	if (bMenu && G && Hd)
+	{
+		// the gear (or S) opens Settings over the title menu
+		float Mx = 0.0f, My = 0.0f;
+		const bool bGear = bMenuClick && GetMousePosition(Mx, My) && MenuUi::GearRect(Hd->DesignWidth()).IsInsideOrOn(Hd->ToDesign(FVector2D(Mx, My)));
+		if (bGear || bWantSettings)
+		{
+			bWantSettings = bMenuClick = false;
+			MenuKey = -1;
+			Hd->bSettingsOpen = true;
+			Hd->SettingsUi = MenuUi::FSettingsUi();
+			Hd->TapMs.Reset();
+			return;
+		}
+	}
+	bWantSettings = false;
 	if (bMenu)
 	{
 		bWantRestart = bWantCapture = bWantRelease = false;
@@ -197,7 +241,6 @@ void ABakunawaPlayerController::PlayerTick(float Dt)
 		if (Pick < 0 && bMenuClick)
 		{
 			float X = 0.0f, Y = 0.0f;
-			const ABakunawaHUD* Hd = Cast<ABakunawaHUD>(GetHUD());
 			if (Hd && GetMousePosition(X, Y))
 			{
 				Pick = Hd->MenuHit(FVector2D(X, Y));
@@ -219,6 +262,21 @@ void ABakunawaPlayerController::PlayerTick(float Dt)
 		ReleaseMouse();
 	}
 	bAwaitMenu = G && G->bUnlockShown;
+	// Esc, or losing the mouse while playing (the web's pointer lock, another window), opens the pause menu
+	const bool bPlaying = G && Hd && !bAwaitMenu && !G->bOver && G->Mode != EPlayMode::Menu;
+	const bool bFocusNow = IsMouseCaptured();
+	const bool bLostFocus = bCaptured && bHadFocus && !bFocusNow && G && G->Sim.IsEmpty();   // never in a sim or a shot run
+	bHadFocus = bFocusNow;
+	if (bWantPause || bLostFocus)
+	{
+		bWantPause = false;
+		if (bPlaying)
+		{
+			OpenPause(G, Hd);
+			return;
+		}
+		ReleaseMouse();   // the end screen, the unlock card: Esc only frees the mouse
+	}
 	if (bAwaitMenu)
 	{
 		const bool bGo = bMenuClick || WasInputKeyJustPressed(EKeys::Enter);
@@ -305,4 +363,142 @@ void ABakunawaPlayerController::PlayerTick(float Dt)
 	}
 	HitPresses.Reset();
 	MouseDelta = FVector2D::ZeroVector;
+}
+
+void ABakunawaPlayerController::OpenPause(ABakunawaGame* G, ABakunawaHUD* Hd)
+{
+	Hd->bPauseOpen = true;
+	Hd->PauseUi = MenuUi::FPause();
+	Hd->PauseUi.bCanRestart = G->Mode != EPlayMode::Day && !G->bNightWon;   // as R: no restart in the chapter's day or after a won night
+	G->SetPaused(true);
+	ReleaseMouse();
+	LastUiMouse = FVector2D(-1.0, -1.0);
+	HitPresses.Reset();
+	Nav.Reset();
+}
+
+void ABakunawaPlayerController::ClosePause(ABakunawaGame* G, ABakunawaHUD* Hd)
+{
+	Hd->bPauseOpen = false;
+	Hd->bSettingsOpen = false;
+	G->SetPaused(false);
+	G->TickTapTest(false, TArray<double>(), Hd->TapMs);
+	CaptureMouse();
+	bHadFocus = false;   // the capture lands next frame: do not read that as losing it
+}
+
+void ABakunawaPlayerController::TickUi(ABakunawaGame* G, ABakunawaHUD* Hd)
+{
+	if (bCaptured || !bShowMouseCursor)
+	{
+		ReleaseMouse();   // menus are clicked
+	}
+	const float W = Hd->DesignWidth();
+	FVector2D Pm(-1.0, -1.0);
+	float Mx = 0.0f, My = 0.0f;
+	if (GetMousePosition(Mx, My))
+	{
+		Pm = Hd->ToDesign(FVector2D(Mx, My));
+	}
+	const bool bMoved = !Pm.Equals(LastUiMouse, 0.5);
+	LastUiMouse = Pm;
+	if (Hd->bSettingsOpen)
+	{
+		Settings::FSettings S = G->Prefs;
+		bool bClose = false;
+		for (const EUiNav N : Nav)
+		{
+			bClose |= MenuUi::SettingsNav(Hd->SettingsUi, S, N);
+		}
+		if (bMoved && Pm.X >= 0.0)
+		{
+			const int32 Row = MenuUi::HitSettings(Pm, W);
+			if (Row >= 0)
+			{
+				Hd->SettingsUi.Row = Row;
+			}
+		}
+		if (bMenuClick && Pm.X >= 0.0)
+		{
+			if (!MenuUi::SettingsPanel(W).IsInsideOrOn(Pm))
+			{
+				bClose = true;   // a click outside the panel closes it
+			}
+			else
+			{
+				MenuUi::SettingsClick(Hd->SettingsUi, S, Pm, W);
+			}
+		}
+		if (S.Lane != G->Prefs.Lane || S.Prompts != G->Prefs.Prompts || S.OffsetMs != G->Prefs.OffsetMs || S.VolumePct != G->Prefs.VolumePct)
+		{
+			G->Prefs = S;
+			G->UserOffsetMs = float(S.OffsetMs);
+			G->ApplyVolume();
+			G->SavePrefs();   // saved on every change
+		}
+		// the test tap: the drum plays while the timing row is picked; clicks on the panel's controls are not taps
+		TArray<double> Taps;
+		for (const double T : HitPresses)
+		{
+			if (!bMenuClick || !MenuUi::SettingsPanel(W).IsInsideOrOn(Pm) || MenuUi::HitSettings(Pm, W) == MenuUi::ROW_TIMING)
+			{
+				Taps.Add(T);
+			}
+		}
+		G->TickTapTest(Hd->SettingsUi.Row == MenuUi::ROW_TIMING && !bClose, Taps, Hd->TapMs);
+		if (bClose)
+		{
+			Hd->bSettingsOpen = false;
+			Hd->TapMs.Reset();
+		}
+	}
+	else if (Hd->bPauseOpen)
+	{
+		MenuUi::EPauseAct Act = MenuUi::EPauseAct::None;
+		for (const EUiNav N : Nav)
+		{
+			if (Act == MenuUi::EPauseAct::None)
+			{
+				Act = MenuUi::PauseNav(Hd->PauseUi, N);
+			}
+		}
+		const int32 Hover = Pm.X >= 0.0 ? MenuUi::HitPause(Pm, W, Hd->PauseUi.bCanRestart) : -1;
+		if (bMoved && Hover >= 0)
+		{
+			Hd->PauseUi.Sel = Hover;
+		}
+		if (bMenuClick && Hover >= 0 && Act == MenuUi::EPauseAct::None)
+		{
+			Hd->PauseUi.Sel = Hover;
+			Act = MenuUi::PauseAction(Hover, Hd->PauseUi.bCanRestart);
+		}
+		switch (Act)
+		{
+		case MenuUi::EPauseAct::Resume:
+			ClosePause(G, Hd);
+			break;
+		case MenuUi::EPauseAct::Settings:
+			Hd->bSettingsOpen = true;
+			Hd->SettingsUi = MenuUi::FSettingsUi();
+			Hd->TapMs.Reset();
+			break;
+		case MenuUi::EPauseAct::Restart:
+			ClosePause(G, Hd);
+			G->Restart();
+			break;
+		case MenuUi::EPauseAct::Title:
+			ClosePause(G, Hd);
+			G->Go(EPlayMode::Menu);
+			break;
+		default:
+			break;
+		}
+	}
+	Nav.Reset();
+	bMenuClick = false;
+	MenuKey = -1;
+	HitPresses.Reset();
+	MouseDelta = FVector2D::ZeroVector;
+	bWantPause = bWantRelease = bWantCapture = bWantRestart = bWantSettings = false;
+	OffsetSteps = 0;
 }

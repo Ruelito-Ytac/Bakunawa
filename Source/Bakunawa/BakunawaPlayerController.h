@@ -6,10 +6,12 @@
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
 #include "Dialogue.h"
+#include "MenuUi.h"
 #include "BakunawaPlayerController.generated.h"
 
 class FBakunawaInput;
 class ABakunawaGame;
+class ABakunawaHUD;
 
 UCLASS()
 class ABakunawaPlayerController : public APlayerController
@@ -40,9 +42,20 @@ public:
 	int32 MenuKey = -1;        // 1 / 2 / Enter -> item index
 	bool bMenuClick = false;
 	bool bAwaitMenu = false;   // the chapter's unlock card: Enter or a click goes to the menu
+	// the pause menu and Settings (UI pass Task 10): while one is open the input processor routes keys here
+	bool bUiOpen = false;
+	bool bWantPause = false;      // Esc while playing
+	bool bWantSettings = false;   // S (or the gear) on the title menu
+	TArray<EUiNav> Nav;
 
 private:
 	ABakunawaGame* Game() const;
+	void OpenPause(ABakunawaGame* G, ABakunawaHUD* Hd);
+	void ClosePause(ABakunawaGame* G, ABakunawaHUD* Hd);
+	/** The pause menu / Settings this frame: keys, hover, clicks, the test tap. */
+	void TickUi(ABakunawaGame* G, ABakunawaHUD* Hd);
+	FVector2D LastUiMouse = FVector2D(-1.0, -1.0);
+	bool bHadFocus = false;   // the mouse was captured last frame (losing it while playing opens the pause menu)
 	TSharedPtr<FBakunawaInput> Input;
 	bool bCaptured = false;
 };

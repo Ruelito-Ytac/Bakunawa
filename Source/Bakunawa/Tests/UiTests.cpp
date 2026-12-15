@@ -6,6 +6,9 @@
 #include "Engine/Texture2D.h"
 #include "UiKit.h"
 #include "HudLogic.h"
+#include "BeatClock.h"
+#include "BakunawaGame.h"
+#include "MenuUi.h"
 #include "HAL/FileManager.h"
 #include "Settings.h"
 #include "Story.h"
@@ -332,6 +335,135 @@ bool FBakunawaUiSettingsFileTest::RunTest(const FString&)
 	TestTrue(TEXT("the file is there"), FilePath(Slot).EndsWith(TEXT("SaveGames/BakunawaTestSettings_Settings.txt")) && IFileManager::Get().FileExists(*FilePath(Slot)));
 	Same(TEXT("save then load"), Load(Slot), Odd);
 	IFileManager::Get().Delete(*FilePath(Slot));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaUiPauseMenuTest, "Bakunawa.UI.PauseMenu", UiFlags)
+bool FBakunawaUiPauseMenuTest::RunTest(const FString&)
+{
+	using namespace MenuUi;
+	TestEqual(TEXT("no restart: three items"), PauseItems(false).Num(), 3);
+	TestFalse(TEXT("no restart: no Ulitin"), FString::Join(PauseItems(false), TEXT("|")).Contains(TEXT("Ulitin")));
+	TestEqual(TEXT("with restart: four items"), PauseItems(true).Num(), 4);
+	for (const bool bRestart : { false, true })
+	{
+		FPause P;
+		P.bCanRestart = bRestart;
+		const int32 N = PauseItems(bRestart).Num();
+		PauseNav(P, EUiNav::Up);
+		TestEqual(TEXT("Up from the top wraps to the bottom"), P.Sel, N - 1);
+		PauseNav(P, EUiNav::Down);
+		TestEqual(TEXT("Down from the bottom wraps to the top"), P.Sel, 0);
+		TestEqual(TEXT("Select on the first resumes"), int32(PauseNav(P, EUiNav::Select)), int32(EPauseAct::Resume));
+		PauseNav(P, EUiNav::Down);
+		TestEqual(TEXT("Select on the second opens Settings"), int32(PauseNav(P, EUiNav::Select)), int32(EPauseAct::Settings));
+		P.Sel = N - 1;
+		TestEqual(TEXT("Select on the last goes to the title"), int32(PauseNav(P, EUiNav::Select)), int32(EPauseAct::Title));
+		TestEqual(TEXT("Back resumes"), int32(PauseNav(P, EUiNav::Back)), int32(EPauseAct::Resume));
+		for (const float W : { 1200.0f, 1600.0f, 2100.0f })
+		{
+			for (int32 I = 0; I < N; ++I)
+			{
+				TestEqual(FString::Printf(TEXT("W %.0f: item %d's centre hits it"), W, I), HitPause(PauseRect(I, W).GetCenter(), W, bRestart), I);
+			}
+			TestEqual(TEXT("the screen's middle is no item"), HitPause(FVector2D(W * 0.5f, 450.0f), W, bRestart), -1);
+		}
+	}
+	TestEqual(TEXT("restart's place"), int32(PauseAction(2, true)), int32(EPauseAct::Restart));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaUiSettingsNavTest, "Bakunawa.UI.SettingsNav", UiFlags)
+bool FBakunawaUiSettingsNavTest::RunTest(const FString&)
+{
+	using namespace MenuUi;
+	Settings::FSettings S;
+	FSettingsUi U;
+	U.Row = ROW_LANE;
+	SettingsNav(U, S, EUiNav::Right);
+	TestEqual(TEXT("lane A -> B"), int32(S.Lane), int32(ELaneStyle::Narra));
+	SettingsNav(U, S, EUiNav::Right);
+	TestEqual(TEXT("lane B -> C"), int32(S.Lane), int32(ELaneStyle::Glass));
+	SettingsNav(U, S, EUiNav::Right);
+	TestEqual(TEXT("lane C -> A"), int32(S.Lane), int32(ELaneStyle::Banig));
+	U.Row = ROW_TIMING;
+	S.OffsetMs = 190;
+	SettingsNav(U, S, EUiNav::Right);
+	TestEqual(TEXT("offset +10"), S.OffsetMs, 200);
+	SettingsNav(U, S, EUiNav::Right);
+	TestEqual(TEXT("offset clamps at 200"), S.OffsetMs, 200);
+	U.Row = ROW_VOLUME;
+	S.VolumePct = 10;
+	SettingsNav(U, S, EUiNav::Left);
+	TestEqual(TEXT("volume -10"), S.VolumePct, 0);
+	SettingsNav(U, S, EUiNav::Left);
+	TestEqual(TEXT("volume clamps at 0"), S.VolumePct, 0);
+	SettingsNav(U, S, EUiNav::Down);
+	TestEqual(TEXT("Down from the last row wraps"), U.Row, ROW_LANE);
+	TestTrue(TEXT("Back closes"), SettingsNav(U, S, EUiNav::Back));
+	TestFalse(TEXT("Right does not close"), SettingsNav(U, S, EUiNav::Right));
+	// the mouse: a lane card, a prompts segment, the slider's ends and middle
+	for (const float W : { 1200.0f, 1600.0f, 2100.0f })
+	{
+		Settings::FSettings M;
+		FSettingsUi Mu;
+		TestTrue(TEXT("click card C"), SettingsClick(Mu, M, LaneCard(2, W).GetCenter(), W));
+		TestEqual(TEXT("card C is glass"), int32(M.Lane), int32(ELaneStyle::Glass));
+		TestEqual(TEXT("the click picked the lane row"), Mu.Row, ROW_LANE);
+		SettingsClick(Mu, M, PromptSeg(2, W).GetCenter(), W);
+		TestEqual(TEXT("the third segment is Controller"), int32(M.Prompts), int32(EPrompts::Controller));
+		const FBox2D T = Slider(ROW_TIMING, W);
+		SettingsClick(Mu, M, FVector2D(T.Max.X, T.GetCenter().Y), W);
+		TestEqual(TEXT("the timing slider's right end"), M.OffsetMs, 200);
+		SettingsClick(Mu, M, T.GetCenter(), W);
+		TestEqual(TEXT("the timing slider's middle"), M.OffsetMs, 0);
+		const FBox2D V = Slider(ROW_VOLUME, W);
+		SettingsClick(Mu, M, FVector2D(V.Min.X, V.GetCenter().Y), W);
+		TestEqual(TEXT("the volume slider's left end"), M.VolumePct, 0);
+		TestTrue(TEXT("the panel fits the screen"), SettingsPanel(W).Min.X >= 16.0 && SettingsPanel(W).Max.X <= W - 16.0);
+		TestTrue(TEXT("the gear is on the screen"), GearRect(W).Max.X <= W && GearRect(W).Min.Y >= 0.0);
+		TestEqual(TEXT("rows do not overlap"), HitSettings(SettingsRow(1, W).GetCenter(), W), 1);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaUiPauseHoldTest, "Bakunawa.UI.PauseHold", UiFlags)
+bool FBakunawaUiPauseHoldTest::RunTest(const FString&)
+{
+	TestTrue(TEXT("a paused day holds"), ABakunawaGame::ShouldHold(EPlayMode::Day, false, true));
+	TestTrue(TEXT("a paused night holds"), ABakunawaGame::ShouldHold(EPlayMode::Night, false, true));
+	TestTrue(TEXT("a paused match holds"), ABakunawaGame::ShouldHold(EPlayMode::Match, false, true));
+	TestTrue(TEXT("a page at night holds (as today)"), ABakunawaGame::ShouldHold(EPlayMode::Night, true, false));
+	TestFalse(TEXT("a page by day does not hold (as today)"), ABakunawaGame::ShouldHold(EPlayMode::Day, true, false));
+	TestFalse(TEXT("play does not hold"), ABakunawaGame::ShouldHold(EPlayMode::Match, false, false));
+	// the drum's clock stands still while held; after it, the next beat to sound is the one that was due
+	FBeatClock B;
+	double Clock = B.BeatTime(7) + 0.3;
+	while (Clock >= B.BeatTime(B.NextN))
+	{
+		++B.NextN;
+	}
+	const int32 Due = B.NextN;
+	for (int32 I = 0; I < 600; ++I)   // ten seconds paused
+	{
+		Clock = ABakunawaGame::StepClock(Clock, 1.0f / 60.0f, true);
+	}
+	TestEqual(TEXT("the clock held"), Clock, B.BeatTime(7) + 0.3, 1e-9);
+	TArray<int32> Sounded;
+	for (int32 I = 0; I < 60; ++I)   // one second of play
+	{
+		Clock = ABakunawaGame::StepClock(Clock, 1.0f / 60.0f, false);
+		while (Clock >= B.BeatTime(B.NextN))
+		{
+			Sounded.Add(B.NextN++);
+		}
+	}
+	TestTrue(TEXT("beats sound after the pause"), Sounded.Num() >= 1);
+	TestEqual(TEXT("the first is the one that was due"), Sounded.Num() > 0 ? Sounded[0] : -1, Due);
+	for (int32 I = 1; I < Sounded.Num(); ++I)
+	{
+		TestEqual(TEXT("none skipped or doubled"), Sounded[I], Sounded[I - 1] + 1);
+	}
 	return true;
 }
 

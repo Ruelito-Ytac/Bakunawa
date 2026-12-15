@@ -8,6 +8,7 @@
 #include "BeatClock.h"
 #include "Dialogue.h"
 #include "UiKit.h"
+#include "MenuUi.h"
 #include "BakunawaHUD.generated.h"
 
 class UFont;
@@ -23,6 +24,15 @@ public:
 	/** The HUD's typefaces (UI pass): Cinzel titles and small caps, Nunito text, Nunito italic second lines. */
 	enum class EFace : uint8 { Title, Body, Italic };
 	virtual void DrawHUD() override;
+	// the pause menu and Settings (UI pass Task 10): the controller drives these, the HUD draws them
+	bool bPauseOpen = false;
+	bool bSettingsOpen = false;
+	MenuUi::FPause PauseUi;
+	MenuUi::FSettingsUi SettingsUi;
+	TArray<int32> TapMs;   // the test tap's last offsets, ms (+ = late)
+	/** A window point (pixels) in design units, and the last drawn design width. */
+	FVector2D ToDesign(const FVector2D& ScreenPx) const { return Ui > 0.0f ? ScreenPx / Ui : ScreenPx; }
+	float DesignWidth() const { return DesignW; }
 	/** The rhythm lane's look: the game's Prefs.Lane, read every frame (a -LaneStyle= argument overrides it for shots). */
 	ELaneStyle LaneStyle = ELaneStyle::Banig;
 
@@ -95,6 +105,19 @@ private:
 	UPROPERTY() TObjectPtr<UTexture2D> Logo;
 	float DesignW = 1920.0f;   // last drawn design width
 	void DrawMenu(float W, float H);
+	/** Everything under the pause menu and Settings (the menu, a page, the play HUD, the end screen). */
+	void DrawScreen(float W, float H, float Dt);
+	/** The pause menu: the scene dimmed, a column of items on the left. */
+	void DrawPause(float W, float H);
+	/** Settings: the night-glass panel with the lane cards, prompts, beat timing (and its test tap) and volume. */
+	void DrawSettings(float W, float H);
+	/** How wide Chip(Key, .., Size) draws. */
+	float ChipW(const FString& Key, float Size) const;
+	/** A footer of key hints: chips then words, centred on Cx. */
+	struct FKeyHint { FString Key; FString Label; };
+	void KeyHints(const TArray<FKeyHint>& Hints, float Cx, float Y);
+	FString ShotUi;            // -OpenUi=pause|settings: drawn for screenshots only (nothing is paused)
+	bool bShotUiRead = false;
 	FString CardBig, CardSmall;
 	float CardT = 0.0f, CardDur = 0.0f;
 	void DrawStory(float W, float H, float Dt);

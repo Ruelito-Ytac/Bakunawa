@@ -191,6 +191,18 @@ public:
 	/** Saves Prefs, with the timing offset taken from UserOffsetMs (rounded to 10 ms, clamped). */
 	void SavePrefs();
 	void ApplyVolume();
+	/** The pause menu is open: the game holds still (ShouldHold). */
+	bool bPaused = false;
+	void SetPaused(bool bPause);
+	/** Whether the game holds still: paused, or a story page at night (a day page does not hold). */
+	static bool ShouldHold(EPlayMode Mode, bool bPageUp, bool bPause);
+	/** The drum clock after a tick: it stands still while held. */
+	static double StepClock(double Clock, float Dt, bool bHold);
+	/** Settings' test tap: while bOn the drum plays on its own real-time grid; each press adds its offset (ms, + = late,
+	 *  judged like a hit: latency and the offset included) to OutMs, the last 6 kept. Off resets the grid. */
+	void TickTapTest(bool bOn, const TArray<double>& Presses, TArray<int32>& OutMs);
+	double TapStart = -1.0;
+	int32 TapNext = 0;
 	bool bCamFollow = false;
 	double SwimAt = -1.0;      // checks: -swimat=N flings the player into the sea at N s (shots of a swimmer)
 	FString Sim;               // "", "none", "ok", "good", "story", "menu"
