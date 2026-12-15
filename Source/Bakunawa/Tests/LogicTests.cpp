@@ -142,6 +142,32 @@ bool FBakunawaMarkerTextTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaPromptTest, "Bakunawa.Logic.Prompt", BakunawaTestFlags)
+bool FBakunawaPromptTest::RunTest(const FString&)
+{
+	// in the warmup the doors are not rhythm spots yet: nothing may send the player to bang at one (final review)
+	ABakunawaGame::FPromptIn In;
+	In.bWarmup = true;
+	In.bAnyAsleep = true;
+	In.bDoorTooSoon = true;
+	const FString AtDoor = ABakunawaGame::PromptText(In);
+	TestFalse(TEXT("warmup, at a door: no bang"), AtDoor.Contains(TEXT("bang"), ESearchCase::IgnoreCase));
+	TestTrue(TEXT("warmup, at a door: says when"), AtDoor.Contains(TEXT("Bakunawa")));
+	In.bDoorTooSoon = false;
+	TestFalse(TEXT("warmup, anywhere: no bang at the door"), ABakunawaGame::PromptText(In).Contains(TEXT("bang"), ESearchCase::IgnoreCase));
+	// once it has risen, a door that can be woken says so, with its progress
+	ABakunawaGame::FPromptIn Bite;
+	Bite.bAnyAsleep = true;
+	Bite.bDoor = true;
+	Bite.Progress = 2;
+	Bite.Need = 5;
+	TestTrue(TEXT("a wakeable door"), ABakunawaGame::PromptText(Bite).Contains(TEXT("(2/5)")));
+	ABakunawaGame::FPromptIn Call;
+	Call.bCall = true;
+	TestFalse(TEXT("THE CALL never says together"), ABakunawaGame::PromptText(Call).Contains(TEXT("together"), ESearchCase::IgnoreCase));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaGeoTest, "Bakunawa.Logic.Geo", BakunawaTestFlags)
 bool FBakunawaGeoTest::RunTest(const FString&)
 {

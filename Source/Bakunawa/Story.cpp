@@ -24,7 +24,7 @@ namespace
 		{ TEXT("Gabi-gabi, umaahon ang Bakunawa mula sa dagat."), TEXT("Night after night, the Bakunawa rose from the sea."), 4.0f },
 		{ TEXT("Isa-isa, nilamon niya ang anim na buwan."), TEXT("One by one, it swallowed six of them."), 4.0f },
 		{ TEXT("Nang kakainin na ang huli, nag-ingay ang buong baryo."), TEXT("When it came for the last one, the whole village made noise."), 4.0f },
-		{ TEXT("Kaldero, kampana, tambol: sabay-sabay!"), TEXT("Pots, bells, drums: all together!"), 3.5f },
+		{ TEXT("Kaldero, kampana, tambol: nag-ingay ang lahat!"), TEXT("Pots, bells, drums: everyone made noise!"), 3.5f },
 		{ TEXT("Nagulat ang ahas at iniluwa ang buwan. Iyan ang buwan natin."), TEXT("The serpent took fright and spat it out. That is our moon."), 4.5f } };
 	const FLine AFTERNOON_CARD[] = {
 		{ TEXT("Tanghali na. Tulog ang buong baryo."), TEXT("Midday. The whole village is asleep."), 3.0f } };
@@ -32,7 +32,7 @@ namespace
 		{ TEXT("Ngayong gabi babalik ang Bakunawa. Kailangan nating maghanda."), TEXT("Tonight the Bakunawa comes back. We must get ready."), 4.0f },
 		{ TEXT("Kunin mo ang kaldero mo at lumapit sa tambol."), TEXT("Take your pot and come to the drum."), 3.5f } };
 	const FLine DRUM_ALONG[] = {
-		{ TEXT("Pukpukin ang kaldero kasabay ng tambol."), TEXT("Bang your pot with the drum."), 3.5f },
+		{ TEXT("Pukpukin ang kaldero sa kumpas ng tambol."), TEXT("Bang your pot to the drum's beat."), 3.5f },
 		{ TEXT("Huwag magmadali. Pakinggan si Lolo."), TEXT("Don't rush. Listen to Lolo."), 3.0f } };
 	const FLine BELL[] = {
 		{ TEXT("Ang kampana ang pinakamalakas. Naririnig ito ng buong baryo."), TEXT("The bell is the loudest. The whole village hears it."), 4.0f },
@@ -58,7 +58,7 @@ namespace
 		{ TEXT("Ang buntot! Lumabas sa pulang bilog!"), TEXT("The tail! Get out of the red circle!"), 3.0f },
 		{ TEXT("Huwag matakot sa sigaw niya! Tuloy ang ingay!"), TEXT("Don't fear its roar! Keep the noise going!"), 3.5f },
 		{ TEXT("Ang dila! Tumakbo, huwag tumigil!"), TEXT("The tongue! Run, don't stand still!"), 3.0f },
-		{ TEXT("Ngayon na! Lahat, sabay-sabay: IBALIK!"), TEXT("Now! Everyone, all together: IBALIK!"), 3.5f },
+		{ TEXT("Ngayon na! Lahat tayo: IBALIK!"), TEXT("Now! All of us: IBALIK!"), 3.5f },
 		{ TEXT("Nilamon niya ang buwan... Subukan natin ulit, apo."), TEXT("It swallowed the moon... Let's try again, child."), 4.0f },
 		{ TEXT("Iniluwa niya! Iniluwa niya ang buwan!"), TEXT("It spat it out! It spat out the moon!"), 3.5f },
 		{ TEXT("Tingnan mo ang mga anino sa buwan: mga kawayan iyan."), TEXT("See the dark spots on the moon? That is the bamboo."), 4.0f },

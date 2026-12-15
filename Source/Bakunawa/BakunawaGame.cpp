@@ -963,7 +963,7 @@ void ABakunawaGame::RunState(float Dt)
 	case EMatchState::Warmup:
 		if (StateT > 6.0)
 		{
-			SayOnce(TEXT("w1"), TEXT("The village is asleep. Find houses with Zzz and bang ON THE BEAT at the door to wake them!"),
+			SayOnce(TEXT("w1"), TEXT("The village is asleep. When the Bakunawa rises, bang ON THE BEAT at the doors with Zzz!"),
 				FLinearColor(1, 0.9f, 0.6f), 5.0f);
 		}
 		if (StateT >= Tune::WARMUP_TIME)
@@ -1119,7 +1119,7 @@ void ABakunawaGame::FinishCall()
 		State = EMatchState::Bite;
 		StateT = 0.0;
 		CallMeter = Tune::CALL_FAIL_KEEP;
-		Banner(FString::Printf(TEXT("Not together enough (%d/4)! Make more noise and try THE CALL again!"), Ok), FLinearColor(1.0f, 0.6f, 0.4f), 4.0f);
+		Banner(FString::Printf(TEXT("Not enough friends on the beat (%d/4)! Make more noise and try THE CALL again!"), Ok), FLinearColor(1.0f, 0.6f, 0.4f), 4.0f);
 	}
 }
 
@@ -1218,37 +1218,72 @@ FString ABakunawaGame::PlayerPrompt() const
 	{
 		return FString();
 	}
-	if (Player->SwimT >= 0.0f)
-	{
-		return FString::Printf(TEXT("In the water! Swim to the edge to climb out — or a friend pulls you out (auto in %d s)"),
-			int32(FMath::CeilToFloat(Player->SwimLimit - Player->SwimT)));
-	}
-	if (State == EMatchState::Call)
-	{
-		return TEXT("THE CALL — hit all 4 beats together with everyone!");
-	}
+	FPromptIn In;
+	In.bSwimming = Player->SwimT >= 0.0f;
+	In.SwimLeft = int32(FMath::CeilToFloat(Player->SwimLimit - Player->SwimT));
+	In.bCall = State == EMatchState::Call;
 	if (const AKid* Sw = SwimmerNear(Player))
 	{
-		return FString::Printf(TEXT("CLICK / SPACE: pull %s out of the water!"), *Sw->KidName);
+		In.Swimmer = Sw->KidName;
 	}
-	if (UnlitTorchNear(Player->GPos()) >= 0)
-	{
-		return TEXT("CLICK: relight the torch");
-	}
+	In.bTorch = UnlitTorchNear(Player->GPos()) >= 0;
 	if (const FHouse* H = const_cast<ABakunawaGame*>(this)->HouseNear(Player->GPos()))
 	{
-		return FString::Printf(TEXT("Bang ON the beat to wake this house  (%d/%d)"), int32(H->Progress), int32(H->Need));
+		In.bDoor = true;
+		In.Progress = int32(H->Progress);
+		In.Need = int32(H->Need);
 	}
-	if (AtBell(Player))
-	{
-		return TEXT("The BELL: loud, and it slowly wakes nearby houses");
-	}
+	In.bBell = AtBell(Player);
+	In.bWarmup = State == EMatchState::Warmup;
 	for (const FHouse& Hh : Houses)
 	{
 		if (Hh.State != EHouseState::Awake)
 		{
-			return TEXT("Find houses with Zzz · bang your pot on the beat at the door");
+			In.bAnyAsleep = true;
+			In.bDoorTooSoon |= !WakeAllowed(Hh) && FlatDist(Player->GPos(), Hh.Door) < Tune::WAKE_R;
 		}
+	}
+	return PromptText(In);
+}
+
+FString ABakunawaGame::PromptText(const FPromptIn& In)
+{
+	if (In.bSwimming)
+	{
+		return FString::Printf(TEXT("In the water! Swim to the edge to climb out — or a friend pulls you out (auto in %d s)"), In.SwimLeft);
+	}
+	if (In.bCall)
+	{
+		return TEXT("THE CALL — hit all 4 beats with your friends!");
+	}
+	if (!In.Swimmer.IsEmpty())
+	{
+		return FString::Printf(TEXT("CLICK / SPACE: pull %s out of the water!"), *In.Swimmer);
+	}
+	if (In.bTorch)
+	{
+		return TEXT("CLICK: relight the torch");
+	}
+	if (In.bDoor)
+	{
+		return FString::Printf(TEXT("Bang ON the beat to wake this house  (%d/%d)"), In.Progress, In.Need);
+	}
+	if (In.bBell)
+	{
+		return TEXT("The BELL: loud, and it slowly wakes nearby houses");
+	}
+	// the warmup: the doors are not rhythm spots until the Bakunawa rises (the bell already is)
+	if (In.bWarmup && In.bDoorTooSoon)
+	{
+		return TEXT("Too early: this house wakes once the Bakunawa rises · the BELL rings now");
+	}
+	if (In.bWarmup)
+	{
+		return TEXT("Get ready! Wake the houses with Zzz once the Bakunawa rises · the BELL rings now");
+	}
+	if (In.bAnyAsleep)
+	{
+		return TEXT("Find houses with Zzz · bang your pot on the beat at the door");
 	}
 	return TEXT("Everyone is awake! Ring the bell with the village · keep the torches lit");
 }

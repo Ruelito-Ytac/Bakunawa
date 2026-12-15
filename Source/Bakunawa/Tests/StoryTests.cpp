@@ -307,7 +307,8 @@ bool FBakunawaStoryBellLesson::RunTest(const FString&)
 	TestTrue(TEXT("the objective names the bell"), Obj.Contains(TEXT("kampana")) && Obj.Contains(TEXT("bell")));
 	auto NoSabay = [this](const TCHAR* S, const FString& Name)
 	{
-		TestFalse(Name + TEXT(" does not say SABAY"), FString(S).Contains(TEXT("SABAY"), ESearchCase::CaseSensitive));
+		// any case: "sabay-sabay" at THE CALL was the phrase the user disliked (final review, 2026-12-15)
+		TestFalse(Name + TEXT(" does not say sabay"), FString(S).Contains(TEXT("sabay"), ESearchCase::IgnoreCase));
 	};
 	for (int32 I = 0; I < int32(EStep::Done); ++I)
 	{

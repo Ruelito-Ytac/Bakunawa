@@ -332,6 +332,24 @@ private:
 	FVector BangkaG() const;
 	bool StoryPull(AKid* Kid, double T);   // the bangka step's hit; true when it took the hit
 	FString PlayerPrompt() const;
+public:
+	/** What the match's bottom prompt is about (pure, so the tests can pin the words). */
+	struct FPromptIn
+	{
+		bool bSwimming = false;
+		int32 SwimLeft = 0;          // seconds until the auto climb-out
+		bool bCall = false;
+		FString Swimmer;             // a kid in the sea within your reach
+		bool bTorch = false;         // an unlit torch within reach
+		bool bDoor = false;          // at the door of a house that can be woken now...
+		int32 Progress = 0, Need = 0;
+		bool bDoorTooSoon = false;   // ...or of a sleeping house before the Bakunawa rises (warmup): it cannot wake yet
+		bool bBell = false;
+		bool bWarmup = false;
+		bool bAnyAsleep = false;
+	};
+	static FString PromptText(const FPromptIn& In);
+private:
 	void SayOnce(const FString& Key, const FString& Text, const FLinearColor& Col, float Dur = 3.2f);
 	double Interval(double From, double To) const;
 	void SimLog();
