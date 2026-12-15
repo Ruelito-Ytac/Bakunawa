@@ -2,6 +2,7 @@
 #include "Misc/AutomationTest.h"
 #include "BeatClock.h"
 #include "Rhythm.h"
+#include "BakunawaGame.h"
 #include "Tune.h"
 #include "VillageGeo.h"
 
@@ -102,6 +103,18 @@ bool FBakunawaLanePosTest::RunTest(const FString&)
 	TestEqual(TEXT("on the hit point at beat + shift"), LanePos(10.0, 10.12, 0.625, 0.12), 0.0f, 1e-4f);
 	TestEqual(TEXT("enters LEAD_BEATS early"), LanePos(10.0, 10.12 - LEAD_BEATS * 0.625, 0.625, 0.12), 1.0f, 1e-4f);
 	TestTrue(TEXT("past the hit point after"), LanePos(10.0, 10.3, 0.625, 0.12) < 0.0f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLaneJudgeTest, "Bakunawa.Logic.LaneMatchesJudge", BakunawaTestFlags)
+bool FBakunawaLaneJudgeTest::RunTest(const FString&)
+{
+	// a click made the moment the lane shows a circle on the hit point is judged at exactly that circle's beat time,
+	// so what you see is what is judged (audio latency and the [ ] offset included)
+	const ABakunawaGame* G = GetDefault<ABakunawaGame>();
+	const double Judged = G->PlayerHitTime(0.0);   // the default object: clock 0, last tick at 0
+	TestEqual(TEXT("the lane's shift is the judge's"), Rhythm::LanePos(Judged, G->Clock, 0.625, G->InputShift()), 0.0f, 1e-5f);
+	TestTrue(TEXT("the shift includes the audio latency"), G->InputShift() > 0.0);
 	return true;
 }
 

@@ -1,6 +1,7 @@
 #include "BakunawaHUD.h"
 #include "BakunawaGame.h"
 #include "Tune.h"
+#include "Rhythm.h"
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Font.h"
@@ -16,6 +17,7 @@
 
 // The spike's HUD was laid out for a 1600 x 900 window (stretch: canvas_items, aspect: expand).
 static constexpr float DESIGN_H = Menu::DESIGN_H;
+static constexpr float LANE_W = 560.0f, LANE_H = 64.0f;   // the rhythm lane's bar, bottom centre
 // Godot font_size is the em height in pixels; Slate sizes are points (96 dpi): px = pt * 4/3.
 static constexpr float PX_TO_PT = 0.75f;
 
@@ -131,7 +133,6 @@ void ABakunawaHUD::DrawHUD()
 		return;
 	}
 
-	BeatFlash = MoveToward(BeatFlash, 0.0f, Dt * 4.0f);
 	JudgeT.T = FMath::Max(0.0f, JudgeT.T - Dt);
 	BannerT.T = FMath::Max(0.0f, BannerT.T - Dt);
 	PopT.T = FMath::Max(0.0f, PopT.T - Dt);
@@ -170,22 +171,13 @@ void ABakunawaHUD::DrawHUD()
 		return;
 	}
 
-	// the judge word left of the beat ring: the centre stays clear for your kid
-	Text(JudgeT.Text, 0, H - 142, W * 0.5f - 120, 30, JudgeT.Color, EAlign::Right, FMath::Clamp(JudgeT.T / 0.3f, 0.0f, 1.0f));
+	// the judge word left of the rhythm lane: the centre stays clear for your kid
+	Text(JudgeT.Text, 0, H - 138, W * 0.5f - LANE_W * 0.5f - 16.0f, 30, JudgeT.Color, EAlign::Right, FMath::Clamp(JudgeT.T / 0.3f, 0.0f, 1.0f));
 	Text(BannerT.Text, 0, 150, W, 28, BannerT.Color, EAlign::Center, FMath::Clamp(BannerT.T / 0.6f, 0.0f, 1.0f));
 	Text(PopT.Text, 0, 196, W, 34, PopT.Color, EAlign::Center, FMath::Clamp(PopT.T / 0.4f, 0.0f, 1.0f));
 	Text(Prompt, 0, H - 40, W, 22, FLinearColor::White, EAlign::Center);
 
-	// beat ring
-	const FVector2D C(W * 0.5f, H - 120);
-	const float TargetR = 34.0f;
-	if (BeatFlash > 0.0f)
-	{
-		const FLinearColor Fc = bAccent ? FLinearColor(1.0f, 0.85f, 0.4f, 0.55f * BeatFlash) : FLinearColor(1, 1, 1, 0.4f * BeatFlash);
-		Disc(C, TargetR + 6.0f * BeatFlash, Fc);
-	}
-	Ring(C, TargetR, FLinearColor(1, 1, 1, 0.9f), 4);
-	Ring(C, FMath::Lerp(72.0f, TargetR, BeatProgress), FLinearColor(1.0f, 0.85f, 0.4f, 0.35f + 0.6f * BeatProgress), 3);
+	DrawLane(W, H, Dt);
 
 	// THE CALL
 	if (bCallActive)
@@ -208,6 +200,81 @@ void ABakunawaHUD::DrawHUD()
 		}
 	}
 	DrawStory(W, H, Dt);
+}
+
+void ABakunawaHUD::LaneHit(int32 Beat, float Quality)
+{
+	LaneHits.Add({ Beat, Quality, LaneClock });
+}
+
+void ABakunawaHUD::DrawLane(float W, float H, float Dt)
+{
+	LaneAlpha = MoveToward(LaneAlpha, bLane ? 1.0f : 0.0f, Dt / 0.2f);
+	const double Now = LaneClock;
+	LaneHits.RemoveAll([Now](const FLaneHit& L) { return Now - L.At > 2.0; });
+	if (LaneAlpha <= 0.0f)
+	{
+		return;
+	}
+	const float A = LaneAlpha;
+	const float X0 = W * 0.5f - LANE_W * 0.5f, Yc = H - 120.0f;
+	const float HitX = X0 + 46.0f;                 // the hit point, at the left end
+	const float EndX = X0 + LANE_W - 150.0f;       // circles enter here; the label sits right of it
+	const FLinearColor Gold(1.0f, 0.82f, 0.35f), Grey(0.45f, 0.45f, 0.48f);
+	Rect(X0, Yc - LANE_H * 0.5f, LANE_W, LANE_H, FLinearColor(0.02f, 0.03f, 0.05f, 0.6f * A));
+	Frame(X0, Yc - LANE_H * 0.5f, LANE_W, LANE_H, FLinearColor(1, 1, 1, 0.25f * A), 2);
+	Rect(HitX, Yc - 1.5f, EndX - HitX, 3.0f, FLinearColor(1, 1, 1, 0.15f * A));
+
+	static const TCHAR* Words[4] = { TEXT("I-BA-"), TEXT("LIK"), TEXT("ANG BU-"), TEXT("WAN!") };
+	float Pulse = 0.0f;   // the hit point swells as each circle reaches it
+	for (int32 N = FMath::Max(0, LaneBeat.NextN - 2); N <= LaneBeat.NextN + Rhythm::LEAD_BEATS; ++N)
+	{
+		const float P = Rhythm::LanePos(LaneBeat.BeatTime(N), Now, LaneBeat.Period, LaneShift);
+		if (P > 1.0f)
+		{
+			continue;
+		}
+		const float Since = -P * float(LaneBeat.Period) * Rhythm::LEAD_BEATS;   // seconds past the hit point
+		if (Since >= 0.0f)
+		{
+			Pulse = FMath::Max(Pulse, 1.0f - Since / 0.25f);
+		}
+		const FLaneHit* Hit = LaneHits.FindByPredicate([N](const FLaneHit& L) { return L.Beat == N; });
+		const bool bCall = LaneCallFirst >= 0 && N >= LaneCallFirst && N < LaneCallFirst + 4;
+		const bool bBig = bCall || N % 4 == 0;
+		const float R = bBig ? 17.0f : 12.0f;
+		if (Hit && Hit->Quality > 0.0f)
+		{
+			// a hit: the circle bursts on the hit point
+			const float Age = float(Now - Hit->At);
+			if (Age < 0.3f)
+			{
+				const FLinearColor Bc = Hit->Quality >= 1.0f ? Gold : FLinearColor::White;
+				Ring(FVector2D(HitX, Yc), R + 34.0f * Age / 0.3f, Bc * FLinearColor(1, 1, 1, A * (1.0f - Age / 0.3f)), 4);
+			}
+			continue;
+		}
+		const float X = HitX + P * (EndX - HitX);
+		float Ca = A * FMath::Clamp((1.0f - P) / 0.12f, 0.0f, 1.0f);    // fades in at the right end
+		FLinearColor Col = bBig ? Gold : FLinearColor(0.95f, 0.95f, 0.9f);
+		if (P < 0.0f || Hit)
+		{
+			// missed, or gone past unhit: grey, sliding on off the bar's left end
+			Col = Grey;
+			Ca *= FMath::Clamp(1.0f + (X - HitX) / (HitX - X0), 0.0f, 1.0f);
+		}
+		if (Ca <= 0.0f)
+		{
+			continue;
+		}
+		Disc(FVector2D(X, Yc), R, Col * FLinearColor(1, 1, 1, Ca));
+		if (bCall)
+		{
+			Text(Words[N - LaneCallFirst], X - 60.0f, Yc - LANE_H * 0.5f - 30.0f, 120.0f, 20, Gold, EAlign::Center, Ca);
+		}
+	}
+	Ring(FVector2D(HitX, Yc), 22.0f + 5.0f * Pulse, FLinearColor(1, 1, 1, (0.75f + 0.25f * Pulse) * A), 4);
+	Text(LaneLabel, EndX + 26.0f, Yc - 15.0f, X0 + LANE_W - EndX - 32.0f, 24, Gold, EAlign::Left, A);
 }
 
 void ABakunawaHUD::DrawLabels()

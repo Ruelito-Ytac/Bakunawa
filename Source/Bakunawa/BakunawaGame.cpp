@@ -137,8 +137,13 @@ double ABakunawaGame::PlayerHitTime(double PressSeconds) const
 {
 	// Clock was last advanced at LastTickReal; the press happened (PressSeconds - LastTickReal) later.
 	const double Since = (PressSeconds - LastTickReal) * Speed;
+	return Clock + Since - InputShift();
+}
+
+double ABakunawaGame::InputShift() const
+{
 	static const float Latency = AudioLatencySeconds();
-	return Clock + Since - Latency - UserOffsetMs / 1000.0;
+	return Latency + UserOffsetMs / 1000.0;
 }
 
 void ABakunawaGame::UpdateBeat()
@@ -149,10 +154,36 @@ void ABakunawaGame::UpdateBeat()
 		Beat.NextN += 1;
 		OnBeat(N);
 	}
-	const double Last = Beat.BeatTime(Beat.NextN - 1);
-	if (ABakunawaHUD* H = Hud())
+	ABakunawaHUD* H = Hud();
+	if (!H)
 	{
-		H->BeatProgress = FMath::Clamp(float((Clock - Last) / Beat.Period), 0.0f, 1.0f);
+		return;
+	}
+	// the rhythm lane: shown while you stand in a rhythm spot, its circles on the drum's beats
+	H->LaneBeat = Beat;
+	H->LaneClock = Clock;
+	H->LaneShift = InputShift();
+	H->LaneCallFirst = State == EMatchState::Call ? CallFirst : -1;
+	const Rhythm::ESpot S = (Player && !bOver) ? SpotOf(Player) : Rhythm::ESpot::None;
+	H->bLane = S != Rhythm::ESpot::None;
+	if (S == Rhythm::ESpot::Lesson)
+	{
+		H->LaneLabel.Reset();
+	}
+	else if (S == Rhythm::ESpot::Call)
+	{
+		H->LaneLabel = TEXT("I-BA-LIK!");
+	}
+	else if (S == Rhythm::ESpot::Bell)
+	{
+		H->LaneLabel = TEXT("KAMPANA");
+	}
+	else if (S == Rhythm::ESpot::Door)
+	{
+		if (const FHouse* Hs = HouseNear(Player->GPos()))
+		{
+			H->LaneLabel = FString::Printf(TEXT("Gising %d/%d"), int32(Hs->Progress), int32(Hs->Need));
+		}
 	}
 }
 
@@ -161,11 +192,6 @@ void ABakunawaGame::OnBeat(int32 N)
 	const bool bAccent = N % 4 == 0;
 	Play2D(SDrum, State == EMatchState::Call ? 3.0f : (bAccent ? 0.0f : -4.0f));
 	ABakunawaHUD* H = Hud();
-	if (H)
-	{
-		H->BeatFlash = 1.0f;
-		H->bAccent = bAccent || State == EMatchState::Call;
-	}
 	BeatFlash = 1.0f;
 	DrumPunch = 1.0f;
 	if (UKidAnim* A = Drummer ? Cast<UKidAnim>(Drummer->GetAnimInstance()) : nullptr)
@@ -280,6 +306,10 @@ void ABakunawaGame::KidHit(AKid* Kid, double T)
 	}
 	if (Kid == Player)
 	{
+		if (ABakunawaHUD* H = Hud())
+		{
+			H->LaneHit(N, J.Quality);
+		}
 		if (J.Quality <= 0.0f) Stats.Miss += 1;
 		else if (J.Quality >= 1.0f) Stats.Perfect += 1;
 		else Stats.Good += 1;

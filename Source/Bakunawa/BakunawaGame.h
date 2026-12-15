@@ -174,6 +174,9 @@ public:
 	void KidAction(AKid* Kid, double T);
 	/** Time of the player's press (seconds on Clock) from a real-time timestamp. */
 	double PlayerHitTime(double PressSeconds) const;
+	/** Seconds a click lags the drum it answers: the audio latency plus the player's [ ] offset. PlayerHitTime takes
+	 *  it off; the rhythm lane adds it, so a circle on the hit point is a PERFECT click. */
+	double InputShift() const;
 	bool BotsShouldHit(AKid* Kid) const;
 	/** The rhythm spot a kid stands in (the bell, a door that can be woken now, THE CALL, a Chapter 0 lesson): a click
 	 *  bangs only there. */

@@ -1,10 +1,11 @@
-// On-screen info (port of hud.gd): MOON + IBALIK bars, beat ring, judgments, SABAY pop-ups,
+// On-screen info (port of hud.gd): MOON + IBALIK bars, the rhythm lane, judgments,
 // banners, the 4 boxes of THE CALL, world labels (Zzz, TORCH OUT, names) and the end screen.
 #pragma once
 
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
 #include "Menu.h"
+#include "BeatClock.h"
 #include "BakunawaHUD.generated.h"
 
 class UFont;
@@ -21,9 +22,6 @@ public:
 
 	float Eaten = 0.0f;
 	float CallMeter = 0.0f;
-	float BeatProgress = 0.0f;   // 0 right after a beat .. 1 at the next beat
-	float BeatFlash = 0.0f;
-	bool bAccent = false;
 	FString Info;
 	FString Corner;
 	FString Prompt;
@@ -33,6 +31,17 @@ public:
 	bool bEnded = false;
 
 	void Judge(const FString& Text, const FLinearColor& Col);
+
+	// the rhythm lane (2026-12-15): circles slide right to left onto the hit point, one per drum beat. The game feeds
+	// these every frame; the lane shows while bLane (you stand at the bell, a door that can be woken, THE CALL, a lesson)
+	bool bLane = false;
+	FString LaneLabel;            // what you play for: "Gising 2/5", "KAMPANA", "I-BA-LIK!"
+	FBeatClock LaneBeat;
+	double LaneClock = 0.0;
+	double LaneShift = 0.0;       // ABakunawaGame::InputShift: a circle is on the hit point at beat time + this
+	int32 LaneCallFirst = -1;     // THE CALL's first beat while it is on
+	/** Your hit on beat Beat: a gold (PERFECT) or white (GOOD) burst at the hit point, grey for a MISS. */
+	void LaneHit(int32 Beat, float Quality);
 	void Banner(const FString& Text, const FLinearColor& Col, float Dur = 3.2f);
 	/** Short centre pop, e.g. "GISING! +2". */
 	void Pop(const FString& Text, const FLinearColor& Col);
@@ -89,4 +98,8 @@ private:
 	void Ring(const FVector2D& C, float R, const FLinearColor& Col, float Thick);
 	void Disc(const FVector2D& C, float R, const FLinearColor& Col);
 	void DrawLabels();
+	void DrawLane(float W, float H, float Dt);
+	struct FLaneHit { int32 Beat = 0; float Quality = 0.0f; double At = 0.0; };
+	TArray<FLaneHit> LaneHits;
+	float LaneAlpha = 0.0f;
 };

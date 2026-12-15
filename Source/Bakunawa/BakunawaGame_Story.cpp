@@ -249,6 +249,10 @@ bool ABakunawaGame::StoryPull(AKid* Kid, double T)
 	const FJudge J = JudgeHit(Beat, T);
 	Kid->PlayPot();
 	ABakunawaHUD* H = Hud();
+	if (H)
+	{
+		H->LaneHit(J.Beat, J.Quality);
+	}
 	if (H && !Kid->bAuto)
 	{
 		H->Judge(FString::Printf(TEXT("%s  %+d ms"), *J.Word, int32(J.Offset * 1000.0)), J.Color);
