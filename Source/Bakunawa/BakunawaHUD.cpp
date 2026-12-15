@@ -54,6 +54,16 @@ ABakunawaHUD::ABakunawaHUD()
 	FontItalic = Italic.Object;
 }
 
+void ABakunawaHUD::BeginPlay()
+{
+	Super::BeginPlay();
+	FString Style;
+	if (FParse::Value(FCommandLine::Get(), TEXT("-LaneStyle="), Style))
+	{
+		UiKit::LaneStyleFrom(Style, LaneStyle);   // shots of each style; an unknown word keeps the setting
+	}
+}
+
 UFont* ABakunawaHUD::FontFor(EFace Face) const
 {
 	UFont* F = Face == EFace::Title ? FontTitle.Get() : Face == EFace::Italic ? FontItalic.Get() : FontBody.Get();
@@ -253,34 +263,12 @@ void ABakunawaHUD::DrawHUD()
 		return;
 	}
 
-	// the judge word left of the rhythm lane: the centre stays clear for your kid
-	Text(JudgeT.Text, 0, H - 138, W * 0.5f - LANE_W * 0.5f - 16.0f, 30, JudgeT.Color, EAlign::Right, FMath::Clamp(JudgeT.T / 0.3f, 0.0f, 1.0f));
 	Text(BannerT.Text, 0, 150, W, 28, BannerT.Color, EAlign::Center, FMath::Clamp(BannerT.T / 0.6f, 0.0f, 1.0f));
 	Text(PopT.Text, 0, 196, W, 34, PopT.Color, EAlign::Center, FMath::Clamp(PopT.T / 0.4f, 0.0f, 1.0f));
 	DrawPrompt(W, H);
 
-	DrawLane(W, H, Dt);
-
-	// THE CALL
-	if (bCallActive)
-	{
-		static const TCHAR* Words[4] = { TEXT("I-BA-"), TEXT("LIK"), TEXT("ANG BU-"), TEXT("WAN!") };
-		const float BoxW = 180.0f, Gap = 16.0f;
-		const float X0 = W * 0.5f - (BoxW * 4.0f + Gap * 3.0f) * 0.5f;
-		const float Y0 = 200.0f;
-		for (int32 I = 0; I < 4; ++I)
-		{
-			const float Bx = X0 + I * (BoxW + Gap);
-			FLinearColor Fill(0.08f, 0.06f, 0.04f, 0.8f);
-			if (CallMarks[I] == 1) Fill = FLinearColor(1.0f, 0.78f, 0.25f, 0.95f);
-			else if (CallMarks[I] == -1) Fill = FLinearColor(0.35f, 0.3f, 0.3f, 0.9f);
-			Rect(Bx, Y0, BoxW, 58, Fill);
-			const bool bNow = I == CallIndex;
-			Frame(Bx, Y0, BoxW, 58, bNow ? FLinearColor(1, 0.9f, 0.6f) : FLinearColor(1, 1, 1, 0.35f), bNow ? 4.0f : 2.0f);
-			const FLinearColor Tc = CallMarks[I] == 1 ? FLinearColor(0.1f, 0.06f, 0.02f) : FLinearColor(1, 0.95f, 0.85f);
-			Text(Words[I], Bx, Y0 + 12, BoxW, 30, Tc, EAlign::Center);
-		}
-	}
+	DrawLane(W, H, Dt);   // THE CALL plays on the lane: its gold notes carry the syllables
+	DrawJudge(W, H);
 	DrawStory(W, H, Dt);
 }
 
@@ -313,23 +301,25 @@ void ABakunawaHUD::DrawLane(float W, float H, float Dt)
 		return;
 	}
 	const float A = LaneAlpha;
-	const float X0 = W * 0.5f - LANE_W * 0.5f, Yc = H - Dialogue::LANE_UP;
-	const float HitX = X0 + 46.0f;                 // the hit point, at the left end
-	const float EndX = X0 + LANE_W - 150.0f;       // circles enter here; the label sits right of it
-	const FLinearColor Gold(1.0f, 0.82f, 0.35f), Grey(0.5f, 0.45f, 0.4f);
-	// the storybook lane (2026-12-15 fix list: "improve the UI"): a dark wooden bar with a brown rim and a soft shadow,
-	// a cream groove the beads roll along, a drum head at the hit point
-	const FLinearColor Wood(0.045f, 0.027f, 0.015f), Rim(0.3f, 0.19f, 0.1f);   // linear: a dark wood, a brown rim
-	Pill(X0 + 3.0f, Yc - LANE_H * 0.5f + 5.0f, LANE_W, LANE_H, FLinearColor(0, 0, 0, 0.25f * A));
-	Pill(X0 - 3.0f, Yc - LANE_H * 0.5f - 3.0f, LANE_W + 6.0f, LANE_H + 6.0f, WithA(Rim, 0.95f * A));
-	Pill(X0, Yc - LANE_H * 0.5f, LANE_W, LANE_H, WithA(Wood, 0.9f * A));
-	Rect(HitX, Yc - 2.0f, EndX - HitX, 4.0f, WithA(CREAM, 0.22f * A));
-	Disc(FVector2D(HitX, Yc), 24.0f, WithA(BROWN, 0.95f * A));
-	Disc(FVector2D(HitX, Yc), 21.0f, WithA(CREAM, 0.9f * A));
-	Disc(FVector2D(HitX, Yc), 14.0f, FLinearColor(0.93f, 0.85f, 0.7f, 0.9f * A));
+	const float X0 = W * 0.5f - LANE_W * 0.5f, Yc = H - Dialogue::LANE_UP, Top = Yc - LANE_H * 0.5f;
+	const float HitX = X0 + 46.0f;                 // the hit point (the gong), at the left end
+	const float EndX = X0 + LANE_W - 165.0f;       // notes enter here; the end plaque sits right of it
+	// the base: the chosen style's capsule with its brass rim (UI pass), a soft shadow under it, a dark groove where
+	// the notes roll so they read on the busy banig and the bright glass
+	static const FLinearColor BaseTint[3] = { FLinearColor(0.62f, 0.58f, 0.55f), FLinearColor(0.9f, 0.86f, 0.84f), FLinearColor(0.66f, 0.7f, 0.84f) };
+	static const float GrooveA[3] = { 0.8f, 0.5f, 0.45f };   // the banig weave is the busiest: it stays a frame
+	const int32 Si = FMath::Clamp(int32(LaneStyle), 0, 2);
+	Pill(X0 + 3.0f, Top + 6.0f, LANE_W, LANE_H, FLinearColor(0, 0, 0, 0.3f * A));
+	Panel(UiKit::LaneBase(LaneStyle), FBox2D(FVector2D(X0, Top), FVector2D(X0 + LANE_W, Top + LANE_H)), 64.0f, LANE_H * 0.5f, WithA(BaseTint[Si], A));
+	Pill(HitX - 6.0f, Yc - 17.0f, EndX - HitX + 26.0f, 34.0f, FLinearColor(0.012f, 0.012f, 0.025f, GrooveA[Si] * A));
+	Rect(HitX + 26.0f, Yc - 1.0f, EndX - HitX - 26.0f, 2.0f, WithA(GOLD, 0.28f * A));
 
 	static const TCHAR* Words[4] = { TEXT("I-BA-"), TEXT("LIK"), TEXT("ANG BU-"), TEXT("WAN!") };
-	float Pulse = 0.0f;   // the hit point swells as each circle reaches it
+	const FLinearColor Grey(0.45f, 0.42f, 0.42f);
+	float Pulse = 0.0f;   // the gong swells as each note reaches it
+	struct FNote { const TCHAR* Kit; FVector2D C; float S; FLinearColor Tint; int32 CallI; };
+	TArray<FNote, TInlineAllocator<16>> Notes;
+	TArray<FNote, TInlineAllocator<8>> Bursts;
 	for (int32 N = FMath::Max(0, LaneBeat.NextN - 2); N <= LaneBeat.NextN + Rhythm::LEAD_BEATS; ++N)
 	{
 		const float P = Rhythm::LanePos(LaneBeat.BeatTime(N), Now, LaneBeat.Period, LaneShift);
@@ -342,52 +332,108 @@ void ABakunawaHUD::DrawLane(float W, float H, float Dt)
 		{
 			Pulse = FMath::Max(Pulse, 1.0f - Since / 0.25f);
 		}
-		// a good hit wins over an earlier miss on the same beat (the circle bursts, it does not stay grey)
+		// a good hit wins over an earlier miss on the same beat (the note bursts, it does not stay grey)
 		const FLaneHit* Hit = LaneHits.FindByPredicate([N](const FLaneHit& L) { return L.Beat == N && L.Quality > 0.0f; });
 		if (!Hit)
 		{
 			Hit = LaneHits.FindByPredicate([N](const FLaneHit& L) { return L.Beat == N; });
 		}
-		const bool bCall = LaneCallFirst >= 0 && N >= LaneCallFirst && N < LaneCallFirst + 4;
-		const bool bBig = bCall || N % 4 == 0;
-		const float R = bBig ? 17.0f : 12.0f;
+		const int32 CallI = LaneCallFirst >= 0 && N >= LaneCallFirst && N < LaneCallFirst + 4 ? N - LaneCallFirst : -1;
+		const bool bAccent = CallI < 0 && N % 4 == 0;
+		const TCHAR* Kit = CallI >= 0 ? TEXT("NoteCall") : bAccent ? TEXT("NoteAccent") : TEXT("NoteCapiz");
+		const float R = CallI >= 0 || bAccent ? 17.0f : 12.0f;
+		const float S = R / 0.46f;   // the kit's disc is 0.46 of its picture
 		if (Hit && Hit->Quality > 0.0f)
 		{
-			// a hit: the circle bursts on the hit point
+			// a hit: the note bursts on the gong, a ring flies out
 			const float Age = float(Now - Hit->At);
 			if (Age < 0.3f)
 			{
-				const FLinearColor Bc = Hit->Quality >= 1.0f ? Gold : FLinearColor::White;
-				Ring(FVector2D(HitX, Yc), R + 34.0f * Age / 0.3f, Bc * FLinearColor(1, 1, 1, A * (1.0f - Age / 0.3f)), 4);
+				const float K = Age / 0.3f;
+				const FLinearColor Bc = Hit->Quality >= 1.0f ? GOLD : WARM;
+				Ring(FVector2D(HitX, Yc), R + 34.0f * K, Bc * FLinearColor(1, 1, 1, A * (1.0f - K)), 4.0f);
+				Bursts.Add({ Kit, FVector2D(HitX, Yc), S * (1.0f + 0.6f * K), FLinearColor(1, 1, 1, A * (1.0f - K)), -1 });
 			}
 			continue;
 		}
 		const float X = HitX + P * (EndX - HitX);
 		float Ca = A * FMath::Clamp((1.0f - P) / 0.12f, 0.0f, 1.0f);    // fades in at the right end
-		FLinearColor Col = bBig ? Gold : FLinearColor(0.95f, 0.95f, 0.9f);
+		FLinearColor Tint = FLinearColor::White;
 		if (P < 0.0f || Hit)
 		{
-			// missed, or gone past unhit: grey, sliding on off the bar's left end
-			Col = Grey;
+			// missed, or gone past unhit: grey, sliding off the lane's left end
+			Tint = Grey;
 			Ca *= FMath::Clamp(1.0f + (X - HitX) / (HitX - X0), 0.0f, 1.0f);
+		}
+		if (CallI >= 0 && CallMarks[CallI] == -1)
+		{
+			Tint = Grey;   // THE CALL missed this beat
 		}
 		if (Ca <= 0.0f)
 		{
 			continue;
 		}
-		Disc(FVector2D(X, Yc), R + 2.5f, WithA(BROWN, Ca));
-		Disc(FVector2D(X, Yc), R, Col * FLinearColor(1, 1, 1, Ca));
-		Disc(FVector2D(X - R * 0.3f, Yc - R * 0.3f), R * 0.3f, FLinearColor(1, 1, 1, 0.45f * Ca));   // a bead's shine
-		if (bCall)
+		Notes.Add({ Kit, FVector2D(X, Yc), S, Tint * FLinearColor(1, 1, 1, Ca), CallI });
+	}
+	// the gong (the hit point): a brass ring that swells and brightens as each note reaches it
+	Disc(FVector2D(HitX, Yc), 23.0f, FLinearColor(0.012f, 0.012f, 0.025f, 0.8f * A));   // the gong's dark face
+	Disc(FVector2D(HitX, Yc), 22.0f, WithA(GOLD, 0.22f * Pulse * A));
+	const float Gl = 0.82f + 0.18f * Pulse;
+	Sprite(TEXT("Gong"), FVector2D(HitX, Yc), FVector2D(66, 66) * (1.0f + 0.08f * Pulse), FLinearColor(Gl, Gl, Gl, A));
+	// the notes, farthest first so the next one is on top
+	for (int32 I = Notes.Num() - 1; I >= 0; --I)
+	{
+		const FNote& Nt = Notes[I];
+		Disc(Nt.C + FVector2D(1.5, 2.5), Nt.S * 0.46f, FLinearColor(0, 0, 0, 0.35f * Nt.Tint.A));
+		Sprite(Nt.Kit, Nt.C, FVector2D(Nt.S, Nt.S), Nt.Tint);
+		if (Nt.CallI >= 0)
 		{
-			Text(Words[N - LaneCallFirst], X - 60.0f, Yc - LANE_H * 0.5f - 30.0f, 120.0f, 20, Gold, EAlign::Center, Ca);
+			const FLinearColor Wc = CallMarks[Nt.CallI] == -1 ? Grey : GOLD;
+			Text(Words[Nt.CallI], float(Nt.C.X) - 70.0f, Top - 27.0f, 140.0f, 18.0f, Wc, EAlign::Center, Nt.Tint.A, true, EFace::Title);
 		}
 	}
-	Ring(FVector2D(HitX, Yc), 23.0f + 5.0f * Pulse, WithA(Gold, (0.7f + 0.3f * Pulse) * A), 3.5f);
-	if (bLane)   // the label goes with the lane at once (a stale "Gising 4/5" stayed while it faded)
+	for (const FNote& B : Bursts)
 	{
-		Text(LaneLabel, EndX + 26.0f, Yc - 15.0f, X0 + LANE_W - EndX - 32.0f, 24, CREAM, EAlign::Left, A);
+		Sprite(B.Kit, B.C, FVector2D(B.S, B.S), B.Tint);
 	}
+	// the end plaque: what you play for, its count in gold ("Gising 2/5")
+	if (bLane && !LaneLabel.IsEmpty())   // the label goes with the lane at once (a stale "Gising 4/5" stayed while it faded)
+	{
+		FString Head = LaneLabel, Count;
+		int32 Sp = INDEX_NONE;
+		if (LaneLabel.FindLastChar(TCHAR(' '), Sp) && LaneLabel.Mid(Sp + 1).Contains(TEXT("/")))
+		{
+			Head = LaneLabel.Left(Sp);
+			Count = LaneLabel.Mid(Sp + 1);
+		}
+		const float Ls = 16.0f, Gap = Count.IsEmpty() ? 0.0f : 6.0f;
+		const float Hw = TextW(Head, Ls), Cw = Count.IsEmpty() ? 0.0f : TextW(Count, Ls);
+		const float Px = EndX + 14.0f;
+		const float Pw = FMath::Max(X0 + LANE_W - 4.0f - Px, Hw + Gap + Cw + 80.0f);   // the sun ends take ~28 each
+		Panel(TEXT("LanePlaque"), FBox2D(FVector2D(Px, Top), FVector2D(Px + Pw, Top + LANE_H)), 48.0f, 24.0f, FLinearColor(1, 1, 1, A));
+		const float Tx = Px + (Pw - (Hw + Gap + Cw)) * 0.5f, Ty = Yc - Ls * 0.68f;
+		Text(Head, Tx, Ty, Hw + 8.0f, Ls, WARM, EAlign::Left, A);
+		if (!Count.IsEmpty())
+		{
+			Text(Count, Tx + Hw + Gap, Ty, Cw + 8.0f, Ls, GOLD, EAlign::Left, A);
+		}
+	}
+}
+
+void ABakunawaHUD::DrawJudge(float W, float H)
+{
+	const FString Word = HudLogic::JudgeWord(JudgeT.Text);
+	if (Word.IsEmpty() || JudgeT.T <= 0.0f)
+	{
+		return;
+	}
+	const FLinearColor Col = Word == TEXT("PERFECT") ? GOLD : Word == TEXT("GOOD") ? WARM
+		: Word == TEXT("MISS") ? FLinearColor(0.78f, 0.45f, 0.42f) : JudgeT.Color;
+	const float Fade = FMath::Clamp(JudgeT.T / 0.3f, 0.0f, 1.0f);
+	const float Pop = FMath::Clamp((JudgeT.T - 0.45f) / 0.15f, 0.0f, 1.0f);   // a small pop as it lands
+	const float S = 24.0f + 5.0f * Pop;
+	const float HitX = W * 0.5f - LANE_W * 0.5f + 46.0f, Top = H - Dialogue::LANE_UP - LANE_H * 0.5f;
+	Text(Word, HitX - 120.0f, Top - 33.0f - S * 0.6f, 240.0f, S, Col, EAlign::Center, Fade, true, EFace::Title);
 }
 
 void ABakunawaHUD::DrawLabels()

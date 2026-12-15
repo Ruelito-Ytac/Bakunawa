@@ -139,6 +139,13 @@ namespace HudLogic
 
 	float BossFill(float Eaten) { return FMath::Clamp(1.0f - Eaten, 0.0f, 1.0f); }
 
+	FString JudgeWord(const FString& Judged)
+	{
+		// the game sends "<WORD>  <+n> ms": keep what comes before the two spaces
+		const int32 At = Judged.Find(TEXT("  "));
+		return At != INDEX_NONE && Judged.EndsWith(TEXT(" ms")) ? Judged.Left(At) : Judged;
+	}
+
 	FString LeadKeys(const FString& Prompt, TArray<FString>& OutKeys)
 	{
 		OutKeys.Reset();

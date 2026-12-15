@@ -55,4 +55,37 @@ namespace UiKit
 		}
 		return Out;
 	}
+
+	const TCHAR* LaneBase(ELaneStyle Style)
+	{
+		switch (Style)
+		{
+		case ELaneStyle::Narra: return TEXT("LaneNarra");
+		case ELaneStyle::Glass: return TEXT("LaneGlass");
+		default: return TEXT("LaneBanig");
+		}
+	}
+
+	const TCHAR* LaneStyleName(ELaneStyle Style)
+	{
+		switch (Style)
+		{
+		case ELaneStyle::Narra: return TEXT("narra");
+		case ELaneStyle::Glass: return TEXT("glass");
+		default: return TEXT("banig");
+		}
+	}
+
+	bool LaneStyleFrom(const FString& Name, ELaneStyle& Out)
+	{
+		for (ELaneStyle S : { ELaneStyle::Banig, ELaneStyle::Narra, ELaneStyle::Glass })
+		{
+			if (Name.TrimStartAndEnd().Equals(LaneStyleName(S), ESearchCase::IgnoreCase))
+			{
+				Out = S;
+				return true;
+			}
+		}
+		return false;
+	}
 }

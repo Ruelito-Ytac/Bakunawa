@@ -43,4 +43,7 @@ namespace HudLogic
 	 *  or one or two capitals / digits (J, E, RT) ending a word; keys are joined by " / ". A prompt that does not
 	 *  start with a key comes back whole, with no keys. */
 	FString LeadKeys(const FString& Prompt, TArray<FString>& OutKeys);
+
+	/** The judge word without its timing: "PERFECT  +12 ms" gives "PERFECT" (the ms shows only in Settings' test tap). */
+	FString JudgeWord(const FString& Judged);
 }

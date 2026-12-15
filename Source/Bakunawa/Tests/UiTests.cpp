@@ -220,4 +220,46 @@ bool FBakunawaUiLeadKeysTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaUiLaneStylesTest, "Bakunawa.UI.LaneStyles", UiFlags)
+bool FBakunawaUiLaneStylesTest::RunTest(const FString&)
+{
+	// each lane style draws its own kit base, and has a word for the settings file and the command line
+	struct FCase { ELaneStyle Style; const TCHAR* Kit; const TCHAR* Name; };
+	const FCase Cases[] = {
+		{ ELaneStyle::Banig, TEXT("LaneBanig"), TEXT("banig") },
+		{ ELaneStyle::Narra, TEXT("LaneNarra"), TEXT("narra") },
+		{ ELaneStyle::Glass, TEXT("LaneGlass"), TEXT("glass") },
+	};
+	for (const FCase& C : Cases)
+	{
+		TestEqual(FString::Printf(TEXT("%s: base"), C.Name), FString(UiKit::LaneBase(C.Style)), FString(C.Kit));
+		bool bInKit = false;
+		for (const UiKit::FAsset& A : UiKit::All())
+		{
+			bInKit |= FCString::Strcmp(A.Name, C.Kit) == 0;
+		}
+		TestTrue(FString::Printf(TEXT("%s: base is in the kit"), C.Name), bInKit);
+		TestEqual(FString::Printf(TEXT("%s: name"), C.Name), FString(UiKit::LaneStyleName(C.Style)), FString(C.Name));
+		ELaneStyle Back = C.Style == ELaneStyle::Banig ? ELaneStyle::Glass : ELaneStyle::Banig;
+		TestTrue(FString::Printf(TEXT("%s: read back (any case)"), C.Name), UiKit::LaneStyleFrom(FString(C.Name).ToUpper(), Back));
+		TestEqual(FString::Printf(TEXT("%s: round trip"), C.Name), int32(Back), int32(C.Style));
+	}
+	ELaneStyle S = ELaneStyle::Narra;
+	TestFalse(TEXT("an unknown word is refused"), UiKit::LaneStyleFrom(TEXT("plaid"), S));
+	TestEqual(TEXT("and leaves the style alone"), int32(S), int32(ELaneStyle::Narra));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaUiJudgeWordTest, "Bakunawa.UI.JudgeWord", UiFlags)
+bool FBakunawaUiJudgeWordTest::RunTest(const FString&)
+{
+	// in play the judge shows its word only; the game still sends the timing with it
+	TestEqual(TEXT("perfect"), HudLogic::JudgeWord(TEXT("PERFECT  +12 ms")), FString(TEXT("PERFECT")));
+	TestEqual(TEXT("good, early"), HudLogic::JudgeWord(TEXT("GOOD  -40 ms")), FString(TEXT("GOOD")));
+	TestEqual(TEXT("miss"), HudLogic::JudgeWord(TEXT("MISS  +0 ms")), FString(TEXT("MISS")));
+	TestEqual(TEXT("a bare word"), HudLogic::JudgeWord(TEXT("MISS")), FString(TEXT("MISS")));
+	TestEqual(TEXT("empty"), HudLogic::JudgeWord(TEXT("")), FString());
+	return true;
+}
+
 #endif

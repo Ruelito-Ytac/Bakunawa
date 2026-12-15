@@ -7,6 +7,7 @@
 #include "Menu.h"
 #include "BeatClock.h"
 #include "Dialogue.h"
+#include "UiKit.h"
 #include "BakunawaHUD.generated.h"
 
 class UFont;
@@ -22,6 +23,9 @@ public:
 	/** The HUD's typefaces (UI pass): Cinzel titles and small caps, Nunito text, Nunito italic second lines. */
 	enum class EFace : uint8 { Title, Body, Italic };
 	virtual void DrawHUD() override;
+	virtual void BeginPlay() override;
+	/** The rhythm lane's look (Settings; a -LaneStyle=banig|narra|glass argument overrides it for shots). */
+	ELaneStyle LaneStyle = ELaneStyle::Banig;
 
 	float Eaten = 0.0f;
 	float CallMeter = 0.0f;
@@ -143,6 +147,8 @@ private:
 	float TextW(const FString& S, float Size, EFace Face = EFace::Body) const;
 	void DrawLabels();
 	void DrawLane(float W, float H, float Dt);
+	/** The judge word (PERFECT gold, GOOD cream, MISS grey-red), above the lane's gong, without its ms. */
+	void DrawJudge(float W, float H);
 	struct FLaneHit { int32 Beat = 0; float Quality = 0.0f; double At = 0.0; };
 	TArray<FLaneHit> LaneHits;
 	float LaneAlpha = 0.0f;
