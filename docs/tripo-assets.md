@@ -6,16 +6,30 @@ generate so the things that matter most are Tripo's, and Filipino.
 
 Rewritten 2026-12-14 for the current game (look pass 4 "realistic stylized", Chapter 0 story, ground blend pass).
 
+## In the game (2026-12-15)
+
+| Tripo file (`Tripo/tripo_convert_<id>.fbx`) | Asset | Replaced |
+|---|---|---|
+| `0d43c436`, `34c7a690`, `696a9bbb`, `a5cf5694` | `SM_BahayKubo_A/B/C/D` | the pack houses on the 12 house spots (`HouseKit.cpp`; kids bang at the ladder's foot) and the two mills |
+| `18a36af2` | `SM_Drum` | Lolo's brown cylinder |
+| `cdee4ab6`, `50fa0cf0` | `SM_Bell`, `SM_BellFrame` | the bell cylinder and its box posts |
+| `3a2daf3f` | `SM_Bangka` | Chapter 0's rowboat and the boats on the beach (3 m hull, outriggers 3.06 m across) |
+| `cd92c2a5`, `dc9dab62`, `415bcc0a` | `SM_CoconutPalm_A/B`, `SM_BananaPlant` | new: palms on the beach's ends and around the village, bananas by the houses (the StyleHex forest stays further back) |
+
+Still to make: the Bakunawa (section 1), the people (section 2), the sulo torch pole, the palayok + sandok (section 3)
+and the village flavour props (section 4).
+
 ## How to bring a model in
 
 1. Generate in Tripo with the prompt below plus the style line. Export **FBX** (or GLB) with textures embedded.
 2. People: use Tripo's **auto-rig** (humanoid) and export the rigged model. They become skeletal meshes, retargeted
    onto the UE mannequin skeleton (`SK_Mannequin`), so they keep every animation the game already plays (idle, walk,
    jog, jump, the pot bang, Lola's idle).
-3. In the Unreal editor (`Bakunawa.uproject`), import into `/Game/Bakunawa/Models/` with the exact file name below.
-   Static meshes: combine meshes on, collision off (the game makes its own), materials and textures on.
-4. Tell Claude which files are in. Each one is a path swap in `Source/Bakunawa/Look.h`, plus a run of
-   `Tools/fab_assets.py` so it ships in the package. The game does **not** pick models up by name by itself.
+3. Put the FBX (with its `.fbm` texture folder) in `Tripo/`, add its id and the exact file name below to `TRIPO` in
+   `Tools/make_assets.py`, then `Tools/run.ps1 -MakeAssets -Only tripo`: it imports every model into
+   `/Game/Bakunawa/Models/` (an `M_Tripo` instance per model) and logs its bounds in `Saved/Logs/BakunawaAssets.log`.
+4. Tell Claude which files are in. Each one is a path swap in `Source/Bakunawa/Look.h`, plus
+   `Tools/run.ps1 -FabAssets` so it ships in the package. The game does **not** pick models up by name by itself.
 5. Exact size does not matter: the game scales every model to the target size below. Base at the origin, +Z up.
 
 **Style line (add to every prompt):** *stylized realistic game asset, hand-painted PBR textures, soft bevels, chunky

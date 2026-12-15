@@ -1,5 +1,5 @@
-// The village houses from the Lowpoly Handpainted Environment pack: which model stands on which of the 12 house
-// spots, turned so its door faces the sea, scaled and measured (footprint, door, height) for gameplay.
+// The village houses, the user's four Tripo bahay kubo: which model stands on which of the 12 house spots, turned so
+// its ladder faces the sea, scaled and measured (footprint, door = the ladder's foot, height) for gameplay.
 // Godot space (metres, Y up, -Z = sea), like Tune.h.
 #pragma once
 
@@ -7,7 +7,7 @@
 
 namespace HouseKit
 {
-	enum EModel : int32 { Small, Baker, Large, Tavern, Witch, Count };
+	enum EModel : int32 { KuboA, KuboB, KuboC, KuboD, Count };
 
 	struct FModel
 	{
@@ -15,7 +15,7 @@ namespace HouseKit
 		float YawDeg;          // Unreal yaw so the door faces the sea (multiples of 90 only: footprints stay axis-aligned)
 		float Scale;
 		FVector2D Half;        // footprint half size after yaw+scale: X = Godot x, Y = Godot z (metres)
-		float DoorX;           // door offset from the centre along Godot x, |DoorX| <= 1.5
+		float DoorX;           // door (ladder foot) offset from the centre along Godot x, |DoorX| <= 1.5
 		float Height;          // metres after scale (roof top)
 		FVector LanternG;      // lantern post offset from the house centre (Godot)
 		FVector PivotG;        // mesh pivot offset from the footprint centre (Godot): where the mesh goes

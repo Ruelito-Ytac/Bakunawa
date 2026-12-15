@@ -30,16 +30,17 @@ namespace
 void ABakunawaGame::BuildStoryProps()
 {
 	// the bangka: Chapter 0's boat, pulled up the beach in the morning; it lies at BANGKA_TO in every other mode
-	if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, Look::Rowboat))
+	if (UStaticMesh* M = Look::Get<UStaticMesh>(Look::Bangka))
 	{
 		Bangka = NewObject<UStaticMeshComponent>(this);
 		Bangka->SetupAttachment(RootComponent);
 		Bangka->SetStaticMesh(M);
 		Bangka->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		const FBoxSphereBounds B = M->GetBounds();
-		const float S = Story::BANGKA_HALF_LEN * 2.0f * 100.0f / FMath::Max(1.0f, 2.0f * float(FMath::Max(B.BoxExtent.X, B.BoxExtent.Y)));
+		// the hull runs along the mesh's Y (its outriggers make X about as long): Y along the beach at yaw 0
+		const float S = Story::BANGKA_HALF_LEN * 2.0f * 100.0f / FMath::Max(1.0f, 2.0f * float(B.BoxExtent.Y));
 		Bangka->SetWorldScale3D(FVector(S));
-		BangkaYaw = Story::BANGKA_YAW + (B.BoxExtent.X > B.BoxExtent.Y ? 90.0f : 0.0f);   // long side along the beach
+		BangkaYaw = Story::BANGKA_YAW;
 		BangkaLift = -float(B.Origin.Z - B.BoxExtent.Z) * S;
 		Bangka->RegisterComponent();
 		AddInstanceComponent(Bangka);
@@ -204,7 +205,7 @@ void ABakunawaGame::PlanStory()
 		switch (S)
 		{
 		case EStep::FindLola: case EStep::TakePot: Pos = Story::LolaAt(S) + FVector(1.4, 0, -0.6); break;
-		case EStep::PullBangka: Pos = BangkaG() + FVector(0.8, 0, 1.5); break;
+		case EStep::PullBangka: Pos = BangkaG() + FVector(0.8, 0, Story::BANGKA_HALF_W + 0.55f); break;   // past the outrigger
 		case EStep::DrumAlong: case EStep::Sabay: Pos = FVector(0.0, 0, 7.0); break;
 		case EStep::Wake: if (Houses.IsValidIndex(WakeHouse)) Pos = Houses[WakeHouse].Door; break;
 		case EStep::Torch: if (Torches.IsValidIndex(DayTorch)) Pos = Torches[DayTorch].Pos + FVector(0, 0, 1.0); break;

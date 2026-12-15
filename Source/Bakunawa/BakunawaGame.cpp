@@ -24,6 +24,7 @@
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/FileHelper.h"
 #include "UnrealClient.h"
+#include "NiagaraComponent.h"
 
 DEFINE_LOG_CATEGORY(LogBakunawa);
 

@@ -51,7 +51,8 @@ namespace Story
 	inline const FVector LOLA_SHORE(-11.6, 0.0, 3.2);
 	inline const FVector BANGKA_FROM(-9.6, 0.0, 1.3);
 	inline const FVector BANGKA_TO(-13.6, 0.0, 1.3);
-	constexpr float BANGKA_HALF_LEN = 1.8f, BANGKA_HALF_W = 0.8f, BANGKA_YAW = 0.0f, PULL_R = 2.6f;
+	// the user's Tripo bangka: a 3 m hull, its bamboo outriggers 3.06 m across (half width = half the outrigger span)
+	constexpr float BANGKA_HALF_LEN = 1.5f, BANGKA_HALF_W = 1.55f, BANGKA_YAW = 0.0f, PULL_R = 2.6f;
 	inline const FVector LOLA_DRUM(-3.0, 0.0, 10.6);
 	inline const FVector ANA_DRUM(-1.9, 0.0, 7.6);
 	inline const FVector BEN_DRUM(1.9, 0.0, 7.6);

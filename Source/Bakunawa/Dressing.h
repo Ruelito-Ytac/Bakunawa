@@ -1,4 +1,4 @@
-// Set dressing from the Fab packs: grass, plants, trees, boats and fishing-village props. Pure layout (no engine
+// Set dressing from the Fab packs and the Tripo models: grass, plants, trees, palms, boats and fishing-village props. Pure layout (no engine
 // objects) so it can be tested; ABakunawaGame::BuildDressing turns it into one instanced mesh per kind, no collision.
 // Positions are Godot space (metres, Y up, -Z = sea). Nothing may sit on a gameplay read (IsClear).
 #pragma once
@@ -14,8 +14,9 @@ namespace Dressing
 	enum EKind : int32
 	{
 		SGrass1, SGrass2, SGrass3, SGrass4, SGrass5, SFlower1, SFlower2, SFlower3,   // the carpet (IsCarpet)
-		Bush1, Bush2, Broadleaf1, Broadleaf2, Birch1, Birch2,                         // plants end here (IsPlant)
-		Rowboat, Paddle, Basket1, Basket2, Basket3, Fish, Bucket, Crate, Barrel, Sack, BigPot, Firepit, Woodpile, Log, Coconut,
+		Bush1, Bush2, Broadleaf1, Broadleaf2, Birch1, Birch2,
+		PalmA, PalmB, Banana,                                                         // plants end here (IsPlant)
+		Bangka, Paddle, Basket1, Basket2, Basket3, Fish, Bucket, Crate, Barrel, Sack, BigPot, Firepit, Woodpile, Log, Coconut,
 		// ground blend pass: stones by the dirt lanes and on the grass edges, the fences along the village's sides (look
 		// pass 5 dropped the flagstone kinds: the paved paths are painted fitted stones now, Paths.h)
 		Pebble1, Pebble2, Rock1, Rock3, Fence,
@@ -49,22 +50,13 @@ namespace Dressing
 	bool IsPlant(int32 Kind);
 	/** The low carpet: grass and flower clumps. */
 	bool IsCarpet(int32 Kind);
-	/** Broadleaf and birch trees. */
+	/** Broadleaf and birch trees (the StyleHex forest, which takes the grove tints). */
 	bool IsTree(int32 Kind);
+	/** The user's Tripo coconut palms. */
+	bool IsPalm(int32 Kind);
 
 	/** Fixed-seed layout: the same village every run. */
 	TArray<FDressItem> Layout();
-
-	/** The two landmarks beyond the camera's reach (ABakunawaGame::BuildLandmarks): the windmill behind the village,
-	 *  the woodmill past its east end. Nothing of the dressing grows within KeepR of PosG (the mesh pivot). */
-	struct FLandmark
-	{
-		const TCHAR* Path = nullptr;   // a Look.h path
-		FVector PosG = FVector::ZeroVector;
-		float YawDeg = 0.0f;           // Unreal yaw
-		float KeepR = 8.0f;
-	};
-	const TArray<FLandmark>& Landmarks();
 
 	/** True when a thing of RadiusM at PosG covers no gameplay spot (door discs, houses, torches, bell, drum, docks,
 	 *  the villagers' banging rows, the kids' start). */

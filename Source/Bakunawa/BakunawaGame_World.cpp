@@ -19,6 +19,8 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
+#include "NiagaraComponent.h"
+#include "NiagaraSystem.h"
 #include "Engine/Texture2D.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/PostProcessComponent.h"
@@ -297,19 +299,20 @@ void ABakunawaGame::BuildWorld()
 	}
 	BuildShore();
 	BuildDressing();
-	BuildLandmarks();
 	BuildAnimGallery();
 	BuildMeshGallery();
-	// village drum + drummer (the beat comes from here)
-	DrumMesh = Shapes::Cyl(this, nullptr, 1.1f, 1.1f, 1.4f, FVector(0, 1.0, 9.5), Shapes::Lit(this, FLinearColor(0.5f, 0.36f, 0.22f)));
-	Shapes::Cyl(this, nullptr, 0.9f, 0.9f, 0.05f, FVector(0, 1.73, 9.5), Shapes::Lit(this, FLinearColor(0.75f, 0.68f, 0.55f)));
+	// village drum (the user's Tripo drum) + drummer (the beat comes from here)
+	if (UStaticMesh* Drum = Look::Get<UStaticMesh>(Look::Drum))
+	{
+		DrumMesh = Shapes::AddMesh(this, nullptr, Drum, G2U(Look::DRUM_POS), FVector(Look::DRUM_TALL), FRotator::ZeroRotator, nullptr);
+	}
 	// Lolo the drummer: a grown-up mannequin behind the drum, facing it and the sea; OnBeat plays the punch
 	Drummer = NewObject<USkeletalMeshComponent>(this);
 	Drummer->SetupAttachment(RootComponent);
 	Mannequin::Dress(Drummer, false, 1.75f);
 	Drummer->RegisterComponent();
 	AddInstanceComponent(Drummer);
-	Drummer->SetWorldLocation(G2U(FVector(0, 0, 10.95)));   // 0.35 m from the drum's side: his palms reach it
+	Drummer->SetWorldLocation(G2U(Look::DRUM_POS + FVector(0, 0, Look::LOLO_FROM_DRUM)));   // his palms come down on the drum's head
 	Mannequin::Tint(Drummer, this, FLinearColor(0.55f, 0.5f, 0.45f));
 	Drummer->SetAnimInstanceClass(UKidAnim::StaticClass());
 	if (UKidAnim* A = Cast<UKidAnim>(Drummer->GetAnimInstance()))
@@ -680,13 +683,22 @@ void ABakunawaGame::BuildBell()
 	Bell.Root->SetRelativeLocation(G2U(Tune::BELL_POS));
 	Bell.Root->RegisterComponent();
 	AddInstanceComponent(Bell.Root);
-	for (float Sz : { -1.4f, 1.4f })
+	// the user's Tripo bamboo frame, its face to the play camera (which looks out to sea): yaw 90 lays its wide side
+	// (local X) along the beach; the Tripo bell hangs from its beam on a pivot at the hook and rocks about the beam
+	// (UpdateLook)
+	if (UStaticMesh* Frame = Look::Get<UStaticMesh>(Look::BellFrame))
 	{
-		Shapes::Box(this, Bell.Root, FVector(0.3, 3.6, 0.3), FVector(0, 1.8, Sz), MatWood);
+		Shapes::AddMesh(this, Bell.Root, Frame, FVector::ZeroVector, FVector(Look::BELL_FRAME_TALL), FRotator(0, 90, 0), nullptr);
 	}
-	Shapes::Box(this, Bell.Root, FVector(0.3, 0.3, 3.2), FVector(0, 3.6, 0), MatWood);
-	Bell.Mesh = Shapes::Cyl(this, Bell.Root, 0.35f, 0.85f, 1.3f, FVector(0, 2.7, 0),
-		Shapes::Lit(this, FLinearColor(0.85f, 0.7f, 0.3f), 0.4f, 0.6f));
+	Bell.Swing = NewObject<USceneComponent>(this);
+	Bell.Swing->SetupAttachment(Bell.Root);
+	Bell.Swing->SetRelativeLocation(FVector(0, 0, Look::BELL_HOOK_Y * 100.0f));
+	Bell.Swing->RegisterComponent();
+	AddInstanceComponent(Bell.Swing);
+	if (UStaticMesh* BellMesh = Look::Get<UStaticMesh>(Look::Bell))
+	{
+		Shapes::AddMesh(this, Bell.Swing, BellMesh, FVector(0, 0, -Look::BELL_TALL * 100.0f), FVector(Look::BELL_TALL), FRotator::ZeroRotator, nullptr);
+	}
 	Shapes::Disc(this, Bell.Root, 2.6f, FVector(0, 0.03, 0), Shapes::Flat(this, FLinearColor(0.85f, 0.7f, 0.3f, 0.18f)));
 	AddLabel(TEXT("BELL"), Tune::BELL_POS + FVector(0, 4.3, 0), FLinearColor(1, 0.85f, 0.5f), 44);
 }
@@ -704,7 +716,7 @@ int32 ABakunawaGame::AddLabel(const FString& Text, const FVector& PosG, const FL
 
 void ABakunawaGame::BuildHouses()
 {
-	// Lowpoly Handpainted Environment houses on the ground, doors to the sea (HouseKit.h measured and fitted them).
+	// the user's Tripo bahay kubo, ladders to the sea (HouseKit.h measured and fitted them).
 	UStaticMesh* PostMesh = Look::Get<UStaticMesh>(Look::Lamppost);
 	constexpr float LANTERN_H = 2.4f;                 // door lantern post height (the pack lamppost is 5.12 m)
 	constexpr float LANTERN_HEAD = 0.93f * LANTERN_H;  // the lamp box near the top of the post
@@ -769,27 +781,6 @@ void ABakunawaGame::BuildHouses()
 	}
 }
 
-void ABakunawaGame::BuildLandmarks()
-{
-	for (const Dressing::FLandmark& L : Dressing::Landmarks())
-	{
-		UStaticMesh* Mesh = Look::Get<UStaticMesh>(L.Path);
-		if (!Mesh)
-		{
-			continue;
-		}
-		UStaticMeshComponent* C = Shapes::AddMesh(this, nullptr, Mesh, G2U(L.PosG), FVector(1.0f), FRotator(0, L.YawDeg, 0), nullptr);
-		if (L.Path == Look::Mill)
-		{
-			// the wings' hub, from the pack's Overview map: (0, 674, 631) cm in the mill's own frame
-			if (UStaticMesh* Wings = Look::Get<UStaticMesh>(Look::MillWings))
-			{
-				MillWings = Shapes::AddMesh(this, C, Wings, FVector(0.0, 674.0, 631.0), FVector(1.0f), FRotator::ZeroRotator, nullptr);
-			}
-		}
-	}
-}
-
 void ABakunawaGame::MakeVillager(int32 HouseIdx, int32 I)
 {
 	FHouse& H = Houses[HouseIdx];
@@ -822,15 +813,22 @@ void ABakunawaGame::MakeVillager(int32 HouseIdx, int32 I)
 
 void ABakunawaGame::BuildTorches()
 {
-	FlameMat = Shapes::Unlit(this, FLinearColor(1.0f, 0.55f, 0.15f), 2.5f);
+	UNiagaraSystem* Fire = Look::Get<UNiagaraSystem>(Look::FxTorch);
 	for (const FVector& Tp : Tune::TORCH_SPOTS)
 	{
 		// the post casts no shadow: its own torch, 0.3 m above its top, drew a dark disc round its foot at night
 		Shapes::Cyl(this, nullptr, 0.08f, 0.1f, 2.2f, Tp + FVector(0, 1.1, 0), MatWood)->SetCastShadow(false);
 		FTorch T;
 		T.Pos = Tp;
-		T.Flame = Shapes::Ball(this, nullptr, 0.22f, Tp + FVector(0, 2.35, 0), FlameMat);
+		T.Flame = NewObject<UNiagaraComponent>(this);
+		T.Flame->SetupAttachment(RootComponent);
+		T.Flame->SetAsset(Fire);
+		T.Flame->SetRelativeLocation(G2U(Tp + FVector(0, Look::TORCH_FIRE_Y, 0)));
+		T.Flame->SetRelativeScale3D(FVector(Look::TORCH_FIRE_SCALE));
 		T.Flame->SetCastShadow(false);
+		T.Flame->RegisterComponent();
+		AddInstanceComponent(T.Flame);
+		T.Flame->Activate(true);
 		T.Light = AddComp<UPointLightComponent>(this, G2U(Tp + FVector(0, 2.5, 0)));
 		T.Light->SetIntensityUnits(ELightUnits::Candelas);   // runtime-made lights default to unitless
 		T.Light->SetLightColor(FLinearColor(1.0f, 0.62f, 0.3f));

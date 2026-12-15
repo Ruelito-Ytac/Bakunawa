@@ -6,25 +6,24 @@ namespace HouseKit
 {
 	namespace
 	{
-		// Measured in the -meshgallery shots (Saved/Shots/mw*.jpg: which yaw shows the door to the sea;
-		// df.jpg: the door face straight on, 14 m back, the door's offset from the pivot read off the screen).
-		// Bounds are the mesh's local bounding box (cm, from Saved/scratch/probe.py). One scale for every house so
-		// the doors match: 2.25 m at scale 1, 1.8 m at 0.8, a head above the 1.6 m kids who bang at them.
-		constexpr float SCALE = 0.8f;
+		// Measured by Tools/make_assets.py step "tripo" (Saved/Logs/BakunawaAssets.log): each model is 100 cm tall,
+		// centred on its pivot, its ladder on local +Y (yaw -90 turns it to the sea, +Unreal X); the ladder foot is the
+		// centroid of the lowest vertices on that side. One scale for every house: 7.2 m to the ridge puts the floor
+		// ~1.8 m up on its stilts and the door ~1.8 m tall, a head above the 1.6 m kids who bang at the ladder.
+		constexpr float SCALE = 7.2f;
 		struct FRaw
 		{
 			const TCHAR* Path;
 			float YawDeg;
 			FVector2D Min, Max;   // local bounds, cm (X, Y)
 			float Top;            // local bounds max Z, cm
-			float DoorX1;         // door offset along Godot x at scale 1, metres (df.jpg: right of centre = -x)
+			float DoorX1;         // ladder foot along Godot x at scale 1, metres (= -local X / 100 at yaw -90)
 		};
 		const FRaw RAW[Count] = {
-			{ Look::HouseSmall, 90.0f, { -260, -404 }, { 267, 398 }, 702, 0.0f },     // gable door, centred
-			{ Look::HouseBaker, 90.0f, { -475, -496 }, { 475, 496 }, 886, -1.63f },   // gable door, right of the window
-			{ Look::HouseLarge, 180.0f, { -711, -508 }, { 454, 508 }, 1084, -1.30f }, // long side, up the stone stairs
-			{ Look::HouseTavern, 90.0f, { -457, -543 }, { 464, 536 }, 890, -0.20f },  // arched door under the gable
-			{ Look::HouseWitch, 180.0f, { -377, -410 }, { 377, 410 }, 1126, -1.02f }, // the narrow tower house
+			{ Look::KuboA, -90.0f, { -47.8f, -49.7f }, { 47.8f, 49.7f }, 100.0f, -0.105f },   // gable front, ladder right of the door
+			{ Look::KuboB, -90.0f, { -47.3f, -48.9f }, { 47.3f, 48.9f }, 100.0f, -0.097f },   // open doorway, ladder right
+			{ Look::KuboC, -90.0f, { -45.8f, -49.3f }, { 45.8f, 49.3f }, 100.0f, 0.010f },    // arched door, ladder centred
+			{ Look::KuboD, -90.0f, { -46.0f, -41.0f }, { 46.0f, 41.0f }, 100.0f, 0.092f },    // long side, ladder left
 		};
 
 		// local cm -> Godot metres for an Unreal yaw: Unreal X = -Godot z, Unreal Y = Godot x
@@ -73,9 +72,9 @@ namespace HouseKit
 
 	FPlaced Place(int32 Spot)
 	{
-		// row 1 (x -34..34) then row 2: no two neighbours alike, the tall witch house once at the back centre
-		static constexpr int32 PATTERN[12] = { Baker, Small, Large, Tavern, Small, Baker,
-			Tavern, Small, Witch, Baker, Large, Small };
+		// row 1 (x -34..34) then row 2: no two neighbours alike, every model three times
+		static constexpr int32 PATTERN[12] = { KuboA, KuboB, KuboD, KuboC, KuboA, KuboB,
+			KuboC, KuboD, KuboA, KuboB, KuboD, KuboC };
 		const int32 I = FMath::Clamp(Spot, 0, 11);
 		const FVector2D S = Tune::HOUSE_SPOTS[I];
 		const FModel& M = Model(PATTERN[I]);

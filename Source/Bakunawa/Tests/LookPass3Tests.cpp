@@ -120,7 +120,6 @@ bool FBakunawaLookHouseFit::RunTest(const FString&)
 {
 	TArray<HouseKit::FPlaced> Hs;
 	TSet<int32> Used;
-	int32 Witches = 0;
 	for (int32 I = 0; I < 12; ++I)
 	{
 		const HouseKit::FPlaced H = HouseKit::Place(I);
@@ -128,7 +127,6 @@ bool FBakunawaLookHouseFit::RunTest(const FString&)
 		const FVector2D Spot = Tune::HOUSE_SPOTS[I];
 		Hs.Add(H);
 		Used.Add(H.Model);
-		Witches += H.Model == HouseKit::Witch ? 1 : 0;
 		const FString W = FString::Printf(TEXT("spot %d"), I);
 		TestTrue(W + TEXT(": a real house"), H.Half.X > 1.0 && H.Half.Y > 1.0);
 		TestTrue(W + TEXT(": footprint fits (Half <= 4.2 x 4.8)"), H.Half.X <= 4.2 && H.Half.Y <= 4.8);
@@ -161,8 +159,7 @@ bool FBakunawaLookHouseFit::RunTest(const FString&)
 			TestTrue(FString::Printf(TEXT("neighbours %d and %d differ"), I, I + 1), Hs[I].Model != Hs[I + 1].Model);
 		}
 	}
-	TestTrue(TEXT("at least 3 different models"), Used.Num() >= 3);
-	TestTrue(TEXT("the witch house at most once"), Witches <= 1);
+	TestEqual(TEXT("all four bahay kubo used"), Used.Num(), int32(HouseKit::Count));
 	TestFalse(TEXT("InFootprint: the plaza is open"), HouseKit::InFootprint(FVector(0, 0, 10.2), 0.5f));
 	TestTrue(TEXT("InFootprint: the margin grows it"), HouseKit::InFootprint(Hs[0].Centre + FVector(Hs[0].Half.X + 0.3, 0, 0), 0.5f));
 	return true;
@@ -184,21 +181,6 @@ bool FBakunawaLookDressingClearOfHouses::RunTest(const FString&)
 	}
 	TestEqual(TEXT("dressing items inside a house"), Inside, 0);
 	TestEqual(TEXT("dressing items on a door disc"), OnDoor, 0);
-	// the windmill and the woodmill: beyond the camera's reach, nothing grows through them
-	TestEqual(TEXT("two landmarks"), Dressing::Landmarks().Num(), 2);
-	for (const Dressing::FLandmark& L : Dressing::Landmarks())
-	{
-		TestTrue(TEXT("a landmark is beyond the camera's reach"),
-			FMath::Abs(L.PosG.X) - L.KeepR > Dressing::CAMERA_SIDE_X || L.PosG.Z - L.KeepR > Dressing::CAMERA_BACK_Z);
-		TestFalse(TEXT("IsClear: a landmark"), Dressing::IsClear(L.PosG + FVector(L.KeepR - 0.5, 0, 0), 0.3f));
-		int32 Through = 0;
-		for (const Dressing::FDressItem& It : Dressing::Layout())
-		{
-			const float R = FMath::Max(0.3f, Dressing::Info(It.Kind).Radius * It.Scale);
-			Through += FVector2D(It.PosG.X - L.PosG.X, It.PosG.Z - L.PosG.Z).Size() < L.KeepR + R ? 1 : 0;
-		}
-		TestEqual(TEXT("dressing items through a landmark"), Through, 0);
-	}
 	for (int32 I = 0; I < 12; ++I)
 	{
 		const HouseKit::FPlaced H = HouseKit::Place(I);
@@ -361,8 +343,9 @@ bool FBakunawaLogicTargetsOutOfHouses::RunTest(const FString&)
 	return true;
 }
 
-// The StyleHex plants: a thick carpet of grass and flowers on the green ground outside the play area, only low tufts
-// inside it (spaced out, off every gameplay spot), and nothing from the other packs.
+// The plants: StyleHex's thick carpet of grass and flowers on the green ground outside the play area, only low tufts
+// inside it (spaced out, off every gameplay spot), and the user's Tripo palms and bananas (2026-12-15, option A: the
+// only tall plants inside the play area are bananas at the houses); nothing from the other packs.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLookDenseFoliage, "Bakunawa.Look.DenseFoliage", Pass3Flags)
 bool FBakunawaLookDenseFoliage::RunTest(const FString&)
 {
@@ -370,7 +353,9 @@ bool FBakunawaLookDenseFoliage::RunTest(const FString&)
 	{
 		if (Dressing::IsPlant(K))
 		{
-			TestTrue(FString::Printf(TEXT("plant kind %d is StyleHex"), K), FString(Dressing::Info(K).Path).StartsWith(TEXT("/Game/StyleHex_Studio/")));
+			const FString Path(Dressing::Info(K).Path);
+			TestTrue(FString::Printf(TEXT("plant kind %d is StyleHex or Tripo"), K),
+				Path.StartsWith(TEXT("/Game/StyleHex_Studio/")) || Path.StartsWith(TEXT("/Game/Bakunawa/Models/")));
 		}
 	}
 	const TArray<Dressing::FDressItem> Items = Dressing::Layout();
@@ -392,7 +377,14 @@ bool FBakunawaLookDenseFoliage::RunTest(const FString&)
 		}
 		if (InPlay(It.PosG))
 		{
-			TallInside += K.SizeM * It.Scale <= 0.6f ? 0 : 1;
+			bool bByHouse = false;
+			for (int32 I = 0; I < UE_ARRAY_COUNT(Tune::HOUSE_SPOTS); ++I)
+			{
+				const HouseKit::FPlaced H = HouseKit::Place(I);
+				bByHouse |= FMath::Max(FMath::Abs(It.PosG.X - H.Centre.X) - H.Half.X, FMath::Abs(It.PosG.Z - H.Centre.Z) - H.Half.Y) < 2.5f;
+			}
+			const bool bHouseBanana = It.Kind == Dressing::Banana && bByHouse && K.SizeM * It.Scale < 2.6f;
+			TallInside += K.SizeM * It.Scale <= 0.6f || bHouseBanana ? 0 : 1;
 			OnSpot += Dressing::IsClear(It.PosG, FMath::Max(0.3f, K.Radius * It.Scale)) ? 0 : 1;
 			Inside.Add(It.PosG);
 		}

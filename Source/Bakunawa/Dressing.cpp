@@ -1,6 +1,7 @@
 #include "Dressing.h"
 #include "Paths.h"
 #include "Ground.h"
+#include "Shore.h"
 #include "HouseKit.h"
 #include "Story.h"
 #include "Look.h"
@@ -27,7 +28,10 @@ namespace Dressing
 			/* Broadleaf2 */ { Look::Broadleaf2, 8.5f,  true,  1.5f,  true },
 			/* Birch1     */ { Look::Birch1,     9.5f,  true,  1.2f,  true },
 			/* Birch2     */ { Look::Birch2,     10.0f, true,  1.2f,  true },
-			/* Rowboat    */ { Look::Rowboat,    3.4f,  false, 1.7f,  true },
+			/* PalmA      */ { Look::PalmA,      9.0f,  true,  1.0f,  true },    // the user's Tripo palms and banana
+			/* PalmB      */ { Look::PalmB,      8.5f,  true,  1.0f,  true },
+			/* Banana     */ { Look::Banana,     2.6f,  true,  0.9f,  true },
+			/* Bangka     */ { Look::Bangka,     3.06f, false, 1.7f,  true },    // the outrigger span; the hull is 3 m
 			/* Paddle     */ { Look::Paddle,     1.8f,  false, 0.4f,  true },
 			/* Basket1    */ { Look::Basket1,    0.45f, true,  0.35f, true },
 			/* Basket2    */ { Look::Basket2,    0.5f,  true,  0.35f, true },
@@ -53,7 +57,7 @@ namespace Dressing
 
 	bool IsPlant(int32 Kind)
 	{
-		return Kind >= SGrass1 && Kind <= Birch2;
+		return Kind >= SGrass1 && Kind <= Banana;
 	}
 
 	bool IsTree(int32 Kind)
@@ -61,33 +65,21 @@ namespace Dressing
 		return Kind >= Broadleaf1 && Kind <= Birch2;
 	}
 
+	bool IsPalm(int32 Kind)
+	{
+		return Kind == PalmA || Kind == PalmB;
+	}
+
 	bool IsCarpet(int32 Kind)
 	{
 		return Kind >= SGrass1 && Kind <= SFlower3;
 	}
 
-	const TArray<FLandmark>& Landmarks()
-	{
-		// windmill: yaw -90 as in the pack's Overview map, which turns its wings (local +Y) to the sea; KeepR covers
-		// the tower and the 5 m wings. Woodmill: its ramp toward the beach and the village.
-		static const TArray<FLandmark> L = {
-			{ Look::Mill, FVector(-20.0, 0.0, 56.0), -90.0f, 9.0f },
-			{ Look::Woodmill, FVector(60.0, 0.0, 20.0), 135.0f, 8.0f } };
-		return L;
-	}
-
 	bool IsClear(const FVector& P, float R)
 	{
-		if (HouseKit::InFootprint(P, R))   // the pack houses (HouseKit.h)
+		if (HouseKit::InFootprint(P, R))   // the bahay kubo (HouseKit.h)
 		{
 			return false;
-		}
-		for (const FLandmark& L : Landmarks())
-		{
-			if (FVector2D(P.X - L.PosG.X, P.Z - L.PosG.Z).Size() < L.KeepR + R)
-			{
-				return false;
-			}
 		}
 		for (int32 I = 0; I < UE_ARRAY_COUNT(Tune::HOUSE_SPOTS); ++I)
 		{
@@ -193,20 +185,58 @@ namespace Dressing
 	{
 		FBuilder B;
 		const auto Clutter = { int32(Basket1), int32(Basket2), int32(Basket3), int32(Bucket), int32(Crate), int32(Barrel), int32(Sack), int32(Coconut) };
-		// trees: a broadleaf forest behind and beside the village, birches at the back only, all past the camera's
-		// reach (Try enforces it)
+		// the user's Tripo coconut palms, all just past the camera's reach (Try enforces it): on the sand at both ends of
+		// the beach, down the village's sides and in a grove behind the back row of houses, with bananas among them
+		const auto Palms = { int32(PalmA), int32(PalmB) };
+		for (float S : { -1.0f, 1.0f })
+		{
+			for (int32 I = 0; I < 14; ++I)
+			{
+				const float X = S * B.R.FRandRange(54.0f, 84.0f);
+				const float Z0 = Shore::LipEdge(X) + 1.5f;
+				B.Try(B.Pick(Palms), FVector(X, 0, B.R.FRandRange(Z0, Z0 + 6.5f)), B.R.FRandRange(0.85f, 1.15f));
+			}
+			for (int32 I = 0; I < 10; ++I)
+			{
+				B.Try(B.Pick(Palms), FVector(S * B.R.FRandRange(55.0f, 64.0f), 0, B.R.FRandRange(12.0f, 52.0f)), B.R.FRandRange(0.85f, 1.15f));
+			}
+		}
+		for (int32 I = 0; I < 26; ++I)
+		{
+			B.Try(B.Pick(Palms), B.In(-62, 62, 49, 58), B.R.FRandRange(0.85f, 1.15f));
+		}
+		for (int32 I = 0; I < 16; ++I)
+		{
+			const FVector P = I % 2 ? B.In(-62, 62, 47, 58) : FVector((I % 4 ? -1.0f : 1.0f) * B.R.FRandRange(52.0f, 64.0f), 0, B.R.FRandRange(10.0f, 50.0f));
+			B.Try(Banana, P, B.R.FRandRange(0.9f, 1.2f));
+		}
+		// bananas at the houses' back corners, 2-2.5 m: under the follow camera (~2.9 m up at its usual pitch), placed
+		// before the family's things
+		for (int32 Hi = 0; Hi < UE_ARRAY_COUNT(Tune::HOUSE_SPOTS); ++Hi)
+		{
+			const HouseKit::FPlaced H = HouseKit::Place(Hi);
+			for (float Side : { -1.0f, 1.0f })
+			{
+				const FVector P(H.Centre.X + Side * (H.Half.X + B.R.FRandRange(0.9f, 1.3f)), 0, H.Centre.Z + H.Half.Y - B.R.FRandRange(0.6f, 2.4f));
+				if (B.R.FRand() < 0.75f)
+				{
+					B.Try(Banana, P, B.R.FRandRange(0.77f, 0.96f));
+				}
+			}
+		}
+		// trees: the StyleHex broadleaf forest further back and out to the sides, birches at the back only
 		const auto Broad = { int32(Broadleaf1), int32(Broadleaf2) };
 		const auto Back = { int32(Broadleaf1), int32(Broadleaf2), int32(Birch1), int32(Birch2) };
 		const auto Bush = { int32(Bush1), int32(Bush2) };
 		for (int32 I = 0; I < 46; ++I)
 		{
-			B.Try(B.Pick(Back), B.In(-95, 95, 49, 90), B.R.FRandRange(0.8f, 1.3f));
+			B.Try(B.Pick(Back), B.In(-95, 95, 60, 92), B.R.FRandRange(0.8f, 1.3f));
 		}
 		for (float S : { -1.0f, 1.0f })
 		{
 			for (int32 I = 0; I < 20; ++I)
 			{
-				FVector P = B.In(55, 100, 5, 70);
+				FVector P = B.In(67, 100, 5, 72);
 				P.X *= S;
 				B.Try(B.Pick(Broad), P, B.R.FRandRange(0.8f, 1.3f));
 			}
@@ -356,14 +386,14 @@ namespace Dressing
 		for (float X : { -38.5f, -30.0f, -3.0f, 4.5f, 13.5f, 29.0f, 38.5f })
 		{
 			const FVector P(X + B.R.FRandRange(-0.8f, 0.8f), 0, B.R.FRandRange(1.2f, 1.6f));
-			if (B.Try(Rowboat, P, B.R.FRandRange(0.9f, 1.05f), 90.0f + B.R.FRandRange(-25.0f, 25.0f)))
+			if (B.Try(Bangka, P, B.R.FRandRange(0.9f, 1.05f), B.R.FRandRange(-25.0f, 25.0f)))   // hull (mesh Y) along the beach
 			{
 				B.Try(Paddle, P + FVector(B.R.FRandRange(1.6f, 2.0f), 0, B.R.FRandRange(0.3f, 0.9f)), 1.0f);
 			}
 		}
 		for (float D : { Tune::DOCK_XS[0], Tune::DOCK_XS[2] })
 		{
-			B.Try(Rowboat, FVector(D + (D < 0.0f ? 4.4f : -4.4f), Tune::SEA_Y - 0.35f, -6.5f), 1.0f, 90.0f + B.R.FRandRange(-8.0f, 8.0f));
+			B.Try(Bangka, FVector(D + (D < 0.0f ? 4.4f : -4.4f), Tune::SEA_Y - 0.35f, -6.5f), 1.0f, B.R.FRandRange(-8.0f, 8.0f));
 		}
 		for (float D : Tune::DOCK_XS)
 		{
@@ -412,7 +442,10 @@ namespace Dressing
 			B.Try(Log, FVector(X + B.R.FRandRange(-0.3f, 0.3f), 0, B.R.FRandRange(21.8f, 22.0f)), B.R.FRandRange(0.8f, 0.9f), 90.0f + B.R.FRandRange(-8.0f, 8.0f));
 		}
 		// colourful trees (the reference picture): the land is cut into 16 m cells; about one cell in three is a
-		// coloured grove (red, pink or gold, from a hash of the cell), where most trees take that colour
+		// coloured grove, where most trees take its colour; the groves take red, pink and gold in turn as they turn up
+		// (2026-12-15: a hash of the cell picked the colour, and with the forest moved back for the palms one colour
+		// never came up)
+		TMap<int32, int32> GroveTint;
 		for (FDressItem& It : B.Items)
 		{
 			if (!IsTree(It.Kind))
@@ -424,7 +457,12 @@ namespace Dressing
 			const uint32 Pick = (H ^ (H >> 13)) * 2654435761u;
 			if ((Pick >> 8) % 100 < 30 && B.R.FRand() < 0.75f)
 			{
-				It.Tint = 1 + int32((Pick >> 20) % 3);   // TINT_RED .. TINT_GOLD
+				const int32 Cell = Cx * 7919 + Cz;
+				if (!GroveTint.Contains(Cell))
+				{
+					GroveTint.Add(Cell, 1 + GroveTint.Num() % 3);   // TINT_RED .. TINT_GOLD
+				}
+				It.Tint = GroveTint[Cell];
 			}
 		}
 		return B.Items;

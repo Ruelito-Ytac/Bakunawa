@@ -24,6 +24,7 @@ class UStaticMeshComponent;
 class USkeletalMeshComponent;
 class UMaterialInstanceDynamic;
 class UPointLightComponent;
+class UNiagaraComponent;
 class UDirectionalLightComponent;
 class USkyLightComponent;
 class UExponentialHeightFogComponent;
@@ -89,7 +90,7 @@ struct FTorch
 {
 	FVector Pos = FVector::ZeroVector;
 	bool bLit = true;
-	UStaticMeshComponent* Flame = nullptr;
+	UNiagaraComponent* Flame = nullptr;   // Free Fire's small fire, always running; hidden while the torch is out
 	UPointLightComponent* Light = nullptr;
 	int32 Mark = -1;
 };
@@ -234,12 +235,9 @@ private:
 	/** -animgallery: posed mannequins in a lit row east of the village (BakunawaGame_Gallery.cpp). */
 	void BuildAnimGallery();
 	void TickAnimGallery();
-	/** -meshgallery=HouseSmall,HouseBaker (Look::Named names, or /Game paths): each mesh four times (Unreal yaw 0/90/180/270) in a row east of the village,
+	/** -meshgallery=KuboA,KuboB (Look::Named names, or /Game paths): each mesh four times (Unreal yaw 0/90/180/270) in a row east of the village,
 	 *  one row per mesh at Godot z = 10, 34, 58, ... starting at x = 80, 16 m apart (house measuring shots). */
 	void BuildMeshGallery();
-	/** The windmill (wings turn in UpdateLook) and the woodmill, beyond the camera's reach (Dressing::Landmarks). */
-	void BuildLandmarks();
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> MillWings;
 	FString MeshGallery;
 	bool bAnimGallery = false;
 	UPROPERTY() TArray<TObjectPtr<USkeletalMeshComponent>> GalleryMeshes;
@@ -389,7 +387,6 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> SeaMat;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> StarMat;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Stars;
-	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> FlameMat;
 	UPROPERTY() TObjectPtr<UDirectionalLightComponent> MoonLight;
 	UPROPERTY() TObjectPtr<USkyLightComponent> SkyLight;
 	UPROPERTY() TObjectPtr<UExponentialHeightFogComponent> Fog;
@@ -404,7 +401,7 @@ private:
 	{
 		FVector Pos = FVector::ZeroVector;
 		USceneComponent* Root = nullptr;
-		UStaticMeshComponent* Mesh = nullptr;
+		USceneComponent* Swing = nullptr;   // the pivot at the bell's hook; the bell hangs below it
 		float Punch = 0.0f;
 	} Bell;
 

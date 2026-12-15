@@ -14,6 +14,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "NiagaraComponent.h"
+#include "Look.h"
 
 namespace Look
 {
@@ -27,11 +29,6 @@ namespace Look
 
 void ABakunawaGame::UpdateLook(float Dt)
 {
-	if (MillWings)
-	{
-		// one slow turn every ~18 s about the hub (the wings' thin local Y axis)
-		MillWings->SetRelativeRotation(FQuat(FVector::YAxisVector, GetWorld()->GetTimeSeconds() * 0.35f));
-	}
 	const float E = FMath::Clamp(Eaten, 0.0f, 1.0f);
 	const DayLook::FLightSet L = DayLook::Preset(TimeOfDay, E);
 	const FLinearColor MoonCol = FMath::Lerp(FLinearColor(1.0f, 0.96f, 0.82f), FLinearColor(0.8f, 0.16f, 0.08f), E);
@@ -121,8 +118,12 @@ void ABakunawaGame::UpdateLook(float Dt)
 
 	BeatFlash = MoveToward(BeatFlash, 0.0f, Dt * 4.0f);
 	DrumPunch *= FMath::Exp(-9.75f * Dt);
-	DrumMesh->SetWorldScale3D(FVector(2.2 * (1.0 + 0.08 * DrumPunch), 2.2 * (1.0 + 0.08 * DrumPunch), 1.4 * (1.0 + 0.15 * DrumPunch)));
+	if (DrumMesh)
+	{
+		// a beat squashes the drum a little: wider at the head, from its base on the ground
+		DrumMesh->SetWorldScale3D(FVector(1.0 + 0.05 * DrumPunch, 1.0 + 0.05 * DrumPunch, 1.0 - 0.04 * DrumPunch) * Look::DRUM_TALL);
+	}
 	DrumLight->SetIntensity((Look::DRUM_CD + Look::DRUM_BEAT_CD * BeatFlash) * L.NightK);
 	Bell.Punch = MoveToward(Bell.Punch, 0.0f, Dt * 5.0f);
-	Bell.Mesh->SetRelativeRotation(FRotator(0, 0, -FMath::RadiansToDegrees(0.35f * Bell.Punch * FMath::Sin(Clock * 20.0))));
+	Bell.Swing->SetRelativeRotation(FRotator(-FMath::RadiansToDegrees(0.35f * Bell.Punch * FMath::Sin(Clock * 20.0)), 0.0, 0.0));   // pitch: about the beam
 }

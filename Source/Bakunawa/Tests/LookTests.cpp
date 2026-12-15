@@ -8,6 +8,8 @@
 #include "VillageGeo.h"
 #include "Shore.h"
 #include "DockLayout.h"
+#include "HouseKit.h"
+#include "Ground.h"
 #include "Components/StaticMeshComponent.h"
 
 #if WITH_AUTOMATION_TESTS
@@ -361,6 +363,57 @@ bool FBakunawaLogicSwimEntry::RunTest(const FString&)
 		const FVector Far(X, Tune::SEA_Y + 0.1, -4.5);
 		TestTrue(TEXT("out at sea: unchanged"), Shore::SwimEntry(Far).Equals(Far));
 	}
+	return true;
+}
+
+// The user's Tripo palms stand around the village (option A, 2026-12-15): on the sand at both ends of the beach and
+// past the camera's reach; bananas at the houses stay under the follow camera; neither takes a grove tint.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLookPalms, "Bakunawa.Look.Palms", LookTestFlags)
+bool FBakunawaLookPalms::RunTest(const FString&)
+{
+	int32 Palms = 0, BeachPalms = 0, BananasAtHouses = 0, Bananas = 0;
+	for (const Dressing::FDressItem& It : Dressing::Layout())
+	{
+		const bool bPalm = Dressing::IsPalm(It.Kind), bBanana = It.Kind == Dressing::Banana;
+		if (!bPalm && !bBanana)
+		{
+			continue;
+		}
+		TestEqual(TEXT("palms and bananas keep their own colours"), It.Tint, 0);
+		TestTrue(TEXT("palms and bananas are plants"), Dressing::IsPlant(It.Kind) && !Dressing::IsTree(It.Kind));
+		const float Tall = Dressing::Info(It.Kind).SizeM * It.Scale;
+		const bool bInPlay = FMath::Abs(It.PosG.X) <= 42.5f && It.PosG.Z <= 36.5f;
+		if (bPalm)
+		{
+			++Palms;
+			const float Canopy = 0.45f * Tall;
+			TestTrue(FString::Printf(TEXT("palm at (%.1f, %.1f) past the camera's reach"), It.PosG.X, It.PosG.Z),
+				FMath::Abs(It.PosG.X) >= Dressing::CAMERA_SIDE_X + Canopy || It.PosG.Z >= Dressing::CAMERA_BACK_Z + Canopy);
+			BeachPalms += FMath::Abs(It.PosG.X) >= 50.0f && Ground::SandAt(It.PosG.X, It.PosG.Z) > 0.5f
+				&& It.PosG.Z > Shore::LipEdge(It.PosG.X) ? 1 : 0;
+		}
+		else
+		{
+			++Bananas;
+			if (bInPlay)
+			{
+				TestTrue(FString::Printf(TEXT("banana at (%.1f, %.1f) under 3 m in the play area"), It.PosG.X, It.PosG.Z), Tall < 3.0f);
+			}
+			for (int32 I = 0; I < UE_ARRAY_COUNT(Tune::HOUSE_SPOTS); ++I)
+			{
+				const HouseKit::FPlaced H = HouseKit::Place(I);
+				const float Dx = FMath::Abs(It.PosG.X - H.Centre.X) - H.Half.X, Dz = FMath::Abs(It.PosG.Z - H.Centre.Z) - H.Half.Y;
+				if (FMath::Max(Dx, Dz) < 2.5f)
+				{
+					++BananasAtHouses;
+					break;
+				}
+			}
+		}
+	}
+	TestTrue(FString::Printf(TEXT("a palm grove (%d palms)"), Palms), Palms >= 30);
+	TestTrue(FString::Printf(TEXT("palms on the beach's ends (%d)"), BeachPalms), BeachPalms >= 6);
+	TestTrue(FString::Printf(TEXT("bananas by the houses (%d of %d)"), BananasAtHouses, Bananas), BananasAtHouses >= 8);
 	return true;
 }
 

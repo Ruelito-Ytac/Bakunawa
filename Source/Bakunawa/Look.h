@@ -1,4 +1,4 @@
-// Every Fab pack asset the game loads by path, listed once. Tools/fab_assets.py reads the "/Game/..." strings in
+// Every pack asset and Tripo model the game loads by path, listed once. Tools/fab_assets.py reads the "/Game/..." strings in
 // this file to make /Game/Bakunawa/PAL_Fab (a PrimaryAssetLabel that makes the cooker ship exactly these assets and
 // their dependencies) and to set the material usage flags they need. Packs and licences: docs/third-party-assets.md.
 #pragma once
@@ -42,8 +42,7 @@ namespace Look
 	inline constexpr const TCHAR* Stone3 = TEXT("/Game/StyleHex_Studio/Free_Packs/FREE_Stylized_Forest_Sample/Meshes/Stones/SM_Stone_3.SM_Stone_3");
 	inline constexpr const TCHAR* Boulder = TEXT("/Game/StyleHex_Studio/Free_Packs/FREE_Stylized_Forest_Sample/Meshes/Stones/SM_Stone_Boulder_1.SM_Stone_Boulder_1");
 
-	// FANTASTIC - Village Pack (Tidal Flask Studios): boats and fishing-village props
-	inline constexpr const TCHAR* Rowboat = TEXT("/Game/Fantastic_Village_Pack/meshes/props/vehicles/SM_PROP_rowboat.SM_PROP_rowboat");
+	// FANTASTIC - Village Pack (Tidal Flask Studios): paddles and fishing-village props
 	inline constexpr const TCHAR* Paddle = TEXT("/Game/Fantastic_Village_Pack/meshes/props/vehicles/SM_PROP_rowboat_paddle_01.SM_PROP_rowboat_paddle_01");
 	inline constexpr const TCHAR* Basket1 = TEXT("/Game/Fantastic_Village_Pack/meshes/props/container/SM_PROP_basket_01.SM_PROP_basket_01");
 	inline constexpr const TCHAR* Basket2 = TEXT("/Game/Fantastic_Village_Pack/meshes/props/container/SM_PROP_basket_02.SM_PROP_basket_02");
@@ -73,28 +72,48 @@ namespace Look
 	inline constexpr const TCHAR* DockPiling = TEXT("/Game/Fantastic_Village_Pack/meshes/props/construction/SM_PROP_wall_wood_post_03.SM_PROP_wall_wood_post_03");
 	inline constexpr const TCHAR* DockMooring = TEXT("/Game/Fantastic_Village_Pack/meshes/props/construction/SM_PROP_wall_wood_post_01.SM_PROP_wall_wood_post_01");
 
-	// village houses, door lanterns and the two landmark mills (Lowpoly Handpainted Environment); HouseKit.h fits them
-	inline constexpr const TCHAR* HouseSmall = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Small_house.Small_house");
-	inline constexpr const TCHAR* HouseBaker = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Baker_house.Baker_house");
-	inline constexpr const TCHAR* HouseLarge = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Large_house.Large_house");
-	inline constexpr const TCHAR* HouseTavern = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Tavern.Tavern");
-	inline constexpr const TCHAR* HouseWitch = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Witch_house.Witch_house");
+	// the door lanterns (Lowpoly Handpainted Environment)
 	inline constexpr const TCHAR* Lamppost = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Lamppost.Lamppost");
-	inline constexpr const TCHAR* Mill = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Mill.Mill");
-	inline constexpr const TCHAR* MillWings = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Mill_wings.Mill_wings");
-	inline constexpr const TCHAR* Woodmill = TEXT("/Game/HandPaintedEnvironment/Assets/Models/Woodmill.Woodmill");
 
-	inline constexpr const TCHAR* All[] = { HouseSmall, HouseBaker, HouseLarge, HouseTavern, HouseWitch, Lamppost, Mill, MillWings, Woodmill,
+	// the user's Tripo models (Tripo/*.fbx, imported by Tools/make_assets.py step "tripo"; docs/tripo-assets.md). Each
+	// is 1 m on its longest side with its base at the origin; the game scales them. Bahay kubo: HouseKit.h fits them
+	inline constexpr const TCHAR* KuboA = TEXT("/Game/Bakunawa/Models/SM_BahayKubo_A.SM_BahayKubo_A");
+	inline constexpr const TCHAR* KuboB = TEXT("/Game/Bakunawa/Models/SM_BahayKubo_B.SM_BahayKubo_B");
+	inline constexpr const TCHAR* KuboC = TEXT("/Game/Bakunawa/Models/SM_BahayKubo_C.SM_BahayKubo_C");
+	inline constexpr const TCHAR* KuboD = TEXT("/Game/Bakunawa/Models/SM_BahayKubo_D.SM_BahayKubo_D");
+	inline constexpr const TCHAR* Drum = TEXT("/Game/Bakunawa/Models/SM_Drum.SM_Drum");
+	inline constexpr const TCHAR* Bell = TEXT("/Game/Bakunawa/Models/SM_Bell.SM_Bell");
+	inline constexpr const TCHAR* BellFrame = TEXT("/Game/Bakunawa/Models/SM_BellFrame.SM_BellFrame");
+	inline constexpr const TCHAR* Bangka = TEXT("/Game/Bakunawa/Models/SM_Bangka.SM_Bangka");
+	inline constexpr const TCHAR* PalmA = TEXT("/Game/Bakunawa/Models/SM_CoconutPalm_A.SM_CoconutPalm_A");
+	inline constexpr const TCHAR* PalmB = TEXT("/Game/Bakunawa/Models/SM_CoconutPalm_B.SM_CoconutPalm_B");
+	inline constexpr const TCHAR* Banana = TEXT("/Game/Bakunawa/Models/SM_BananaPlant.SM_BananaPlant");
+
+	// where and how big the Tripo story props stand (Godot metres; each mesh is 1 m tall, base at its pivot)
+	inline const FVector DRUM_POS(0.0, 0.0, 9.5);
+	inline constexpr float DRUM_TALL = 1.12f;        // Lolo's palms (KidAnim drum hold) come down at ~1.1 m
+	inline constexpr float LOLO_FROM_DRUM = 0.55f;   // drum centre to Lolo, toward the village (+z)
+	inline constexpr float BELL_FRAME_TALL = 3.4f;   // 3.25 m wide
+	inline constexpr float BELL_HOOK_Y = 2.9f;       // under the frame's crossbeam
+	inline constexpr float BELL_TALL = 1.25f;        // hook to rim
+
+	// the torches' flame (Free Fire VFX, Vefects): its small fire, sat in the cup at the pole's top
+	inline constexpr float TORCH_FIRE_Y = 2.2f;
+	inline constexpr float TORCH_FIRE_SCALE = 0.4f;
+	inline constexpr const TCHAR* FxTorch = TEXT("/Game/Vefects/Free_Fire/Shared/Particles/NS_Fire_Small.NS_Fire_Small");
+
+	inline constexpr const TCHAR* All[] = { KuboA, KuboB, KuboC, KuboD, Drum, Bell, BellFrame, Bangka, PalmA, PalmB, Banana, FxTorch, Lamppost,
 		DockBridge, DockDeck, DockPiling, DockMooring, KidPot, KidSpoon, FxShockwave, FxLevelUp, Rock1, Rock2, Rock3, Rock4,
 		Log, SGrass1, SGrass2, SGrass3, SGrass4, SGrass5, SFlower1, SFlower2, SFlower3, Bush1, Bush2, Broadleaf1, Broadleaf2,
-		Birch1, Birch2, Stone1, Stone2, Stone3, Boulder, Rowboat, Paddle, Basket1, Basket2, Basket3, Bucket, Crate, Barrel, Fish, Sack, Coconut, BigPot,
+		Birch1, Birch2, Stone1, Stone2, Stone3, Boulder, Paddle, Basket1, Basket2, Basket3, Bucket, Crate, Barrel, Fish, Sack, Coconut, BigPot,
 		Firepit, Woodpile };
 
-	/** Debug lookups by name (-meshgallery=HouseSmall,...). */
+	/** Debug lookups by name (-meshgallery=KuboA,...). */
 	struct FNamed { const TCHAR* Name; const TCHAR* Path; };
-	inline constexpr FNamed Named[] = { { TEXT("HouseSmall"), HouseSmall }, { TEXT("HouseBaker"), HouseBaker },
-		{ TEXT("HouseLarge"), HouseLarge }, { TEXT("HouseTavern"), HouseTavern }, { TEXT("HouseWitch"), HouseWitch },
-		{ TEXT("Lamppost"), Lamppost }, { TEXT("Mill"), Mill }, { TEXT("MillWings"), MillWings }, { TEXT("Woodmill"), Woodmill } };
+	inline constexpr FNamed Named[] = { { TEXT("KuboA"), KuboA }, { TEXT("KuboB"), KuboB }, { TEXT("KuboC"), KuboC },
+		{ TEXT("KuboD"), KuboD }, { TEXT("Drum"), Drum }, { TEXT("Bell"), Bell }, { TEXT("BellFrame"), BellFrame },
+		{ TEXT("Bangka"), Bangka }, { TEXT("PalmA"), PalmA }, { TEXT("PalmB"), PalmB }, { TEXT("Banana"), Banana },
+		{ TEXT("Lamppost"), Lamppost } };
 
 	/** Loads once and keeps it for the whole run; logs a missing asset once and returns null. */
 	template <class T>
