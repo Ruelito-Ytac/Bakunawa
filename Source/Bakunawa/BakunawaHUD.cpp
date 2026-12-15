@@ -799,7 +799,8 @@ void ABakunawaHUD::DrawMarker(float W, float H)
 	}
 	// off screen or behind: the edge badge on the screen's edge, its chevron turned the way to go
 	const FVector2D D = HudLogic::EdgeDir(Local);
-	const FVector2D C = HudLogic::EdgePoint(D, W, H, Inset, Dialogue::LANE_UP + 80.0f);
+	// the frame's top stays under the boss bar and the tracker's Gising row; its bottom above the lane and the prompt
+	const FVector2D C = HudLogic::EdgePoint(D, W, H, Inset, float(HudLogic::TopLayout(W).Gising.Max.Y) + 44.0f, Dialogue::LANE_UP + 80.0f);
 	Sprite(TEXT("EdgeBadge"), C, FVector2D(58, 58), FLinearColor::White, FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X)));
 	const FString Metres = Game->Player ? MarkerText(FString(), FlatDist(Game->Player->GPos(), MarkerG), false) : FString();
 	// the words sit beside the badge, toward the middle of the screen, clear of it

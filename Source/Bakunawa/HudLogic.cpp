@@ -126,17 +126,17 @@ namespace HudLogic
 		return D.GetSafeNormal();
 	}
 
-	FVector2D EdgePoint(FVector2D Dir, float W, float H, float Inset, float BottomInset)
+	FVector2D EdgePoint(FVector2D Dir, float W, float H, float Inset, float TopInset, float BottomInset)
 	{
 		if (Dir.Size() < 1e-6)
 		{
 			Dir = FVector2D(0.0, 1.0);
 		}
 		Dir.Normalize();
-		// from the screen centre to the frame [Inset, W - Inset] x [Inset, H - BottomInset]
+		// from the screen centre to the frame [Inset, W - Inset] x [TopInset, H - BottomInset]
 		const FVector2D Mid(W * 0.5f, H * 0.5f);
 		const double ToX = W * 0.5 - Inset;
-		const double ToY = Dir.Y >= 0.0 ? H * 0.5 - BottomInset : H * 0.5 - Inset;
+		const double ToY = Dir.Y >= 0.0 ? H * 0.5 - BottomInset : H * 0.5 - TopInset;
 		const double T = FMath::Min(ToX / FMath::Max(FMath::Abs(Dir.X), 1e-6), FMath::Max(ToY, 0.0) / FMath::Max(FMath::Abs(Dir.Y), 1e-6));
 		return Mid + Dir * T;
 	}

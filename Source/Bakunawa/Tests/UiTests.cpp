@@ -164,19 +164,20 @@ bool FBakunawaUiEdgeArrowTest::RunTest(const FString&)
 	TestEqual(TEXT("dead behind points right"), V3(EdgeDir(FVector(-100, 0, 0))), V3(FVector2D(1, 0)), 1e-4f);
 	TestEqual(TEXT("dead ahead (centre) points down"), V3(EdgeDir(FVector(100, 0, 0))), V3(FVector2D(0, 1)), 1e-4f);
 	// the edge frame keeps a taller margin at the bottom (the lane and the prompt live there)
-	const float W = 1600, H = 900, In = 70, Bot = 200;
+	const float W = 1600, H = 900, In = 70, Top = 230, Bot = 200;
 	for (int32 K = 0; K < 16; ++K)
 	{
 		const float A = K * PI / 8.0f;
-		const FVector2D P = EdgePoint(FVector2D(FMath::Cos(A), FMath::Sin(A)), W, H, In, Bot);
+		const FVector2D P = EdgePoint(FVector2D(FMath::Cos(A), FMath::Sin(A)), W, H, In, Top, Bot);
 		TestTrue(FString::Printf(TEXT("dir %d inside x"), K), P.X >= In - 0.01f && P.X <= W - In + 0.01f);
-		TestTrue(FString::Printf(TEXT("dir %d inside y"), K), P.Y >= In - 0.01f && P.Y <= H - Bot + 0.01f);
+		TestTrue(FString::Printf(TEXT("dir %d inside y"), K), P.Y >= Top - 0.01f && P.Y <= H - Bot + 0.01f);
 		const bool bOnFrame = FMath::IsNearlyEqual(P.X, double(In), 0.05) || FMath::IsNearlyEqual(P.X, double(W - In), 0.05)
-			|| FMath::IsNearlyEqual(P.Y, double(In), 0.05) || FMath::IsNearlyEqual(P.Y, double(H - Bot), 0.05);
+			|| FMath::IsNearlyEqual(P.Y, double(Top), 0.05) || FMath::IsNearlyEqual(P.Y, double(H - Bot), 0.05);
 		TestTrue(FString::Printf(TEXT("dir %d on the inset frame"), K), bOnFrame);
 	}
-	TestEqual(TEXT("straight down stops above the lane"), V3(EdgePoint(FVector2D(0, 1), W, H, In, Bot)), V3(FVector2D(W * 0.5f, H - Bot)), 1e-3f);
-	TestEqual(TEXT("straight right"), V3(EdgePoint(FVector2D(1, 0), W, H, In, Bot)), V3(FVector2D(W - In, H * 0.5f)), 1e-3f);
+	TestEqual(TEXT("straight down stops above the lane"), V3(EdgePoint(FVector2D(0, 1), W, H, In, Top, Bot)), V3(FVector2D(W * 0.5f, H - Bot)), 1e-3f);
+	TestEqual(TEXT("straight up stops under the boss bar"), V3(EdgePoint(FVector2D(0, -1), W, H, In, Top, Bot)), V3(FVector2D(W * 0.5f, Top)), 1e-3f);
+	TestEqual(TEXT("straight right"), V3(EdgePoint(FVector2D(1, 0), W, H, In, Top, Bot)), V3(FVector2D(W - In, H * 0.5f)), 1e-3f);
 	TestEqual(TEXT("BossFill(-0.2)"), BossFill(-0.2f), 1.0f);
 	TestEqual(TEXT("BossFill(0.25)"), BossFill(0.25f), 0.75f);
 	TestEqual(TEXT("BossFill(1.3)"), BossFill(1.3f), 0.0f);

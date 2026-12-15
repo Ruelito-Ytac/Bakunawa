@@ -33,7 +33,7 @@ namespace HudLogic
 
 	/** Where that arrow sits: from the screen centre along Dir to the frame [Inset, W - Inset] x [Inset, H - BottomInset]
 	 *  of a W x H screen (the bottom keeps clear of the lane and the prompt). */
-	FVector2D EdgePoint(FVector2D Dir, float W, float H, float Inset, float BottomInset);
+	FVector2D EdgePoint(FVector2D Dir, float W, float H, float Inset, float TopInset, float BottomInset);
 
 	/** How full the boss bar is: what is left of the moon, clamp(1 - Eaten, 0, 1). */
 	float BossFill(float Eaten);
