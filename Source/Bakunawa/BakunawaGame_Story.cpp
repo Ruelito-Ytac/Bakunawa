@@ -355,6 +355,7 @@ void ABakunawaGame::DayHud()
 	H->Corner = FString::Printf(TEXT("Timing offset %+d ms  ( [ / ] )\nEsc = free mouse"), int32(UserOffsetMs));
 	H->LegendT = S == EStep::Legend ? Day.StepT : -1.0f;
 	H->bMarker = true;
+	H->bMarkerReach = false;
 	H->MarkerLabel.Empty();
 	switch (S)
 	{
@@ -372,6 +373,7 @@ void ABakunawaGame::DayHud()
 	case EStep::PullCaloy:
 		H->MarkerG = Kids.IsValidIndex(3) ? Kids[3]->GPos() : FVector::ZeroVector;
 		H->MarkerLabel = TEXT("Caloy");
+		H->bMarkerReach = Kids.IsValidIndex(3) && Player->SwimT < 0.0f && SwimmerNear(Player) == Kids[3];
 		break;
 	case EStep::Shadow:
 		H->MarkerG = Story::ShadowSeg(Day.StepT, 0);
@@ -391,7 +393,7 @@ void ABakunawaGame::DayHud()
 	}
 	else if (const AKid* Sw = SwimmerNear(Player))
 	{
-		Prompt = FString::Printf(TEXT("CLICK: hilahin si %s · pull %s out"), *Sw->KidName, *Sw->KidName);
+		Prompt = FString::Printf(TEXT("CLICK / SPACE: hilahin si %s · pull %s out"), *Sw->KidName, *Sw->KidName);
 	}
 	else if (UnlitTorchNear(Player->GPos()) >= 0)
 	{

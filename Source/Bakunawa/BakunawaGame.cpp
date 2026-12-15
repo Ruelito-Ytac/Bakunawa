@@ -254,9 +254,8 @@ void ABakunawaGame::KidAction(AKid* Kid, double T)
 		}
 		return;
 	}
-	if (AKid* Sw = SwimmerNear(Kid))
+	if (PullNear(Kid))
 	{
-		Pull(Sw, Kid);
 		return;
 	}
 	const int32 Tc = UnlitTorchNear(Kid->GPos());
@@ -481,6 +480,71 @@ AKid* ABakunawaGame::SwimmerNear(const AKid* Kid) const
 		}
 	}
 	return nullptr;
+}
+
+bool ABakunawaGame::PullNear(AKid* Kid)
+{
+	if (bOver || Kid->SwimT >= 0.0f)
+	{
+		return false;
+	}
+	if (AKid* Sw = SwimmerNear(Kid))
+	{
+		Pull(Sw, Kid);
+		return true;
+	}
+	return false;
+}
+
+void ABakunawaGame::UpdateSwimmerCalls()
+{
+	if (HelpLabels.Num() != Kids.Num())
+	{
+		HelpLabels.Reset();
+		HelpCycles.Reset();
+		for (AKid* K : Kids)
+		{
+			// over the story's gold marker (2.4 m), which marks Caloy in the day
+			const int32 Li = AddLabel(TEXT("Tulong! · Help!"), FVector(0, 3.1, 0), FLinearColor::White, 40, true);
+			Labels[Li].Follow = K->GetRootComponent();
+			Labels[Li].bVisible = false;
+			HelpLabels.Add(Li);
+			HelpCycles.Add(-1);
+		}
+	}
+	const AKid* Reach = Player ? SwimmerNear(Player) : nullptr;
+	for (int32 I = 0; I < Kids.Num(); ++I)
+	{
+		AKid* K = Kids[I];
+		FWorldLabel& L = Labels[HelpLabels[I]];
+		L.bVisible = false;
+		if (K == Player || K->SwimT < 0.0f || bOver)
+		{
+			HelpCycles[I] = -1;
+			continue;
+		}
+		if (K == Reach && Player->SwimT < 0.0f)
+		{
+			if (Mode != EPlayMode::Day)   // in the day the gold marker over Caloy says it
+			{
+				L.Text = TEXT("CLICK!");
+				L.Color = FLinearColor(1.0f, 0.82f, 0.3f);
+				L.Size = 46.0f + 8.0f * FMath::Sin(float(Clock) * 8.0f);
+				L.bVisible = true;
+			}
+			continue;
+		}
+		const int32 Cycle = FMath::FloorToInt(K->SwimT / 3.0f);
+		if (Cycle != HelpCycles[I])
+		{
+			HelpCycles[I] = Cycle;
+			PlayAt(SSplash, K->GPos(), -6.0f);
+		}
+		L.Text = TEXT("Tulong! · Help!");
+		L.Color = FLinearColor::White;
+		L.Size = 40.0f;
+		L.bVisible = FMath::Fmod(K->SwimT, 3.0f) < 2.2f;
+	}
 }
 
 void ABakunawaGame::Pull(AKid* Sw, AKid* Kid)
@@ -757,6 +821,7 @@ void ABakunawaGame::Tick(float Dt)
 			PlanStory();
 		}
 		BotQuickActions(Dt);
+		UpdateSwimmerCalls();
 		UpdateVillagers(Dt);
 		TickDay(Dt);
 		UpdateLook(Dt);
@@ -780,6 +845,7 @@ void ABakunawaGame::Tick(float Dt)
 		PlanBots();
 	}
 	BotQuickActions(Dt);
+	UpdateSwimmerCalls();
 	FreezeT -= Dt;
 	if (FreezeT <= 0.0)
 	{
@@ -1163,7 +1229,7 @@ FString ABakunawaGame::PlayerPrompt() const
 	}
 	if (const AKid* Sw = SwimmerNear(Player))
 	{
-		return FString::Printf(TEXT("CLICK: pull %s out of the water!"), *Sw->KidName);
+		return FString::Printf(TEXT("CLICK / SPACE: pull %s out of the water!"), *Sw->KidName);
 	}
 	if (UnlitTorchNear(Player->GPos()) >= 0)
 	{

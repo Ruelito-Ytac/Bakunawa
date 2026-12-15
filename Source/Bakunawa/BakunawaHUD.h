@@ -59,6 +59,9 @@ public:
 	bool bMarker = false;
 	FVector MarkerG = FVector::ZeroVector;   // Godot space: the gold diamond (or an edge arrow when off screen)
 	FString MarkerLabel;
+	bool bMarkerReach = false;   // the marked kid is within a pull's reach: the marker says CLICK!
+	/** The marker's words: "CLICK!" in reach, else the name and flat distance (never under the pull's reach). */
+	static FString MarkerText(const FString& Label, float FlatDistM, bool bInReach);
 	/** A title card: the screen fades to black, a big word, its English under it. */
 	void ShowCard(const FString& Big, const FString& Small, float Dur);
 	/** A subtitle: Tagalog big, English small under it, for Secs. */

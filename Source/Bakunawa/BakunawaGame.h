@@ -172,6 +172,8 @@ public:
 	// ---- called by kids / the controller
 	/** The one button: pull a friend out, relight a torch, or bang your pot (only at a rhythm spot: SpotOf). */
 	void KidAction(AKid* Kid, double T);
+	/** Pulls the kid in the sea within Kid's reach (SwimmerNear) out; true if there was one. A click and Space use it. */
+	bool PullNear(AKid* Kid);
 	/** Time of the player's press (seconds on Clock) from a real-time timestamp. */
 	double PlayerHitTime(double PressSeconds) const;
 	/** Seconds a click lags the drum it answers: the audio latency plus the player's [ ] offset. PlayerHitTime takes
@@ -278,6 +280,11 @@ private:
 	bool AtBell(const AKid* Kid) const;
 	AKid* SwimmerNear(const AKid* Kid) const;
 	void Pull(AKid* Swimmer, AKid* Kid);
+	/** Kids in the sea call "Tulong! · Help!" with a splash every few seconds; over one in your reach a pulsing
+	 *  CLICK! (the story's gold marker says it over Caloy). */
+	void UpdateSwimmerCalls();
+	TArray<int32> HelpLabels;   // one world label per kid (Labels index)
+	TArray<int32> HelpCycles;   // the 3 s call each swimmer is on, to splash once per call
 	int32 UnlitTorchNear(const FVector& P) const;
 	void Relight(int32 TorchIdx, AKid* Kid);
 	void Douse(FTorch& T);

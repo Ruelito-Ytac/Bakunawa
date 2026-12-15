@@ -3,6 +3,7 @@
 #include "BeatClock.h"
 #include "Rhythm.h"
 #include "BakunawaGame.h"
+#include "BakunawaHUD.h"
 #include "Tune.h"
 #include "VillageGeo.h"
 
@@ -126,6 +127,18 @@ bool FBakunawaBeatNoiseTest::RunTest(const FString&)
 	TestEqual(TEXT("4 kids make 4x one kid"), Rhythm::BeatNoise(Four), 4.0f * Rhythm::BeatNoise(One));
 	const float Mixed[] = { 1.0f, 0.5f };
 	TestEqual(TEXT("a perfect and a good"), Rhythm::BeatNoise(Mixed), 1.5f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaMarkerTextTest, "Bakunawa.Logic.MarkerText", BakunawaTestFlags)
+bool FBakunawaMarkerTextTest::RunTest(const FString&)
+{
+	// the gold marker over a target: "CLICK!" once a click (or Space) would pull them, else its name and flat distance
+	TestEqual(TEXT("in reach"), ABakunawaHUD::MarkerText(TEXT("Caloy"), 3.4f, true), FString(TEXT("CLICK!")));
+	TestEqual(TEXT("out of reach"), ABakunawaHUD::MarkerText(TEXT("Caloy"), 3.6f, false), FString(TEXT("Caloy  4 m")));
+	TestEqual(TEXT("no name"), ABakunawaHUD::MarkerText(TEXT(""), 12.2f, false), FString(TEXT("12 m")));
+	// just out of a pull's reach (3.4 m) it never reads "3 m": that looked like you should already reach them
+	TestEqual(TEXT("just out of reach"), ABakunawaHUD::MarkerText(TEXT("Caloy"), Tune::PULL_R + 0.05f, false), FString(TEXT("Caloy  4 m")));
 	return true;
 }
 

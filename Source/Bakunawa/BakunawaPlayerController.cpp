@@ -274,9 +274,9 @@ void ABakunawaPlayerController::PlayerTick(float Dt)
 			Move.Normalize();
 		}
 		K->MoveInput = Move;
-		if (bFocus && WasInputKeyJustPressed(EKeys::SpaceBar))
+		if (bFocus && WasInputKeyJustPressed(EKeys::SpaceBar) && !G->PullNear(K))
 		{
-			K->bJumpPressed = true;
+			K->bJumpPressed = true;   // Space pulls a kid in the sea within reach, else jumps
 		}
 		for (double Press : HitPresses)
 		{

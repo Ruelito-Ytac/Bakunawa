@@ -202,6 +202,20 @@ void ABakunawaHUD::DrawHUD()
 	DrawStory(W, H, Dt);
 }
 
+FString ABakunawaHUD::MarkerText(const FString& Label, float FlatDistM, bool bInReach)
+{
+	if (bInReach)
+	{
+		return TEXT("CLICK!");
+	}
+	int32 M = FMath::RoundToInt(FlatDistM);
+	if (FlatDistM >= Tune::PULL_R)
+	{
+		M = FMath::Max(M, FMath::CeilToInt(Tune::PULL_R));   // out of reach never reads like in reach
+	}
+	return Label.IsEmpty() ? FString::Printf(TEXT("%d m"), M) : FString::Printf(TEXT("%s  %d m"), *Label, M);
+}
+
 void ABakunawaHUD::LaneHit(int32 Beat, float Quality)
 {
 	LaneHits.Add({ Beat, Quality, LaneClock });
@@ -430,8 +444,7 @@ void ABakunawaHUD::DrawMarker(float W, float H)
 	const FVector CamLoc = PlayerOwner->PlayerCameraManager->GetCameraLocation();
 	const FRotator CamRot = PlayerOwner->PlayerCameraManager->GetCameraRotation();
 	const FVector Local = CamRot.UnrotateVector(U - CamLoc);   // X forward, Y right, Z up
-	const FString Dist = Game->Player ? FString::Printf(TEXT("%s%s%d m"), *MarkerLabel, MarkerLabel.IsEmpty() ? TEXT("") : TEXT("  "),
-		int32(FMath::RoundToInt(FVector::Dist(Game->Player->GPos(), MarkerG)))) : MarkerLabel;
+	const FString Dist = Game->Player ? MarkerText(MarkerLabel, FlatDist(Game->Player->GPos(), MarkerG), bMarkerReach) : MarkerLabel;
 	const float Inset = 70.0f;
 	if (Local.X > 50.0)
 	{
@@ -444,7 +457,15 @@ void ABakunawaHUD::DrawMarker(float W, float H)
 			const float R = 13.0f;
 			Tri(C + FVector2D(0, -R * 1.3f), C + FVector2D(R, 0), C + FVector2D(0, R * 1.3f), Gold);
 			Tri(C + FVector2D(0, -R * 1.3f), C + FVector2D(-R, 0), C + FVector2D(0, R * 1.3f), Gold);
-			Text(Dist, C.X - 150.0f, C.Y + 20.0f, 300.0f, 16, FLinearColor(1.0f, 0.92f, 0.7f), EAlign::Center);
+			if (bMarkerReach)
+			{
+				const float Pulse = 0.5f + 0.5f * FMath::Sin(GetWorld()->GetTimeSeconds() * 8.0f);
+				Text(Dist, C.X - 150.0f, C.Y + 18.0f, 300.0f, 30.0f + 6.0f * Pulse, Gold, EAlign::Center);
+			}
+			else
+			{
+				Text(Dist, C.X - 150.0f, C.Y + 20.0f, 300.0f, 16, FLinearColor(1.0f, 0.92f, 0.7f), EAlign::Center);
+			}
 			return;
 		}
 	}
