@@ -699,31 +699,54 @@ void ABakunawaGame::ResolveBeats()
 		}
 		TArray<FPendingHit> Hits = Pending.FindAndRemoveChecked(N);
 		const int32 Count = Hits.Num();
-		TArray<float, TInlineAllocator<4>> HitNoise;
 		bool bWithYou = false;
 		for (const FPendingHit& H : Hits)
 		{
-			HitNoise.Add(H.Noise);
 			bWithYou |= H.Kid == Player;
 		}
-		const float KidPart = Rhythm::BeatNoise(HitNoise);
-		const float Village = BangingCount() * Tune::VILLAGER_NOISE;
-		const float Noise = KidPart + Village;
 		if (State == EMatchState::Bite)
 		{
-			// who made this beat's noise (the grill's shares; the drum waves carry it from Task 7 on)
+			// the beat's noise flies to the Bakunawa as waves: they push the moon back when they land (TickWaves)
 			TArray<Waves::FHitIn, TInlineAllocator<4>> WaveHits;
 			for (const FPendingHit& Ph : Hits)
 			{
 				WaveHits.Add({ Ph.Kid ? Ph.Kid->GPos() : FVector::ZeroVector, Ph.Noise, Ph.bBell, Ph.Kid == Player });
 			}
-			for (const Waves::FWave& W : Waves::FromBeat(WaveHits, BangingCount(), FVector::ZeroVector, Clock))
+			TArray<FVector, TInlineAllocator<32>> Drummers;
+			FVector Crowd = FVector::ZeroVector;
+			for (const FVillager& V : Villagers)
+			{
+				if (V.State == EVillagerState::Banging && !V.bFrozen)
+				{
+					Drummers.Add(V.Pos);
+					Crowd += V.Pos;
+				}
+			}
+			const int32 Nd = Drummers.Num();
+			Crowd = Nd > 0 ? Crowd / double(Nd) : FVector::ZeroVector;
+			for (const Waves::FWave& W : Waves::FromBeat(WaveHits, BangingCount(), Crowd, Clock))
 			{
 				Share.Add(W);
+				InFlight.Add(W);
+				if (W.Kind != Waves::EKind::Village)
+				{
+					const bool bBellWave = W.Kind == Waves::EKind::Bell;
+					// the bell's wave: the pack's lightning turned gold, bigger; a pot's: the pack's notes
+					LaunchWaveFx(bBellWave ? Look::FxBellWave : Look::FxNotes, W.From, bBellWave ? 2.0f : 1.0f,
+						bBellWave ? FLinearColor(1.0f, 0.62f, 0.12f) : FLinearColor::Transparent);
+				}
 			}
-			Eaten = FMath::Max(0.0f, Eaten - Noise * float(Tune::K_PUSH));
-			CallMeter = FMath::Min(1.0f, CallMeter + (KidPart * float(Tune::KID_CALL_SHARE) + Village) * float(Tune::K_CALL));
-			Serpent->Flinch = FMath::Min(1.0f, Serpent->Flinch + Noise * float(Tune::K_PUSH) * 20.0f);
+			// the village's look: warm amber notes from up to 3 drummers (taking turns), and the crowd's big wave on the bar
+			const FLinearColor VillageTint(1.0f, 0.42f, 0.16f);
+			for (int32 J = 0; J < FMath::Min(3, Nd); ++J)
+			{
+				LaunchWaveFx(Look::FxNotes, Drummers[(VillageWaveRot + J * FMath::Max(1, Nd / 3)) % Nd], 0.7f, VillageTint);
+			}
+			++VillageWaveRot;
+			if (Nd > 0 && Waves::ChorusBeat(N))
+			{
+				LaunchWaveFx(Look::FxNotes, Crowd, 1.3f * Waves::ChorusScale(Nd), VillageTint);
+			}
 		}
 		if (State == EMatchState::Call && N >= CallFirst && N < CallFirst + 4)
 		{
@@ -893,6 +916,7 @@ void ABakunawaGame::Tick(float Dt)
 	}
 	UpdateBeat();
 	ResolveBeats();
+	TickWaves(Dt);
 	FxGallery();
 	TickFx();
 	TickAnimGallery();
@@ -1484,4 +1508,34 @@ void ABakunawaGame::Capture(const FString& Name)
 	const FString Path = FPaths::Combine(ShotDir, Name);
 	FScreenshotRequest::RequestScreenshot(Path, true, false);
 	UE_LOG(LogBakunawa, Display, TEXT("saved %s"), *Path);
+}
+
+void ABakunawaGame::TickWaves(float Dt)
+{
+	// waves land WAVE_FLIGHT after their beat; one that lands after the eclipse's bite is over does nothing
+	const bool bBite = State == EMatchState::Bite && !bOver;
+	float Landed = 0.0f;
+	for (int32 I = InFlight.Num() - 1; I >= 0; --I)
+	{
+		const Waves::FWave& W = InFlight[I];
+		if (Clock < W.LandT)
+		{
+			continue;
+		}
+		const float Push = Waves::LandPush(W, bBite);
+		if (Push > 0.0f)
+		{
+			Eaten = FMath::Max(0.0f, Eaten - Push);
+			CallMeter = FMath::Min(1.0f, CallMeter + W.Call);
+			Serpent->Flinch = FMath::Min(1.0f, Serpent->Flinch + W.Flinch);
+			Landed += Push;
+		}
+		InFlight.RemoveAt(I);
+	}
+	if (Landed > 0.0f && Serpent)
+	{
+		// the beat hits home: a burst on the Bakunawa's head, as big as the push (it is 40 m out: 1 to 3 times the pack size)
+		Fx(Look::FxImpact, Serpent->HeadG(), FMath::Clamp(Landed / 0.005f, 1.0f, 3.0f), 1.2f);
+	}
+	TickWaveFx();
 }

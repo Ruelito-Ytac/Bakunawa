@@ -28,6 +28,9 @@ public:
 	float TongueT = 0.0f;    // > 0 = tongue shooting out at TongueTarget
 	FVector TongueTarget = FVector::ZeroVector;
 
+	/** Where the head is now (Godot space): the drum waves fly to it. */
+	FVector HeadG() const { return HeadPosG; }
+
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> BodyMat;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> EyeMat;
 
@@ -36,6 +39,7 @@ private:
 	FVector MoonPos = FVector::ZeroVector;
 	float T = 0.0f;
 	float JawRotX = 0.0f;
+	FVector HeadPosG = FVector(0, -18, -42);
 
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Segs;
 	UPROPERTY() TObjectPtr<USceneComponent> Head;

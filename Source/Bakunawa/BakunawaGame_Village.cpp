@@ -105,7 +105,7 @@ void ABakunawaGame::GetUp(FVillager& V, AKid* Healer)
 	V.Spot = Si;
 	V.State = EVillagerState::Walking;
 	V.bDrifting = false;
-	Fx(Look::FxLevelUp, V.Pos, Healer ? 0.5f : 0.3f);
+	Fx(Look::FxHealBuff, V.Pos, Healer ? 1.0f : 0.7f);
 	if (!Healer)
 	{
 		Stats.SelfHealed += 1;
@@ -120,7 +120,7 @@ void ABakunawaGame::GetUpKid(AKid* K, AKid* Healer)
 	{
 		Labels[KidHurtLabels[I]].bVisible = false;
 	}
-	Fx(Look::FxLevelUp, K->GPos(), Healer ? 0.5f : 0.3f);
+	Fx(Look::FxHealBuff, K->GPos(), Healer ? 1.0f : 0.7f);
 	if (!Healer)
 	{
 		Stats.SelfHealed += 1;
@@ -174,7 +174,7 @@ void ABakunawaGame::HealNear(AKid* Healer)
 		{
 			Labels[KidHurtLabels[Ki]].Text = HurtText(I.Pips);
 		}
-		Fx(Look::FxLevelUp, At, 0.25f, 0.6f);
+		Fx(Look::FxHealAura, At, 0.8f, 1.6f);   // the first good beat: a healing glow until the second
 		return;
 	}
 	if (BestV)

@@ -38,9 +38,15 @@ namespace Waves
 	/** The moon push a landing wave gives: its Push in the bite, nothing once the bite is over (CALL, win, loss). */
 	float LandPush(const FWave& W, bool bBite);
 
-	/** The flight path: a quadratic arc From -> To that peaks at U = 0.5, max(From.Y, To.Y) + a quarter of the
-	 *  ground distance, at most 14 m higher. */
+	/** The flight path: a quadratic arc From -> To that peaks at U = 0.5, max(From.Y, To.Y) + 8 % of the
+	 *  ground distance, at most 4 m higher (a low skim over the sea, kept in view). */
 	FVector ArcPoint(const FVector& From, const FVector& To, float U);
+
+	/** The crowd's big wave goes out on every 4th beat (the bar). */
+	bool ChorusBeat(int32 Beat);
+
+	/** Its size: 0.8 + 0.05 per drumming villager, at most 2.0. */
+	float ChorusScale(int32 Banging);
 
 	/** Who made the night's noise (noise units): the grill's shares. Bell counts every bell wave, PlayerBell the
 	 *  player's own. */

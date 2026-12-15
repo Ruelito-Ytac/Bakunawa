@@ -367,6 +367,31 @@ private:
 	UPROPERTY() TObjectPtr<UPointLightComponent> BellGlow;
 	float BellGlowK = 0.0f;
 	Waves::FShare Share;           // who made the night's noise (the grill)
+	// the drum waves: every beat's noise flies to the Bakunawa and lands WAVE_FLIGHT later
+	TArray<Waves::FWave> InFlight;
+	/** Land the waves whose time has come: they push the moon back only while it is being eaten (Bite). */
+	void TickWaves(float Dt);
+	struct FWaveFx
+	{
+		TWeakObjectPtr<UNiagaraComponent> C;   // the spell, trailing its sparkles behind the orb
+		int32 Orb = INDEX_NONE;                 // Orbs index: the wave's glowing head
+		FVector From = FVector::ZeroVector;
+		double Launch = 0.0;
+	};
+	TArray<FWaveFx> WaveFx;        // oldest first; at most Tune::WAVE_FX_MAX
+	// the waves' glowing heads, made on the first wave and reused (the pack's auras swirl around a standing caster:
+	// flown at 80 m/s they only scatter sparkles, so the orb is what reads as the wave)
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Orbs;
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> OrbMats;
+	TArray<float> OrbR;
+	int32 VillageWaveRot = 0;      // which drumming villagers send this beat's notes
+	int32 FxGalleryI = 0;
+	/** A wave's look: a spell flying from FromG (feet; it starts 1.2 m up) to the serpent's head over WAVE_FLIGHT. */
+	void LaunchWaveFx(const TCHAR* Path, const FVector& FromG, float Scale, const FLinearColor& Tint = FLinearColor::Transparent);
+	/** Move the flying effects along their arcs; stop the ones that arrived. */
+	void TickWaveFx();
+	/** Stop wave effect I: its spell fades, its orb hides. */
+	void EndWaveFx(int32 I);
 	void RunState(float Dt);
 	void StartCall();
 	void FinishCall();

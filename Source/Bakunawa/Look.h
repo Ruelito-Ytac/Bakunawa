@@ -60,6 +60,24 @@ namespace Look
 	// [18] Free Spells Niagara (UrtanoVFX): tail-slam shockwave, a burst when a house wakes and at a won CALL
 	inline constexpr const TCHAR* FxShockwave = TEXT("/Game/Free_Spells/VFX_Niagara/NS_Free_Spells_Shockwave.NS_Free_Spells_Shockwave");
 	inline constexpr const TCHAR* FxLevelUp = TEXT("/Game/Free_Spells/VFX_Niagara/NS_Free_Spells_LevelUp.NS_Free_Spells_LevelUp");
+	// the night village (2026-12-15): drum waves fly to the Bakunawa and burst on its head; healing on the hurt
+	inline constexpr const TCHAR* FxNotes = TEXT("/Game/Free_Spells/VFX_Niagara/NS_Free_Spells_Aura_Notes.NS_Free_Spells_Aura_Notes");
+	inline constexpr const TCHAR* FxBellWave = TEXT("/Game/Free_Spells/VFX_Niagara/NS_Free_Spells_Aura_Lightning.NS_Free_Spells_Aura_Lightning");
+	inline constexpr const TCHAR* FxImpact = TEXT("/Game/Free_Spells/VFX_Niagara/NS_Free_Spells_Explosion.NS_Free_Spells_Explosion");
+	inline constexpr const TCHAR* FxHealAura = TEXT("/Game/Free_Spells/VFX_Niagara/NS_Free_Spells_Aura_Healing.NS_Free_Spells_Aura_Healing");
+	inline constexpr const TCHAR* FxHealBuff = TEXT("/Game/Free_Spells/VFX_Niagara/NS_Free_Spells_Buff_Healing.NS_Free_Spells_Buff_Healing");
+	/** Candidates shown by -fxgallery (the ones not picked are never loaded by the game). */
+	inline constexpr const TCHAR* FxCandidates[] = {
+		TEXT("/Game/Free_Spells/VFX_Niagara/NS_Free_Spells_Aura_Notes.NS_Free_Spells_Aura_Notes"),
+		TEXT("/Game/Free_Spells/VFX_Niagara/NS_Free_Spells_Buff_Notes.NS_Free_Spells_Buff_Notes"),
+		TEXT("/Game/Free_Spells/VFX_Niagara/NS_Free_Spells_Aura_Lightning.NS_Free_Spells_Aura_Lightning"),
+		TEXT("/Game/Free_Spells/VFX_Niagara/NS_Free_Spells_Aura_Fire.NS_Free_Spells_Aura_Fire"),
+		TEXT("/Game/Free_Spells/VFX_Niagara/NS_Free_Spells_Aura_Mana.NS_Free_Spells_Aura_Mana"),
+		TEXT("/Game/Free_Spells/VFX_Niagara/NS_Free_Spells_Buff_Lightning.NS_Free_Spells_Buff_Lightning"),
+		TEXT("/Game/Free_Spells/VFX_Niagara/NS_Free_Spells_Circle.NS_Free_Spells_Circle"),
+		TEXT("/Game/Free_Spells/VFX_Niagara/NS_Free_Spells_Explosion.NS_Free_Spells_Explosion"),
+		TEXT("/Game/Free_Spells/VFX_Niagara/NS_Free_Spells_Aura_Healing.NS_Free_Spells_Aura_Healing"),
+		TEXT("/Game/Free_Spells/VFX_Niagara/NS_Free_Spells_Buff_Healing.NS_Free_Spells_Buff_Healing") };
 
 	// every kid's pot and spoon (FANTASTIC - Village Pack)
 	inline constexpr const TCHAR* KidPot = TEXT("/Game/Fantastic_Village_Pack/meshes/props/food/SM_PROP_cookingpot_small.SM_PROP_cookingpot_small");
@@ -103,7 +121,7 @@ namespace Look
 	inline constexpr const TCHAR* FxTorch = TEXT("/Game/Vefects/Free_Fire/Shared/Particles/NS_Fire_Small.NS_Fire_Small");
 
 	inline constexpr const TCHAR* All[] = { KuboA, KuboB, KuboC, KuboD, Drum, Bell, BellFrame, Bangka, PalmA, PalmB, Banana, FxTorch, Lamppost,
-		DockBridge, DockDeck, DockPiling, DockMooring, KidPot, KidSpoon, FxShockwave, FxLevelUp, Rock1, Rock2, Rock3, Rock4,
+		DockBridge, DockDeck, DockPiling, DockMooring, KidPot, KidSpoon, FxShockwave, FxLevelUp, FxNotes, FxBellWave, FxImpact, FxHealAura, FxHealBuff, Rock1, Rock2, Rock3, Rock4,
 		Log, SGrass1, SGrass2, SGrass3, SGrass4, SGrass5, SFlower1, SFlower2, SFlower3, Bush1, Bush2, Broadleaf1, Broadleaf2,
 		Birch1, Birch2, Stone1, Stone2, Stone3, Boulder, Paddle, Basket1, Basket2, Basket3, Bucket, Crate, Barrel, Fish, Sack, Coconut, BigPot,
 		Firepit, Woodpile };

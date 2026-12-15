@@ -67,6 +67,7 @@ void ASerpent::Tick(float Dt)
 	const float Dir = SideX <= 0.0f ? 1.0f : -1.0f;
 	const float Hy = FMath::Lerp(-18.0f, 7.0f, Rise) + FMath::Sin(T * 1.3f) * 0.8f + Flinch * 3.5f;
 	const FVector HeadPos(SideX, Hy, -42.0f + Flinch * 5.0f);
+	HeadPosG = HeadPos;
 	Head->SetWorldLocation(G2U(HeadPos));
 	Head->SetWorldScale3D(FVector(1.8));
 	TongueT = FMath::Max(0.0f, TongueT - Dt);

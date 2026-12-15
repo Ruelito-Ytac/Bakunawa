@@ -42,13 +42,23 @@ namespace Waves
 
 	FVector ArcPoint(const FVector& From, const FVector& To, float U)
 	{
-		const double Lift = FMath::Min(0.25 * FlatDist(From, To), 14.0);
+		const double Lift = FMath::Min(0.08 * FlatDist(From, To), 4.0);   // a low skim over the sea, kept in view
 		const double Peak = FMath::Max(From.Y, To.Y) + Lift;
 		// quadratic Bezier through From and To whose middle point (U = 0.5) is at Peak
 		FVector Ctrl = (From + To) * 0.5;
 		Ctrl.Y = 2.0 * Peak - 0.5 * (From.Y + To.Y);
 		const double T = FMath::Clamp(U, 0.0f, 1.0f);
 		return From * ((1 - T) * (1 - T)) + Ctrl * (2 * (1 - T) * T) + To * (T * T);
+	}
+
+	bool ChorusBeat(int32 Beat)
+	{
+		return Beat % 4 == 0;
+	}
+
+	float ChorusScale(int32 Banging)
+	{
+		return FMath::Min(0.8f + 0.05f * FMath::Max(Banging, 0), 2.0f);
 	}
 
 	void FShare::Add(const FWave& W)

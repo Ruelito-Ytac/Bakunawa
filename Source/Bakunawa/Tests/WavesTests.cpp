@@ -65,7 +65,10 @@ bool FBakunawaWavesArcTest::RunTest(const FString&)
 	TestTrue(TEXT("ends at To"), Waves::ArcPoint(From, To, 1.0f).Equals(To, 1e-4));
 	const FVector Mid = Waves::ArcPoint(From, To, 0.5f);
 	TestTrue(TEXT("rises above both ends"), Mid.Y >= From.Y && Mid.Y >= To.Y);
-	TestTrue(TEXT("no higher than 14 m over the higher end"), Mid.Y <= FMath::Max(From.Y, To.Y) + 14.0 + 1e-4);
+	// a low skim over the sea, so the waves stay in view between the drummers and the head (2026-12-16: 14 m flew
+	// them out of the top of the screen)
+	TestTrue(TEXT("no higher than 4 m over the higher end"), Mid.Y <= FMath::Max(From.Y, To.Y) + 4.0 + 1e-4);
+	TestTrue(TEXT("still lifts off: at least 2 m over a long flight"), Mid.Y >= FMath::Max(From.Y, To.Y) + 2.0 - 1e-4);
 	return true;
 }
 
@@ -93,6 +96,20 @@ bool FBakunawaWavesLateTest::RunTest(const FString&)
 	const TArray<Waves::FWave> W = Waves::FromBeat({ { FVector::ZeroVector, 1.0f, false, true } }, 0, FVector::ZeroVector, 0.0);
 	TestTrue(TEXT("lands in the bite: pushes"), FMath::IsNearlyEqual(Waves::LandPush(W[0], true), W[0].Push));
 	TestEqual(TEXT("lands after it (CALL, win, loss): nothing"), Waves::LandPush(W[0], false), 0.0f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaWavesChorusTest, "Bakunawa.Waves.Chorus", WavesTestFlags)
+bool FBakunawaWavesChorusTest::RunTest(const FString&)
+{
+	// the crowd's big wave: every 4th beat (the bar), sized by how many villagers drum
+	TestTrue(TEXT("beat 0 is a chorus"), Waves::ChorusBeat(0));
+	TestFalse(TEXT("beat 1 is not"), Waves::ChorusBeat(1));
+	TestTrue(TEXT("beat 8 is"), Waves::ChorusBeat(8));
+	TestTrue(TEXT("a lone villager: 0.85"), FMath::IsNearlyEqual(Waves::ChorusScale(1), 0.85f));
+	TestTrue(TEXT("ten: 1.3"), FMath::IsNearlyEqual(Waves::ChorusScale(10), 1.3f));
+	TestTrue(TEXT("the whole village: 2.0"), FMath::IsNearlyEqual(Waves::ChorusScale(24), 2.0f));
+	TestTrue(TEXT("never bigger"), FMath::IsNearlyEqual(Waves::ChorusScale(60), 2.0f));
 	return true;
 }
 
