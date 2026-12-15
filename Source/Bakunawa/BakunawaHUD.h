@@ -6,6 +6,7 @@
 #include "GameFramework/HUD.h"
 #include "Menu.h"
 #include "BeatClock.h"
+#include "Dialogue.h"
 #include "BakunawaHUD.generated.h"
 
 class UFont;
@@ -73,6 +74,8 @@ public:
 	/** >= 0: the legend's shadow-puppet scene at this time (s), over everything but the subtitles. */
 	float LegendT = -1.0f;
 	bool IsCarding() const { return CardT > 0.0f; }
+	/** Lola's line on screen (a story page or a corner line): the game sets it every tick; the HUD only draws it. */
+	Dialogue::FShown Shown;
 
 private:
 	struct FTimedText { FString Text; FLinearColor Color = FLinearColor::White; float T = 0.0f; };
@@ -89,13 +92,24 @@ private:
 	void DrawStory(float W, float H, float Dt);
 	void DrawMarker(float W, float H);
 	void DrawLegend(float W, float H, float T);
+	/** A story page: the painted picture, Lola's portrait, the cream box, the name ribbon, the continue arrow. */
+	void DrawPage(float W, float H);
+	/** A corner line: a small cream box with Lola's face, above the rhythm lane. */
+	void DrawCorner(float W, float H);
+	/** A story texture by path, loaded once (a missing one is remembered as null). */
+	UTexture2D* StoryTexture(const FString& Path);
+	UPROPERTY() TMap<FString, TObjectPtr<UTexture2D>> StoryTex;
+	/** Draws part (UV0..UV1) of a texture into Dest (design units). */
+	void Picture(UTexture2D* Tex, const FBox2D& Dest, const FVector2D& UV0, const FVector2D& UV1, float Alpha);
+	/** Word-wraps S at Size into lines no wider than MaxW (design units), measured like Text draws it. */
+	TArray<FString> WrapText(const FString& S, float MaxW, float Size) const;
 	void Tri(const FVector2D& A, const FVector2D& B, const FVector2D& C, const FLinearColor& Col);
 	void Padlock(float X, float Y, const FLinearColor& Col);
 
 	float Ui = 1.0f;   // UI scale: 1 at 1080p
 
 	enum class EAlign : uint8 { Left, Center, Right };
-	void Text(const FString& S, float X, float Y, float W, float Size, const FLinearColor& Col, EAlign Align, float Alpha = 1.0f);
+	void Text(const FString& S, float X, float Y, float W, float Size, const FLinearColor& Col, EAlign Align, float Alpha = 1.0f, bool bOutline = true);
 	void Rect(float X, float Y, float W, float H, const FLinearColor& Col);
 	void Frame(float X, float Y, float W, float H, const FLinearColor& Col, float Thick);
 	void Ring(const FVector2D& C, float R, const FLinearColor& Col, float Thick);

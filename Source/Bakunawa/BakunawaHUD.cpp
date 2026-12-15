@@ -2,6 +2,8 @@
 #include "BakunawaGame.h"
 #include "Tune.h"
 #include "Rhythm.h"
+#include "Dialogue.h"
+#include "Story.h"
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Font.h"
@@ -17,7 +19,8 @@
 
 // The spike's HUD was laid out for a 1600 x 900 window (stretch: canvas_items, aspect: expand).
 static constexpr float DESIGN_H = Menu::DESIGN_H;
-static constexpr float LANE_W = 560.0f, LANE_H = 64.0f;   // the rhythm lane's bar, bottom centre
+// the rhythm lane's bar, bottom centre (Dialogue.h, so the corner lines' layout tests know where it is)
+static constexpr float LANE_W = Dialogue::LANE_W, LANE_H = Dialogue::LANE_H;
 // Godot font_size is the em height in pixels; Slate sizes are points (96 dpi): px = pt * 4/3.
 static constexpr float PX_TO_PT = 0.75f;
 
@@ -40,14 +43,14 @@ void ABakunawaHUD::ShowEnd(const FString& Title, const FString& Body)
 
 // ------------------------------------------------------------------ drawing helpers (design units)
 
-void ABakunawaHUD::Text(const FString& S, float X, float Y, float W, float Size, const FLinearColor& Col, EAlign Align, float Alpha)
+void ABakunawaHUD::Text(const FString& S, float X, float Y, float W, float Size, const FLinearColor& Col, EAlign Align, float Alpha, bool bOutline)
 {
 	if (S.IsEmpty() || Alpha <= 0.0f || !Font)
 	{
 		return;
 	}
 	FSlateFontInfo FontInfo(Font, FMath::Max(1, FMath::RoundToInt(Size * PX_TO_PT * Ui)));
-	FontInfo.OutlineSettings.OutlineSize = FMath::Max(1, FMath::RoundToInt(FMath::Max(4.0f, Size / 6.0f) * 0.5f * Ui));
+	FontInfo.OutlineSettings.OutlineSize = bOutline ? FMath::Max(1, FMath::RoundToInt(FMath::Max(4.0f, Size / 6.0f) * 0.5f * Ui)) : 0;
 	FontInfo.OutlineSettings.OutlineColor = FLinearColor(0, 0, 0, 0.85f * Alpha);
 	TArray<FString> Lines;
 	S.ParseIntoArray(Lines, TEXT("\n"), false);
@@ -130,6 +133,12 @@ void ABakunawaHUD::DrawHUD()
 	if (bMenu)
 	{
 		DrawMenu(W, H);
+		return;
+	}
+	if (Shown.bPage)
+	{
+		// a story page covers everything; the judge / banner / pop timers wait behind it (the Rise banner shows after)
+		DrawPage(W, H);
 		return;
 	}
 
@@ -231,7 +240,7 @@ void ABakunawaHUD::DrawLane(float W, float H, float Dt)
 		return;
 	}
 	const float A = LaneAlpha;
-	const float X0 = W * 0.5f - LANE_W * 0.5f, Yc = H - 120.0f;
+	const float X0 = W * 0.5f - LANE_W * 0.5f, Yc = H - Dialogue::LANE_UP;
 	const float HitX = X0 + 46.0f;                 // the hit point, at the left end
 	const float EndX = X0 + LANE_W - 150.0f;       // circles enter here; the label sits right of it
 	const FLinearColor Gold(1.0f, 0.82f, 0.35f), Grey(0.45f, 0.45f, 0.48f);
@@ -523,6 +532,179 @@ void ABakunawaHUD::DrawStory(float W, float H, float Dt)
 		Text(SubTl, (W - Bw) * 0.5f, Y + 8.0f, Bw, 25, FLinearColor(1.0f, 0.96f, 0.88f), EAlign::Center, A);
 		Text(SubEn, (W - Bw) * 0.5f, Y + 44.0f, Bw, 17, FLinearColor(0.8f, 0.84f, 0.9f), EAlign::Center, A);
 	}
+	if (Shown.bCorner)
+	{
+		DrawCorner(W, H);
+	}
+}
+
+// ------------------------------------------------------------------ the storybook dialogue (Dialogue.h)
+
+namespace
+{
+	// starting colours (plan Task 8 tunes them on screenshots)
+	const FLinearColor CREAM(0.96f, 0.91f, 0.80f), BROWN(0.30f, 0.18f, 0.10f), INK(0.20f, 0.12f, 0.06f),
+		INK_EN(0.40f, 0.28f, 0.18f), RIBBON(0.55f, 0.10f, 0.08f), NIGHT(0.015f, 0.015f, 0.025f);
+	FLinearColor WithA(FLinearColor C, float A)
+	{
+		C.A *= A;
+		return C;
+	}
+}
+
+UTexture2D* ABakunawaHUD::StoryTexture(const FString& Path)
+{
+	if (Path.IsEmpty())
+	{
+		return nullptr;
+	}
+	if (const TObjectPtr<UTexture2D>* Found = StoryTex.Find(Path))
+	{
+		return *Found;
+	}
+	UTexture2D* Tex = LoadObject<UTexture2D>(nullptr, *Path);
+	StoryTex.Add(Path, Tex);
+	return Tex;
+}
+
+void ABakunawaHUD::Picture(UTexture2D* Tex, const FBox2D& Dest, const FVector2D& UV0, const FVector2D& UV1, float Alpha)
+{
+	if (!Tex || !Tex->GetResource() || Alpha <= 0.0f)
+	{
+		return;
+	}
+	FCanvasTileItem Tile(Dest.Min * Ui, Tex->GetResource(), Dest.GetSize() * Ui, UV0, UV1, FLinearColor(1.0f, 1.0f, 1.0f, Alpha));
+	Tile.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Tile);
+}
+
+TArray<FString> ABakunawaHUD::WrapText(const FString& S, float MaxW, float Size) const
+{
+	TSharedPtr<FSlateFontMeasure> Measure;
+	if (Font && FSlateApplication::IsInitialized())
+	{
+		Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+	}
+	if (!Measure.IsValid() || Ui <= 0.0f)
+	{
+		return Dialogue::Wrap(S, MaxW, [Size](const FString& X) { return Dialogue::RoughWidth(X, Size); });
+	}
+	const FSlateFontInfo FontInfo(Font, FMath::Max(1, FMath::RoundToInt(Size * PX_TO_PT * Ui)));
+	const float Scale = Ui;
+	return Dialogue::Wrap(S, MaxW, [&Measure, &FontInfo, Scale](const FString& X) { return float(Measure->Measure(X, FontInfo).X) / Scale; });
+}
+
+void ABakunawaHUD::DrawPage(float W, float H)
+{
+	const FLine& Ln = Shown.Line;
+	const float T = Shown.T;
+	const float A = FMath::Clamp(T / Dialogue::FADE_IN, 0.0f, 1.0f);
+	const float PicA = Shown.bFollows ? 1.0f : A;
+	// the picture over a dark screen; on a screen wider than 16:9 its edges fade into dark strips
+	Rect(0, 0, W, H, WithA(NIGHT, PicA));
+	const Dialogue::FFit Fit = Dialogue::FitPicture(W, H);
+	Picture(StoryTexture(Story::PicPath(Ln.Pic)), Fit.Dest, Fit.UV0, Fit.UV1, PicA);
+	if (Fit.Dest.Min.X > 0.5)
+	{
+		constexpr int32 N = 24;
+		constexpr float FadeW = 120.0f;
+		const float L = float(Fit.Dest.Min.X), R = float(Fit.Dest.Max.X);
+		for (int32 I = 0; I < N; ++I)
+		{
+			const float Aa = PicA * (1.0f - float(I) / N);
+			Rect(L + I * FadeW / N, 0, FadeW / N + 0.5f, H, WithA(NIGHT, Aa));
+			Rect(R - (I + 1) * FadeW / N, 0, FadeW / N + 0.5f, H, WithA(NIGHT, Aa));
+		}
+	}
+	// the words, wrapped to the text column; the box grows to fit them
+	const bool bNarrator = Ln.Face == ELolaFace::None;
+	const float Tw = float(Dialogue::PageLayout(W, H, 0.0f, bNarrator).Text.GetSize().X);
+	const TArray<FString> Tl = WrapText(Ln.Tl, Tw, Dialogue::PAGE_TL);
+	const TArray<FString> En = WrapText(Ln.En, Tw, Dialogue::PAGE_EN);
+	const Dialogue::FPageLayout L = Dialogue::PageLayout(W, H, Dialogue::LinesHeight(Tl.Num(), Dialogue::PAGE_TL, En.Num(), Dialogue::PAGE_EN), bNarrator);
+	// a soft dark band behind the box keeps the picture from fighting the words
+	{
+		constexpr int32 N = 12;
+		const float Y0 = float(L.Box.Min.Y) - 140.0f;
+		const float Bh = (H - Y0) / N;
+		for (int32 I = 0; I < N; ++I)
+		{
+			Rect(0, Y0 + I * Bh, W, Bh + 0.5f, WithA(NIGHT, A * 0.5f * float(I + 1) / N));
+		}
+	}
+	// the header: a card's word and its English, or the legend's title
+	if (bNarrator)
+	{
+		const EStep S = Story::CardStep(Ln.Pic);
+		const TCHAR* Big = Story::CardTl(S);
+		const TCHAR* Small = Story::CardEn(S);
+		Text(Big ? Big : TEXT(""), 0, 48, W, 72, FLinearColor(1.0f, 0.95f, 0.82f), EAlign::Center, A);
+		Rect(W * 0.5f - 110.0f, 150.0f, 220.0f, 2.0f, FLinearColor(1.0f, 0.8f, 0.35f, 0.8f * A));
+		Text(Small ? Small : TEXT(""), 0, 162, W, 28, FLinearColor(0.92f, 0.92f, 0.95f), EAlign::Center, A);
+	}
+	else if (Story::LegendPage(Ln.Pic) > 0)
+	{
+		Text(TEXT("Ang Alamat ng Bakunawa · The Legend of the Bakunawa"), 0, 22, W, 20, FLinearColor(1.0f, 0.93f, 0.8f), EAlign::Center, A);
+	}
+	const FVector2D B0 = L.Box.Min, Bs = L.Box.GetSize();
+	Rect(float(B0.X), float(B0.Y), float(Bs.X), float(Bs.Y), WithA(CREAM, 0.97f * A));
+	Frame(float(B0.X), float(B0.Y), float(Bs.X), float(Bs.Y), WithA(BROWN, A), 4.0f);
+	if (L.Portrait.bIsValid)
+	{
+		// Lola, cut off below the knees by the screen's bottom edge, in front of the box's left end
+		Picture(StoryTexture(Story::FacePath(Ln.Face)), L.Portrait, FVector2D::ZeroVector, L.PortraitUV1, A);
+	}
+	if (L.Ribbon.bIsValid)
+	{
+		const FVector2D R0 = L.Ribbon.Min, Rs = L.Ribbon.GetSize();
+		Rect(float(R0.X), float(R0.Y), float(Rs.X), float(Rs.Y), WithA(RIBBON, A));
+		Frame(float(R0.X), float(R0.Y), float(Rs.X), float(Rs.Y), WithA(BROWN, A), 2.0f);
+		Text(TEXT("LOLA"), float(R0.X), float(R0.Y) + 7.0f, float(Rs.X), 22, CREAM, EAlign::Center, A, false);
+	}
+	const float Tx = float(L.Text.Min.X), Ty = float(L.Text.Min.Y);
+	Text(FString::Join(Tl, TEXT("\n")), Tx, Ty, Tw, Dialogue::PAGE_TL, INK, EAlign::Left, A, false);
+	Text(FString::Join(En, TEXT("\n")), Tx, Ty + Tl.Num() * Dialogue::PAGE_TL * Dialogue::LINE_H + 6.0f, Tw, Dialogue::PAGE_EN, INK_EN, EAlign::Left, A, false);
+	// the continue arrow, once a press can turn the page
+	if (T >= Dialogue::ARROW_AFTER)
+	{
+		const float Aa = FMath::Clamp((T - Dialogue::ARROW_AFTER) / 0.2f, 0.0f, 1.0f);
+		const float Bob = 4.0f * FMath::Sin(T * 4.0f);
+		const FVector2D C = L.Arrow.GetCenter() + FVector2D(Bob, 0.0f);
+		Tri(C + FVector2D(-9.0f, -13.0f), C + FVector2D(-9.0f, 13.0f), C + FVector2D(13.0f, 0.0f), WithA(RIBBON, Aa));
+		const int32 Page = Story::LegendPage(Ln.Pic);
+		if (Page > 0)
+		{
+			Text(FString::Printf(TEXT("%d / %d"), Page, Story::LEGEND_PAGES), float(L.Arrow.Min.X) - 110.0f, float(L.Arrow.Min.Y) + 7.0f,
+				100.0f, 18, INK_EN, EAlign::Right, Aa, false);
+		}
+	}
+}
+
+void ABakunawaHUD::DrawCorner(float W, float H)
+{
+	const FLine& Ln = Shown.Line;
+	const float A = FMath::Clamp(Shown.T / 0.2f, 0.0f, 1.0f) * FMath::Clamp((Ln.Secs - Shown.T) / 0.3f, 0.0f, 1.0f);
+	if (A <= 0.0f)
+	{
+		return;
+	}
+	const float Tw = float(Dialogue::CornerLayout(W, H, 0.0f).Text.GetSize().X);
+	const TArray<FString> Tl = WrapText(Ln.Tl, Tw, Dialogue::CORNER_TL);
+	const TArray<FString> En = WrapText(Ln.En, Tw, Dialogue::CORNER_EN);
+	const Dialogue::FCornerLayout C = Dialogue::CornerLayout(W, H, Dialogue::LinesHeight(Tl.Num(), Dialogue::CORNER_TL, En.Num(), Dialogue::CORNER_EN));
+	const FVector2D B0 = C.Box.Min, Bs = C.Box.GetSize();
+	Rect(float(B0.X), float(B0.Y), float(Bs.X), float(Bs.Y), WithA(CREAM, 0.95f * A));
+	Frame(float(B0.X), float(B0.Y), float(Bs.X), float(Bs.Y), WithA(BROWN, A), 3.0f);
+	if (Ln.Face != ELolaFace::None)
+	{
+		const FVector2D F0 = C.Face.Min, Fs = C.Face.GetSize();
+		Rect(float(F0.X), float(F0.Y), float(Fs.X), float(Fs.Y), WithA(FLinearColor(0.85f, 0.78f, 0.64f), A));
+		Picture(StoryTexture(Story::FacePath(Ln.Face)), C.Face, C.FaceUV0, C.FaceUV1, A);
+		Frame(float(F0.X), float(F0.Y), float(Fs.X), float(Fs.Y), WithA(BROWN, A), 3.0f);
+	}
+	const float Tx = float(C.Text.Min.X), Ty = float(C.Text.Min.Y);
+	Text(FString::Join(Tl, TEXT("\n")), Tx, Ty, Tw, Dialogue::CORNER_TL, INK, EAlign::Left, A, false);
+	Text(FString::Join(En, TEXT("\n")), Tx, Ty + Tl.Num() * Dialogue::CORNER_TL * Dialogue::LINE_H + 6.0f, Tw, Dialogue::CORNER_EN, INK_EN, EAlign::Left, A, false);
 }
 
 void ABakunawaHUD::DrawLegend(float W, float H, float T)
