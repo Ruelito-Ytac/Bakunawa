@@ -24,7 +24,7 @@ namespace Tune
 	constexpr double K_CALL = 0.0011;          // IBALIK filled per unit of noise
 	constexpr double KID_CALL_SHARE = 0.4;     // kids alone fill IBALIK slowly: you need the village
 	constexpr float POT_STRENGTH = 1.0f;
-	constexpr float BELL_STRENGTH = 2.2f;
+	constexpr float BELL_STRENGTH = 3.0f;      // the bell is the main attack (2026-12-15 night village; was 2.2)
 	constexpr float BELL_REACH = 2.6f;        // every dry kid this close to the bell rings it
 	constexpr float BELL_WAKE = 0.35f;         // each bell hit nudges every sleeping house within BELL_WAKE_R
 	constexpr float BELL_WAKE_R = 16.0f;
@@ -45,6 +45,19 @@ namespace Tune
 	constexpr float TONGUE_R = 2.2f;
 	constexpr int32 CALL_NEED_KIDS = 2;
 	constexpr float CALL_FAIL_KEEP = 0.6f;
+
+	// the living village at night (docs/superpowers/specs/2026-12-15-night-village-design.md)
+	constexpr float HEAL_R = 2.2f;             // a good beat this close to an injured person adds a heal pip
+	constexpr int32 HEAL_HITS = 2;             // pips to get someone back up
+	constexpr float INJURY_SECS = 25.0f;       // unhealed, they get up by themselves after this long
+	constexpr float DODGE_SENSE = 0.5f;        // villagers this far past SLAM_R still run out of a red circle
+	constexpr float DODGE_OUT = 1.5f;          // they run to SLAM_R + this from its centre
+	constexpr float DODGE_SPEED = 6.0f;
+	constexpr float DODGE_REACT_MIN = 0.15f;   // seconds before a villager reacts to a red circle
+	constexpr float DODGE_REACT_MAX = 0.9f;
+	constexpr float DRIFT_MIN = 8.0f;          // a drumming villager moves to another spot every 8-16 s
+	constexpr float DRIFT_MAX = 16.0f;
+	constexpr float DRIFT_R = 8.0f;
 
 	// world layout (Godot space)
 	constexpr float SEA_Y = -1.2f;
