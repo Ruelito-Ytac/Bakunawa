@@ -79,4 +79,41 @@ namespace Dialogue
 	float RoughWidth(const FString& S, float Size);
 	/** The height of NTl Tagalog lines and NEn English lines under them. */
 	float LinesHeight(int32 NTl, float TlSize, int32 NEn, float EnSize);
+
+	/** What is on screen of Lola's lines: the game fills it every tick, the HUD only draws it. */
+	struct FShown
+	{
+		bool bPage = false;      // a story page is up
+		bool bCorner = false;    // a corner line is showing (never both)
+		bool bFollows = false;   // this page opened right after another closed: the HUD skips the picture's fade-in
+		FLine Line = { TEXT(""), TEXT(""), 0.0f };
+		float T = 0.0f;          // seconds it has been up
+	};
+	struct FQueuedLine { FLine Line; double At = 0.0; };
+
+	/** Lola's lines, one after another: a page line opens a page that waits to be turned; a corner line shows for its
+	 *  seconds; a line waits until its At; a page opening ends a corner line that is still showing. The game ticks it
+	 *  (a headless run never draws, and the story waits on it). */
+	struct FLinePlayer
+	{
+		TArray<FQueuedLine> Queue;
+		FShown Shown;
+		float SinceClose = 1.0e9f;   // seconds since a page last closed
+
+		/** Queues L; it starts no earlier than Clock + L.NotBefore. */
+		void Add(const FLine& L, double Clock);
+		/** Drops the queue and closes a page; a corner line plays on. */
+		void Reset();
+		/** Shows a corner line now if nothing is showing; false otherwise (the queue is left alone). */
+		bool SayNow(const FLine& L);
+		/** Closes the page (nothing without one). */
+		void Turn();
+		/** Advances the line on screen and starts the next one; bAutoTurn (headless runs) turns a page after its
+		 *  seconds. True on the tick a page opens. */
+		bool Tick(float Dt, double Clock, bool bAutoTurn);
+		/** A page is up or a page line is queued: the story step waits for these. */
+		bool PagesLeft() const;
+		/** Anything showing or queued. */
+		bool Busy() const;
+	};
 }

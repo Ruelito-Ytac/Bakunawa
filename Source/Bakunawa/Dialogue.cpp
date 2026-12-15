@@ -172,4 +172,84 @@ namespace Dialogue
 	{
 		return NTl * TlSize * LINE_H + 6.0f + NEn * EnSize * LINE_H;
 	}
+
+	void FLinePlayer::Add(const FLine& L, double Clock)
+	{
+		Queue.Add({ L, Clock + L.NotBefore });
+	}
+
+	void FLinePlayer::Reset()
+	{
+		Queue.Reset();
+		Turn();
+	}
+
+	bool FLinePlayer::SayNow(const FLine& L)
+	{
+		if (Shown.bPage || Shown.bCorner)
+		{
+			return false;
+		}
+		Shown = FShown();
+		Shown.bCorner = true;
+		Shown.Line = L;
+		return true;
+	}
+
+	void FLinePlayer::Turn()
+	{
+		if (Shown.bPage)
+		{
+			Shown.bPage = false;
+			SinceClose = 0.0f;
+		}
+	}
+
+	bool FLinePlayer::Tick(float Dt, double Clock, bool bAutoTurn)
+	{
+		Shown.T += Dt;
+		SinceClose += Dt;
+		if (Shown.bCorner && Shown.T >= Shown.Line.Secs)
+		{
+			Shown.bCorner = false;
+		}
+		if (Shown.bPage && bAutoTurn && Shown.T >= Shown.Line.Secs)
+		{
+			Turn();
+		}
+		if (Shown.bPage || Queue.Num() == 0 || Queue[0].At > Clock)
+		{
+			return false;
+		}
+		const FLine L = Queue[0].Line;
+		if (L.Kind == ELineKind::Page)
+		{
+			// a page opens at once, over any corner line
+			Queue.RemoveAt(0);
+			const bool bFollows = SinceClose < 0.1f;
+			Shown = FShown();
+			Shown.bPage = true;
+			Shown.bFollows = bFollows;
+			Shown.Line = L;
+			return true;
+		}
+		if (!Shown.bCorner)
+		{
+			Queue.RemoveAt(0);
+			Shown = FShown();
+			Shown.bCorner = true;
+			Shown.Line = L;
+		}
+		return false;
+	}
+
+	bool FLinePlayer::PagesLeft() const
+	{
+		return Shown.bPage || Queue.ContainsByPredicate([](const FQueuedLine& Q) { return Q.Line.Kind == ELineKind::Page; });
+	}
+
+	bool FLinePlayer::Busy() const
+	{
+		return Shown.bPage || Shown.bCorner || Queue.Num() > 0;
+	}
 }

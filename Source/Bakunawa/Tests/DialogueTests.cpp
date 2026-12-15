@@ -241,4 +241,115 @@ bool FBakunawaDialogueWrap::RunTest(const FString&)
 	return true;
 }
 
+// Lola's lines on screen: the queue plays in order; a page waits to be turned (a headless run turns it after its
+// seconds); a corner line shows for its seconds; a line waits for its "not before" time; a page ends a corner line.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaDialogueLinePlayer, "Bakunawa.Dialogue.LinePlayer", DialogueFlags)
+bool FBakunawaDialogueLinePlayer::RunTest(const FString&)
+{
+	const float Dt = 1.0f / 60.0f;
+	struct FRun
+	{
+		Dialogue::FLinePlayer P;
+		double Clock = 0.0;
+		bool Step(bool bAuto = false) { Clock += 1.0 / 60.0; return P.Tick(1.0f / 60.0f, Clock, bAuto); }
+		void RunTo(double T, bool bAuto = false) { while (Clock < T - 1e-9) { Step(bAuto); } }
+	};
+	const FLine A = { TEXT("a"), TEXT("A"), 3.0f };
+	const FLine B = { TEXT("b"), TEXT("B"), 2.5f };
+	const FLine Pg = { TEXT("p"), TEXT("P"), 3.0f, ELineKind::Page, ELolaFace::Smile, EStoryPic::Night_Win };
+	auto Shows = [](const Dialogue::FLinePlayer& P, const FLine& L) { return FCString::Strcmp(P.Shown.Line.En, L.En) == 0; };
+	{
+		FRun R;
+		R.P.Add(A, R.Clock);
+		R.P.Add(B, R.Clock);
+		R.RunTo(1.0);
+		TestTrue(TEXT("the first corner line shows"), R.P.Shown.bCorner && Shows(R.P, A));
+		R.RunTo(3.5);
+		TestTrue(TEXT("then the second"), R.P.Shown.bCorner && Shows(R.P, B));
+		R.RunTo(6.0);
+		TestFalse(TEXT("then nothing"), R.P.Shown.bCorner || R.P.Busy());
+	}
+	{
+		FRun R;
+		R.P.Add(Pg, R.Clock);
+		R.P.Add(A, R.Clock);
+		TestTrue(TEXT("a queued page is left to read"), R.P.PagesLeft());
+		R.RunTo(100.0);
+		TestTrue(TEXT("a page waits to be turned"), R.P.Shown.bPage && Shows(R.P, Pg));
+		TestTrue(TEXT("a page up is left to read"), R.P.PagesLeft());
+		TestFalse(TEXT("no corner line over a page"), R.P.SayNow(B));
+		R.P.Turn();
+		TestFalse(TEXT("turned"), R.P.Shown.bPage);
+		TestFalse(TEXT("nothing left to read"), R.P.PagesLeft());
+		R.Step();
+		TestTrue(TEXT("the next line starts on the next tick"), R.P.Shown.bCorner && Shows(R.P, A));
+	}
+	{
+		FRun R;
+		R.P.Add(Pg, R.Clock);
+		TestTrue(TEXT("the page opens on the first tick"), R.Step(true));
+		const double Opened = R.Clock;
+		while (R.P.Shown.bPage && R.Clock < 10.0)
+		{
+			TestFalse(TEXT("no second opening"), R.Step(true));
+		}
+		const double Up = R.Clock - Opened;
+		TestTrue(FString::Printf(TEXT("a headless run turns a 3 s page after 3 s (%.3f)"), Up), Up >= 3.0 - 1e-6 && Up <= 3.05);
+	}
+	{
+		FRun R;
+		FLine Late = Pg;
+		Late.NotBefore = 9.0f;
+		R.P.Add(Late, R.Clock);
+		R.RunTo(8.9);
+		TestFalse(TEXT("not before its time"), R.P.Shown.bPage);
+		TestTrue(TEXT("but it is left to read"), R.P.PagesLeft());
+		R.RunTo(9.05);
+		TestTrue(TEXT("at its time"), R.P.Shown.bPage);
+	}
+	{
+		FRun R;
+		TestTrue(TEXT("say a corner line now"), R.P.SayNow(A));
+		TestFalse(TEXT("not over another"), R.P.SayNow(B));
+		R.P.Reset();
+		TestTrue(TEXT("a reset leaves the corner line"), R.P.Shown.bCorner);
+		R.P.Add(Pg, R.Clock);
+		TestTrue(TEXT("the page opens"), R.Step());
+		TestTrue(TEXT("over the corner line"), R.P.Shown.bPage && !R.P.Shown.bCorner);
+		R.P.Add(Pg, R.Clock);
+		R.P.Reset();
+		TestFalse(TEXT("a reset closes the page"), R.P.Shown.bPage);
+		TestFalse(TEXT("and drops the queue"), R.P.PagesLeft() || R.P.Busy());
+	}
+	{
+		// the legend: six pages, each turned as soon as it opens
+		FRun R;
+		for (const FLine& L : Story::Lines(EStep::Legend))
+		{
+			R.P.Add(L, R.Clock);
+		}
+		TArray<EStoryPic> Seen;
+		TArray<bool> Follows;
+		int32 Opens = 0;
+		for (int32 I = 0; I < 120; ++I)
+		{
+			if (R.Step())
+			{
+				Opens += 1;
+				Seen.Add(R.P.Shown.Line.Pic);
+				Follows.Add(R.P.Shown.bFollows);
+				R.P.Turn();
+			}
+		}
+		TestEqual(TEXT("six openings"), Opens, Story::LEGEND_PAGES);
+		for (int32 I = 0; I < Seen.Num(); ++I)
+		{
+			TestEqual(FString::Printf(TEXT("legend page %d in order"), I + 1), Story::LegendPage(Seen[I]), I + 1);
+			TestEqual(FString::Printf(TEXT("legend page %d follows the last"), I + 1), Follows[I], I > 0);
+		}
+	}
+	TestTrue(TEXT("1/60 s ticks"), Dt > 0.0f);
+	return true;
+}
+
 #endif
