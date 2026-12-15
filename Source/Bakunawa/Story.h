@@ -23,7 +23,7 @@ struct FStoryIn
 	bool bWoke = false;       // the step's house woke
 	bool bRelit = false;      // the doused torch is lit again
 	bool bPulled = false;     // Caloy is out of the sea
-	bool bSkip = false;       // skip pressed (the legend)
+	bool bPagesRead = false;  // no story page of this step is up or still to come (Dialogue::FLinePlayer::PagesLeft)
 };
 
 class FStory
@@ -75,8 +75,6 @@ namespace Story
 	// in the water clear of the bank's sand (look pass 5: the waterline moved ~0.8 m out), a pull's reach from the lip
 	inline const FVector CALOY_SEA(9.0, -1.2, -3.3);
 	constexpr float SHADOW_Z = -14.0f;
-	constexpr float CARD_SECS = 3.0f;
-	constexpr float LEGEND_SECS = 24.0f;
 	constexpr float SHADOW_SECS = 9.0f;
 	constexpr float NEAR_LOLA = 3.0f;
 	constexpr int32 PULLS_NEEDED = 4;
@@ -151,10 +149,6 @@ namespace Story
 	float TiltAt(float T);
 	/** 0..1. */
 	float SpotsAt(float T);
-	/** The legend skips on Space or Enter once it has been up this long; the hit keys (click, J, K) never skip it: a
-	 *  player still clicking on the beat after the last pull would skip it before it had faded in (final review). */
-	constexpr float LEGEND_SKIP_AFTER = 1.0f;
-	bool LegendSkipped(float StepT, bool bSkipKey, bool bHitKey);
 	/** After the unlock card, a sim run goes on by itself after this long. */
 	constexpr float UNLOCK_SIM_SECS = 3.0f;
 	/** The unlock card stays up "for good" (until Enter or a click), but a frame must still count it down: the HUD

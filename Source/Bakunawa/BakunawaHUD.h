@@ -63,16 +63,10 @@ public:
 	bool bMarkerReach = false;   // the marked kid is within a pull's reach: the marker says CLICK!
 	/** The marker's words: "CLICK!" in reach, else the name and flat distance (never under the pull's reach). */
 	static FString MarkerText(const FString& Label, float FlatDistM, bool bInReach);
-	/** A title card: the screen fades to black, a big word, its English under it. */
+	/** A title card: the screen fades to black, a big word, its English under it (the chapter's unlock card). */
 	void ShowCard(const FString& Big, const FString& Small, float Dur);
-	/** A subtitle: Tagalog big, English small under it, for Secs. */
-	void Say(const FString& Tl, const FString& En, float Secs);
-	bool IsSaying() const { return SubT > 0.0f; }
-	/** Counts the card and subtitle down. The game calls it every tick: the story waits on these, and a headless
-	 *  run never draws (it counted down in DrawHUD, and a -nullrhi story night waited forever for Lola's line). */
+	/** Counts the card down. The game calls it every tick (a headless run never draws). */
 	void TickStory(float Dt);
-	/** >= 0: the legend's shadow-puppet scene at this time (s), over everything but the subtitles. */
-	float LegendT = -1.0f;
 	bool IsCarding() const { return CardT > 0.0f; }
 	/** Lola's line on screen (a story page or a corner line): the game sets it every tick; the HUD only draws it. */
 	Dialogue::FShown Shown;
@@ -87,11 +81,10 @@ private:
 	UPROPERTY() TObjectPtr<UTexture2D> Logo;
 	float DesignW = 1920.0f;   // last drawn design width
 	void DrawMenu(float W, float H);
-	FString CardBig, CardSmall, SubTl, SubEn;
-	float CardT = 0.0f, CardDur = 0.0f, SubT = 0.0f, SubDur = 0.0f;
+	FString CardBig, CardSmall;
+	float CardT = 0.0f, CardDur = 0.0f;
 	void DrawStory(float W, float H, float Dt);
 	void DrawMarker(float W, float H);
-	void DrawLegend(float W, float H, float T);
 	/** A story page: the painted picture, Lola's portrait, the cream box, the name ribbon, the continue arrow. */
 	void DrawPage(float W, float H);
 	/** A corner line: a small cream box with Lola's face, above the rhythm lane. */

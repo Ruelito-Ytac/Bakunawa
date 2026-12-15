@@ -137,8 +137,8 @@ bool FBakunawaStoryMenuLayout::RunTest(const FString&)
 	return true;
 }
 
-// The day's steps go in order, each one waiting for its own thing only: everything else done and its own condition
-// one short, it stays; met, it moves on. The cards and the shadow wait their seconds, the legend also ends on skip.
+// The day's director: a step ends only once its story pages are read and its own task is done (the cards and the
+// legend have no task: they end on their last page; the shadow waits for its 9 s).
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaStoryDirector, "Bakunawa.Story.Director", StoryFlags)
 bool FBakunawaStoryDirector::RunTest(const FString&)
 {
@@ -147,49 +147,47 @@ bool FBakunawaStoryDirector::RunTest(const FString&)
 		FStoryIn I;
 		I.PlayerG = Story::LolaAt(S) + FVector(1.0, 0.0, 1.0);
 		I.Pulls = I.GoodHits = I.BellHits = 99;
-		I.bWoke = I.bRelit = I.bPulled = I.bSkip = true;
+		I.bWoke = I.bRelit = I.bPulled = true;
+		I.bPagesRead = true;
 		return I;
-	};
-	auto Timed = [](EStep S) -> float
-	{
-		switch (S)
-		{
-		case EStep::MorningCard: case EStep::AfternoonCard: case EStep::DuskCard: return Story::CARD_SECS;
-		case EStep::Legend: return Story::LEGEND_SECS;
-		case EStep::Shadow: return Story::SHADOW_SECS;
-		default: return 0.0f;
-		}
 	};
 	for (int32 I = 0; I < int32(EStep::Done); ++I)
 	{
 		const EStep S = EStep(I), Next = EStep(I + 1);
 		const FString Name = FString::Printf(TEXT("step %d"), I);
-		FStoryIn Short = All(S);
-		const float Secs = Timed(S);
-		switch (S)
 		{
-		case EStep::FindLola: case EStep::TakePot: Short.PlayerG = Story::LolaAt(S) + FVector(3.4, 0.0, 0.0); break;
-		case EStep::PullBangka: Short.Pulls = Story::PULLS_NEEDED - 1; break;
-		case EStep::DrumAlong: Short.GoodHits = Story::HITS_NEEDED - 1; break;
-		case EStep::Bell: Short.BellHits = Story::BELL_HITS_NEEDED - 1; break;
-		case EStep::Wake: Short.bWoke = false; break;
-		case EStep::Torch: Short.bRelit = false; break;
-		case EStep::PullCaloy: Short.bPulled = false; break;
-		case EStep::Legend: Short.bSkip = false; break;
-		default: break;
+			FStory St;
+			St.Step = S;
+			FStoryIn Unread = All(S);
+			Unread.bPagesRead = false;
+			TestFalse(Name + TEXT(" waits for its pages, however long"), St.Tick(100.0f, Unread));
+			TestEqual(Name + TEXT(" still there"), int32(St.Step), I);
 		}
 		FStory St;
 		St.Step = S;
-		const bool bMovedShort = St.Tick(Secs > 0.0f ? Secs - 0.2f : 100.0f, Short);
-		TestFalse(Name + TEXT(" waits while its own condition is short"), bMovedShort);
-		TestEqual(Name + TEXT(" still there"), int32(St.Step), I);
-		FStoryIn Met = All(S);
-		if (S == EStep::Legend)
+		const bool bPagesOnly = S == EStep::MorningCard || S == EStep::AfternoonCard || S == EStep::DuskCard || S == EStep::Legend;
+		if (bPagesOnly)
 		{
-			Met.bSkip = false;
+			TestTrue(Name + TEXT(" ends on its last page"), St.Tick(1.0f / 60.0f, All(S)));
 		}
-		const bool bMoved = St.Tick(0.3f, Met);
-		TestTrue(Name + TEXT(" moves on once met"), bMoved);
+		else
+		{
+			FStoryIn Short = All(S);
+			switch (S)
+			{
+			case EStep::FindLola: case EStep::TakePot: Short.PlayerG = Story::LolaAt(S) + FVector(3.4, 0.0, 0.0); break;
+			case EStep::PullBangka: Short.Pulls = Story::PULLS_NEEDED - 1; break;
+			case EStep::DrumAlong: Short.GoodHits = Story::HITS_NEEDED - 1; break;
+			case EStep::Bell: Short.BellHits = Story::BELL_HITS_NEEDED - 1; break;
+			case EStep::Wake: Short.bWoke = false; break;
+			case EStep::Torch: Short.bRelit = false; break;
+			case EStep::PullCaloy: Short.bPulled = false; break;
+			default: break;
+			}
+			const float Wait = S == EStep::Shadow ? Story::SHADOW_SECS - 0.2f : 100.0f;
+			TestFalse(Name + TEXT(" waits while its own condition is short"), St.Tick(Wait, Short));
+			TestTrue(Name + TEXT(" moves on once met"), St.Tick(0.3f, All(S)));
+		}
 		TestEqual(Name + TEXT(" goes to the next step"), int32(St.Step), I + 1);
 		TestEqual(Name + TEXT(" restarts the step clock"), St.StepT, 0.0f);
 		if (Next == EStep::Done)
@@ -198,24 +196,17 @@ bool FBakunawaStoryDirector::RunTest(const FString&)
 			TestEqual(TEXT("still done"), int32(St.Step), int32(EStep::Done));
 		}
 	}
-	{
-		FStory St;
-		St.Step = EStep::Legend;
-		FStoryIn Skip;
-		Skip.bSkip = true;
-		TestTrue(TEXT("the legend ends on skip"), St.Tick(0.1f, Skip));
-	}
-	// the fixed waits of a whole day for someone who skips the legend and does every task at once
+	// the fixed waits of a whole day for someone who reads every page and does every task at once: the shadow's
 	FStory St;
 	float T = 0.0f;
 	int32 Moves = 0;
 	while (St.Step != EStep::Done && T < 200.0f)
 	{
-		T += 0.1f;
-		Moves += St.Tick(0.1f, All(St.Step)) ? 1 : 0;
+		T += 1.0f / 60.0f;   // the game's ticks: one per step on top of the shadow's seconds
+		Moves += St.Tick(1.0f / 60.0f, All(St.Step)) ? 1 : 0;
 	}
 	TestEqual(TEXT("every step once"), Moves, int32(EStep::Done));
-	TestTrue(FString::Printf(TEXT("fixed waits %.1f s <= 25 s"), T), T <= 25.0f);
+	TestTrue(FString::Printf(TEXT("fixed waits %.1f s <= the shadow's + 1 s"), T), T <= Story::SHADOW_SECS + 1.0f);
 	return true;
 }
 
@@ -269,12 +260,6 @@ bool FBakunawaStoryLines::RunTest(const FString&)
 			TestTrue(Name + TEXT(" Lola's place"), Story::LolaAt(S).Equals(Want2));
 		}
 	}
-	float LegendSecs = 0.0f;
-	for (const FLine& L : Story::Lines(EStep::Legend))
-	{
-		LegendSecs += L.Secs;
-	}
-	TestTrue(FString::Printf(TEXT("the legend's lines fill it (%.1f s)"), LegendSecs), FMath::Abs(LegendSecs - Story::LEGEND_SECS) <= 3.0f);
 	for (int32 T = 0; T < int32(ETip::Count); ++T)
 	{
 		CheckLine(Story::Tip(ETip(T)), FString::Printf(TEXT("tip %d"), T));
@@ -481,15 +466,11 @@ bool FBakunawaStorySim::RunTest(const FString&)
 	return true;
 }
 
-// Final review: a click on the beat right after the last pull never skips the legend, Space/Enter do after 1 s;
+// Final review: (the beat clicks that must never turn the legend's pages are Bakunawa.Dialogue.PageTurn's now);
 // Lola's win line points at the bamboo on the moon (the user's bamboo-moon ending).
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaStoryReviewFixes, "Bakunawa.Story.ReviewFixes", StoryFlags)
 bool FBakunawaStoryReviewFixes::RunTest(const FString&)
 {
-	TestFalse(TEXT("a beat click 0.6 s in does not skip"), Story::LegendSkipped(0.6f, false, true));
-	TestFalse(TEXT("a beat click 5 s in does not skip"), Story::LegendSkipped(5.0f, false, true));
-	TestFalse(TEXT("Space at 0.5 s is too early"), Story::LegendSkipped(0.5f, true, false));
-	TestTrue(TEXT("Space at 1.2 s skips"), Story::LegendSkipped(1.2f, true, false));
 	bool bBambooTl = false, bBambooEn = false;
 	for (ETip T : { ETip::Win1, ETip::Win2, ETip::Win3 })
 	{

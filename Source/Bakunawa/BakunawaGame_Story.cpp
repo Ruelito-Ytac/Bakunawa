@@ -81,6 +81,10 @@ FVector ABakunawaGame::BangkaG() const
 
 bool ABakunawaGame::InputLocked() const
 {
+	if (PageUp())
+	{
+		return true;
+	}
 	if (Mode != EPlayMode::Day)
 	{
 		return false;
@@ -127,17 +131,11 @@ void ABakunawaGame::BeginDay()
 void ABakunawaGame::EnterStep(EStep S)
 {
 	DayIn = FStoryIn();
-	bSkipPressed = false;
 	bMissSaid = false;
-	LineQ.Reset();
+	Lines.Reset();
 	for (const FLine& L : Story::Lines(S))
 	{
-		LineQ.Add(L);
-	}
-	ABakunawaHUD* H = Hud();
-	if (H && Story::CardTl(S))
-	{
-		H->ShowCard(Story::CardTl(S), Story::CardEn(S), Story::CARD_SECS);
+		Lines.Add(L, Clock);
 	}
 	if (LolaNode)
 	{
@@ -267,10 +265,9 @@ bool ABakunawaGame::StoryPull(AKid* Kid, double T)
 	else
 	{
 		Kid->LockUntil = Clock + Beat.Period * 0.5;
-		if (!bMissSaid && H)
+		if (!bMissSaid && Lines.SayNow(Story::MissLine()))
 		{
 			bMissSaid = true;
-			H->Say(TEXT("Sa kumpas, apo! Pakinggan ang tambol."), TEXT("On the beat, child! Listen to the drum."), 3.0f);
 		}
 	}
 	return true;
@@ -278,7 +275,8 @@ bool ABakunawaGame::StoryPull(AKid* Kid, double T)
 
 void ABakunawaGame::TickDay(float Dt)
 {
-	ABakunawaHUD* H = Hud();
+	// Lola's lines first: a step waits while one of its pages is up or still to come
+	TickLines(Dt);
 	// what happened
 	DayIn.PlayerG = Player->GPos();
 	DayIn.bWoke = Houses.IsValidIndex(WakeHouse) && Houses[WakeHouse].State == EHouseState::Awake;
@@ -293,7 +291,11 @@ void ABakunawaGame::TickDay(float Dt)
 		}
 	}
 	// the story sim skips the legend after 2 s (once a shot run has taken its shots)
-	DayIn.bSkip = bSkipPressed || (!Sim.IsEmpty() && Shots.Num() == 0 && Day.Step == EStep::Legend && Day.StepT > 2.0f);
+	if (!Sim.IsEmpty() && Shots.Num() == 0 && Day.Step == EStep::Legend && Day.StepT > 2.0f && Lines.PagesLeft())
+	{
+		Lines.Reset();
+	}
+	DayIn.bPagesRead = !Lines.PagesLeft();
 	if (Day.Tick(Dt, DayIn))
 	{
 		EnterStep(Day.Step);
@@ -304,13 +306,7 @@ void ABakunawaGame::TickDay(float Dt)
 		}
 	}
 	TimeOfDay = Story::Light(Day.Step);
-	// Lola: her lines one after another, facing you
-	if (H && !H->IsSaying() && LineQ.Num() > 0)
-	{
-		const FLine L = LineQ[0];
-		LineQ.RemoveAt(0);
-		H->Say(L.Tl, L.En, L.Secs);
-	}
+	// Lola faces you
 	if (LolaNode)
 	{
 		// she watches you; during the shadow, she watches it (Ana, Ben and Caloy face the sea when idle)
@@ -353,7 +349,6 @@ void ABakunawaGame::DayHud()
 	H->Info.Empty();
 	H->Objective = Story::Objective(S);
 	H->Corner = FString::Printf(TEXT("Timing offset %+d ms  ( [ / ] )\nEsc = free mouse"), int32(UserOffsetMs));
-	H->LegendT = S == EStep::Legend ? Day.StepT : -1.0f;
 	H->bMarker = true;
 	H->bMarkerReach = false;
 	H->MarkerLabel.Empty();
@@ -416,7 +411,7 @@ void ABakunawaGame::NightTip(ETip T)
 {
 	if (Mode == EPlayMode::Night && Tips.First(T))
 	{
-		LineQ.Add(Story::Tip(T));
+		Lines.Add(Story::NightLine(T, NightsLost), Clock);
 	}
 }
 
@@ -424,10 +419,10 @@ void ABakunawaGame::BeginNightWin()
 {
 	bNightWon = true;
 	WonAt = Clock;
-	LineQ.Reset();   // Lola's win lines, not a tip, follow the spit
-	LineQ.Add(Story::Tip(ETip::Win1));
-	LineQ.Add(Story::Tip(ETip::Win2));
-	LineQ.Add(Story::Tip(ETip::Win3));
+	Lines.Reset();   // Lola's win lines, not a tip, follow the spit (the pages wait for the moon's spots)
+	Lines.Add(Story::Tip(ETip::Win1), Clock);
+	Lines.Add(Story::Tip(ETip::Win2), Clock);
+	Lines.Add(Story::Tip(ETip::Win3), Clock);
 	// the camera, where it is now, tilts up to the moon as it is spat out
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	if (PC && PC->PlayerCameraManager && Moon)
@@ -448,12 +443,7 @@ void ABakunawaGame::BeginNightWin()
 void ABakunawaGame::TickNight(float Dt)
 {
 	ABakunawaHUD* H = Hud();
-	if (H && !H->IsSaying() && LineQ.Num() > 0)
-	{
-		const FLine L = LineQ[0];
-		LineQ.RemoveAt(0);
-		H->Say(L.Tl, L.En, L.Secs);
-	}
+	TickLines(Dt);
 	if (!bNightWon)
 	{
 		return;
@@ -478,7 +468,7 @@ void ABakunawaGame::TickNight(float Dt)
 			}
 		}
 	}
-	if (!bUnlockShown && bOver && LineQ.Num() == 0 && H && !H->IsSaying())
+	if (!bUnlockShown && bOver && !Lines.Busy() && H)
 	{
 		bUnlockShown = true;
 		UnlockAt = Clock;
@@ -492,6 +482,46 @@ void ABakunawaGame::TickNight(float Dt)
 		// a story sim does not go to the menu (it would start the day again): it reports and quits
 		StoryResult(true);
 	}
+}
+
+// ---------------------------------------------------------------- Lola's lines (Dialogue.h)
+
+bool ABakunawaGame::AutoTurnPages() const
+{
+	return !Sim.IsEmpty() || !FApp::CanEverRender();
+}
+
+void ABakunawaGame::TurnPage()
+{
+	if (PageUp())
+	{
+		Lines.Turn();
+		UE_LOG(LogBakunawa, Display, TEXT("story: page turned at t=%.1f"), Clock);
+	}
+}
+
+void ABakunawaGame::TickLines(float Dt)
+{
+	if (Lines.Tick(Dt, Clock, AutoTurnPages()))
+	{
+		UE_LOG(LogBakunawa, Display, TEXT("story: page %s at t=%.1f"), Story::PicName(Lines.Shown.Line.Pic), Clock);
+	}
+	if (ABakunawaHUD* H = Hud())
+	{
+		H->Shown = Lines.Shown;
+	}
+	ShootPages();
+}
+
+void ABakunawaGame::ShootPages()
+{
+	const int32 Pic = int32(Lines.Shown.Line.Pic);
+	if (ShotDir.IsEmpty() || !Lines.Shown.bPage || Lines.Shown.T < 1.0f || Pic <= 0 || Pic >= 32 || (ShotPics & (1u << Pic)))
+	{
+		return;
+	}
+	ShotPics |= 1u << Pic;
+	Capture(FString::Printf(TEXT("page_%s.png"), Story::PicName(Lines.Shown.Line.Pic)));
 }
 
 void ABakunawaGame::StoryResult(bool bDone)

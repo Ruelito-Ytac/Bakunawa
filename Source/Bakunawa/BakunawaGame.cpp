@@ -1198,16 +1198,16 @@ void ABakunawaGame::UpdateHudFeed()
 	H->Eaten = Eaten;
 	H->CallMeter = CallMeter;
 	const int32 Frozen = FrozenCount();
-	FString Lines = FString::Printf(TEXT("Village awake: %d / %d"), AwakeCount(), Villagers.Num());
+	FString InfoText = FString::Printf(TEXT("Village awake: %d / %d"), AwakeCount(), Villagers.Num());
 	if (Frozen > 0)
 	{
-		Lines += FString::Printf(TEXT("   ·   %d frozen in the dark!"), Frozen);
+		InfoText += FString::Printf(TEXT("   ·   %d frozen in the dark!"), Frozen);
 	}
 	if (State == EMatchState::Bite || State == EMatchState::Call)
 	{
-		Lines += FString::Printf(TEXT("\nEclipse %d:%02d"), int32(SinceRise) / 60, int32(SinceRise) % 60);
+		InfoText += FString::Printf(TEXT("\nEclipse %d:%02d"), int32(SinceRise) / 60, int32(SinceRise) % 60);
 	}
-	H->Info = Lines;
+	H->Info = InfoText;
 	H->Corner = FString::Printf(TEXT("Timing offset %+d ms  ( [ / ] )\nEsc = free mouse · R = restart"), int32(UserOffsetMs));
 	H->Prompt = PlayerPrompt();
 }

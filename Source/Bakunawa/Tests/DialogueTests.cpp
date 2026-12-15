@@ -89,6 +89,14 @@ bool FBakunawaDialoguePageTurn::RunTest(const FString&)
 	TestEqual(TEXT("taking the turn empties the presses"), Mix.Presses.Num(), 0);
 	TestTrue(TEXT("Space turns it with no press at all"), Mix.TakeTurn(7.0f, true));
 	TestFalse(TEXT("nothing pressed: no turn"), Mix.TakeTurn(7.0f, false));
+
+	// the controller adds every click and J / K press, page or not, and empties the presses every frame: the last
+	// pull's click (no page up yet) still blocks a click 0.3 s later on the page it opened
+	Dialogue::FPageInput Between;
+	Between.Add(EPress::Click, 50.0);
+	Between.Presses.Reset();
+	Between.Add(EPress::Click, 50.3);
+	TestFalse(TEXT("a click right after the last pull's click"), Between.TakeTurn(5.0f, false));
 	return true;
 }
 

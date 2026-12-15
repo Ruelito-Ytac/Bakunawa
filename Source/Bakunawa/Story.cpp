@@ -72,10 +72,10 @@ bool FStory::Tick(float Dt, const FStoryIn& In)
 	bool bDone = false;
 	switch (Step)
 	{
-	case EStep::MorningCard: case EStep::AfternoonCard: case EStep::DuskCard: bDone = StepT >= Story::CARD_SECS; break;
+	case EStep::MorningCard: case EStep::AfternoonCard: case EStep::DuskCard: bDone = true; break;   // ends on its page
 	case EStep::FindLola: case EStep::TakePot: bDone = NearLola(In, Step); break;
 	case EStep::PullBangka: bDone = In.Pulls >= Story::PULLS_NEEDED; break;
-	case EStep::Legend: bDone = In.bSkip || StepT >= Story::LEGEND_SECS; break;
+	case EStep::Legend: bDone = true; break;   // ends on its last page
 	case EStep::DrumAlong: bDone = In.GoodHits >= Story::HITS_NEEDED; break;
 	case EStep::Bell: bDone = In.BellHits >= Story::BELL_HITS_NEEDED; break;
 	case EStep::Wake: bDone = In.bWoke; break;
@@ -84,7 +84,8 @@ bool FStory::Tick(float Dt, const FStoryIn& In)
 	case EStep::Shadow: bDone = StepT >= Story::SHADOW_SECS; break;
 	case EStep::Done: return false;
 	}
-	if (!bDone)
+	// a step never ends while one of its story pages is up or still to come
+	if (!bDone || !In.bPagesRead)
 	{
 		return false;
 	}
@@ -304,11 +305,6 @@ namespace Story
 	float SpotsAt(float T)
 	{
 		return FMath::Clamp((T - SPOTS_FROM) / SPOTS_SECS, 0.0f, 1.0f);
-	}
-
-	bool LegendSkipped(float StepT, bool bSkipKey, bool bHitKey)
-	{
-		return bSkipKey && StepT >= LEGEND_SKIP_AFTER;   // bHitKey never skips: it is only here to say so
 	}
 
 	bool RetryNight(int32 NightsLost)

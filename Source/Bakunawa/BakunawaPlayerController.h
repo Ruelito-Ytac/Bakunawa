@@ -5,6 +5,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
+#include "Dialogue.h"
 #include "BakunawaPlayerController.generated.h"
 
 class FBakunawaInput;
@@ -28,6 +29,7 @@ public:
 
 	// filled by the pre-processor (game thread)
 	TArray<double> HitPresses;      // FPlatformTime::Seconds() of each hit press
+	Dialogue::FPageInput PageIn;    // this frame's clicks and J / K presses, for turning a story page
 	FVector2D MouseDelta = FVector2D::ZeroVector;
 	bool bWantRelease = false;
 	bool bWantCapture = false;

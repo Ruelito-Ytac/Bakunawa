@@ -46,6 +46,7 @@ public:
 		if (K == EKeys::J || K == EKeys::K)
 		{
 			P->HitPresses.Add(FPlatformTime::Seconds());
+			P->PageIn.Add(Dialogue::EPress::Beat, FPlatformTime::Seconds());   // never turns a page, but blocks a click right after
 		}
 		else if (K == EKeys::Escape)
 		{
@@ -76,8 +77,12 @@ public:
 		if (P->bMenu || P->bAwaitMenu)
 		{
 			P->bMenuClick = true;
+			return false;
 		}
-		else if (P->IsMouseCaptured())
+		// a story page may take this click (Dialogue::FPageInput: not too soon after it opened or after a beat click);
+		// a free mouse is still taken back below, and the frame's hit presses are dropped while a page is up
+		P->PageIn.Add(Dialogue::EPress::Click, FPlatformTime::Seconds());
+		if (P->IsMouseCaptured())
 		{
 			P->HitPresses.Add(FPlatformTime::Seconds());
 		}
@@ -177,6 +182,10 @@ void ABakunawaPlayerController::PlayerTick(float Dt)
 	Super::PlayerTick(Dt);
 	ABakunawaGame* G = Game();
 	bMenu = G && G->Mode == EPlayMode::Menu;
+	// a story page turns on Space / Enter or a click (once per frame, on every path: the presses never carry over)
+	const bool bTurn = G && G->PageUp()
+		&& PageIn.TakeTurn(G->Lines.Shown.T, WasInputKeyJustPressed(EKeys::SpaceBar) || WasInputKeyJustPressed(EKeys::Enter));
+	PageIn.Presses.Reset();
 	if (bMenu)
 	{
 		bWantRestart = bWantCapture = bWantRelease = false;
@@ -248,10 +257,17 @@ void ABakunawaPlayerController::PlayerTick(float Dt)
 	G->UserOffsetMs += 10.0f * OffsetSteps;
 	OffsetSteps = 0;
 	AKid* K = G->Player;
-	if (G->Mode == EPlayMode::Day && G->Day.Step == EStep::Legend
-		&& Story::LegendSkipped(G->Day.StepT, WasInputKeyJustPressed(EKeys::SpaceBar) || WasInputKeyJustPressed(EKeys::Enter), HitPresses.Num() > 0))
+	if (G->PageUp())
 	{
-		G->bSkipPressed = true;   // the legend: Space / Enter after a second; the hit keys never skip it
+		// a story page: the player stands still, nothing is hit; the page turns on a press the guard lets through
+		if (bTurn)
+		{
+			G->TurnPage();
+		}
+		K->MoveInput = FVector2D::ZeroVector;
+		HitPresses.Reset();
+		MouseDelta = FVector2D::ZeroVector;
+		return;
 	}
 	if (G->InputLocked())
 	{

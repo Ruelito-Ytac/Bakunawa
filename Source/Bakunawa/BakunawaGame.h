@@ -10,6 +10,7 @@
 #include "PlayMode.h"
 #include "Rhythm.h"
 #include "Story.h"
+#include "Dialogue.h"
 #include "BakunawaGame.generated.h"
 
 class UTexture2D;
@@ -187,11 +188,18 @@ public:
 	// ---- Chapter 0's day (BakunawaGame_Story.cpp) ----
 	FStory Day;                // the day's step (Mode == Day)
 	FStoryIn DayIn;            // what happened in this step
-	bool bSkipPressed = false; // the legend: Space / Enter (Story::LegendSkipped)
 	bool bNightWon = false;    // THE CALL worked: the ending plays
 	bool bUnlockShown = false; // the unlock card is up; Enter or a click goes to the menu
-	/** Cards and the legend: the player stands still and cannot hit. */
+	/** A story page is up, or a card / the legend / the end of the day: the player stands still and cannot hit. */
 	bool InputLocked() const;
+	/** Lola's lines on screen and still to come (story pages and corner lines), day and night. */
+	Dialogue::FLinePlayer Lines;
+	/** A story page is up: the game waits for the player to turn it. */
+	bool PageUp() const { return Lines.Shown.bPage; }
+	/** The player turned the page (Space / Enter / a click, Dialogue::FPageInput). */
+	void TurnPage();
+	/** Runs nobody watches (sims, headless) turn a page by themselves after its seconds. */
+	bool AutoTurnPages() const;
 	/** Waking a house is allowed now: the match after the eclipse starts; the day only the Wake step's house. */
 	bool WakeAllowed(const FHouse& H) const;
 	FVector BotTarget(const AKid* Kid) const;
@@ -322,7 +330,11 @@ private:
 	void TickNight(float Dt);
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> ShadowSegs;
 	bool bMissSaid = false;
-	TArray<FLine> LineQ;       // Lola's lines still to say in this step
+	/** Plays Lola's lines one tick and hands what is on screen to the HUD (both the day and the night). */
+	void TickLines(float Dt);
+	uint32 ShotPics = 0;       // shot runs: which story pictures were taken (bit = EStoryPic)
+	/** Shot runs: a picture of every story page, once, a second after it opens. */
+	void ShootPages();
 	void BuildStoryProps();
 	void BeginDay();
 	void TickDay(float Dt);
