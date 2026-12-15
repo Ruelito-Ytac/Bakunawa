@@ -54,16 +54,6 @@ ABakunawaHUD::ABakunawaHUD()
 	FontItalic = Italic.Object;
 }
 
-void ABakunawaHUD::BeginPlay()
-{
-	Super::BeginPlay();
-	FString Style;
-	if (FParse::Value(FCommandLine::Get(), TEXT("-LaneStyle="), Style))
-	{
-		UiKit::LaneStyleFrom(Style, LaneStyle);   // shots of each style; an unknown word keeps the setting
-	}
-}
-
 UFont* ABakunawaHUD::FontFor(EFace Face) const
 {
 	UFont* F = Face == EFace::Title ? FontTitle.Get() : Face == EFace::Italic ? FontItalic.Get() : FontBody.Get();
@@ -235,6 +225,10 @@ void ABakunawaHUD::DrawHUD()
 	// the night: the boss bar top centre and IBALIK bottom right (the tracker carries the Gising row)
 	MoonFlash = FMath::Max(0.0f, MoonFlash - Dt / 0.4f);
 	const ABakunawaGame* Game = GameNow();
+	if (Game)
+	{
+		LaneStyle = Game->Prefs.Lane;
+	}
 	if (Game && (Game->Mode == EPlayMode::Night || Game->Mode == EPlayMode::Match))
 	{
 		DrawBoss(W, H, Dt);

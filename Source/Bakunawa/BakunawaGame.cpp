@@ -60,6 +60,7 @@ void ABakunawaGame::BeginPlay()
 		Mode = PlayMode::Resolve(Sim, UrlMode);
 		UE_LOG(LogBakunawa, Display, TEXT("play mode %d (sim '%s', mode '%s')"), int32(Mode), *Sim, *UrlMode);
 	}
+	LoadPrefs();   // the lane style, prompts, timing offset and volume (Settings.h)
 	BuildEnv();
 	BuildWorld();
 	BuildMoon();

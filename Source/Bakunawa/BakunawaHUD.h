@@ -23,8 +23,7 @@ public:
 	/** The HUD's typefaces (UI pass): Cinzel titles and small caps, Nunito text, Nunito italic second lines. */
 	enum class EFace : uint8 { Title, Body, Italic };
 	virtual void DrawHUD() override;
-	virtual void BeginPlay() override;
-	/** The rhythm lane's look (Settings; a -LaneStyle=banig|narra|glass argument overrides it for shots). */
+	/** The rhythm lane's look: the game's Prefs.Lane, read every frame (a -LaneStyle= argument overrides it for shots). */
 	ELaneStyle LaneStyle = ELaneStyle::Banig;
 
 	float Eaten = 0.0f;

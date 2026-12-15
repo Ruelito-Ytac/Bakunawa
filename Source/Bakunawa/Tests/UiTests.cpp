@@ -6,6 +6,8 @@
 #include "Engine/Texture2D.h"
 #include "UiKit.h"
 #include "HudLogic.h"
+#include "HAL/FileManager.h"
+#include "Settings.h"
 #include "Story.h"
 
 #if WITH_AUTOMATION_TESTS
@@ -288,6 +290,48 @@ bool FBakunawaUiTopLayoutTest::RunTest(const FString&)
 		TestTrue(FString::Printf(TEXT("W %.0f: gising under the tracker"), W), L.Gising.Min.Y >= L.Tracker.Max.Y);
 	}
 	TestTrue(TEXT("the boss bar is narrower at 4:3"), HudLogic::TopLayout(1200.0f).Boss.GetSize().X < HudLogic::TopLayout(1600.0f).Boss.GetSize().X);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaUiSettingsFileTest, "Bakunawa.UI.SettingsFile", UiFlags)
+bool FBakunawaUiSettingsFileTest::RunTest(const FString&)
+{
+	using namespace Settings;
+	auto Same = [this](const TCHAR* What, const FSettings& A, const FSettings& B)
+	{
+		TestEqual(FString::Printf(TEXT("%s: lane"), What), int32(A.Lane), int32(B.Lane));
+		TestEqual(FString::Printf(TEXT("%s: prompts"), What), int32(A.Prompts), int32(B.Prompts));
+		TestEqual(FString::Printf(TEXT("%s: offset"), What), A.OffsetMs, B.OffsetMs);
+		TestEqual(FString::Printf(TEXT("%s: volume"), What), A.VolumePct, B.VolumePct);
+	};
+	FSettings Odd;
+	Odd.Lane = ELaneStyle::Glass;
+	Odd.Prompts = EPrompts::Controller;
+	Odd.OffsetMs = -70;
+	Odd.VolumePct = 35;
+	Same(TEXT("round trip"), Parse(Format(Odd)), Odd);
+	Same(TEXT("empty gives the defaults"), Parse(TEXT("")), FSettings());
+	// a file saved by a Windows editor: a BOM (as the UTF-8 bytes read raw), CRLF line ends
+	FSettings Narra;
+	Narra.Lane = ELaneStyle::Narra;
+	Narra.VolumePct = 55;
+	Same(TEXT("BOM + CRLF"), Parse(TEXT("\xEF\xBB\xBFlane=narra\r\nvolume=55\r\n")), Narra);
+	Same(TEXT("BOM as one character"), Parse(FString(TEXT("\uFEFF")) + TEXT("lane=narra\nvolume=55\n")), Narra);
+	// garbage keeps the defaults; the offset is clamped
+	FSettings Clamped;
+	Clamped.OffsetMs = 200;
+	Same(TEXT("garbage"), Parse(TEXT("lane=Z\nvolume=abc\noffset_ms=999\nfoo=1")), Clamped);
+	TestEqual(TEXT("offset -999 clamps"), Parse(TEXT("offset_ms=-999")).OffsetMs, -200);
+	TestEqual(TEXT("offset rounds to 10 ms"), Parse(TEXT("offset_ms=37")).OffsetMs, 40);
+	TestEqual(TEXT("volume clamps"), Parse(TEXT("volume=140")).VolumePct, 100);
+	// a real file in a test slot
+	const FString Slot = TEXT("BakunawaTestSettings");
+	IFileManager::Get().Delete(*FilePath(Slot));
+	Same(TEXT("no file gives the defaults"), Load(Slot), FSettings());
+	Save(Odd, Slot);
+	TestTrue(TEXT("the file is there"), FilePath(Slot).EndsWith(TEXT("SaveGames/BakunawaTestSettings_Settings.txt")) && IFileManager::Get().FileExists(*FilePath(Slot)));
+	Same(TEXT("save then load"), Load(Slot), Odd);
+	IFileManager::Get().Delete(*FilePath(Slot));
 	return true;
 }
 

@@ -15,6 +15,7 @@
 #include "Guide.h"
 #include "Story.h"
 #include "Dialogue.h"
+#include "Settings.h"
 #include "BakunawaGame.generated.h"
 
 class UTexture2D;
@@ -184,6 +185,12 @@ public:
 	double StateT = 0.0;
 	double SinceRise = 0.0;
 	float UserOffsetMs = 0.0f;
+	/** The player's settings (Settings.h): loaded at start (BakunawaGame_Prefs.cpp), saved when they change. */
+	Settings::FSettings Prefs;
+	void LoadPrefs();
+	/** Saves Prefs, with the timing offset taken from UserOffsetMs (rounded to 10 ms, clamped). */
+	void SavePrefs();
+	void ApplyVolume();
 	bool bCamFollow = false;
 	double SwimAt = -1.0;      // checks: -swimat=N flings the player into the sea at N s (shots of a swimmer)
 	FString Sim;               // "", "none", "ok", "good", "story", "menu"

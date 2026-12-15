@@ -254,7 +254,11 @@ void ABakunawaPlayerController::PlayerTick(float Dt)
 		MouseDelta = FVector2D::ZeroVector;
 		return;
 	}
-	G->UserOffsetMs += 10.0f * OffsetSteps;
+	if (OffsetSteps != 0)
+	{
+		G->UserOffsetMs += 10.0f * OffsetSteps;
+		G->SavePrefs();   // the [ ] keys save the offset (clamped to +-200 ms)
+	}
 	OffsetSteps = 0;
 	AKid* K = G->Player;
 	if (G->PageUp())
