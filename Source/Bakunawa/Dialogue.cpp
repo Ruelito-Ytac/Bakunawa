@@ -107,6 +107,8 @@ namespace Dialogue
 		}
 		L.Text = FBox2D(FVector2D(TextX, Y0 + PAGE_PAD), FVector2D(X1 - ARROW_ROOM, Y1 - PAGE_PAD));
 		L.Arrow = Box(X1 - 56.0f, Y1 - 52.0f, 36.0f, 36.0f);
+		// right of the text column (it ends ARROW_ROOM before X1), over the arrow
+		L.Counter = Box(X1 - ARROW_ROOM + 4.0f, Y1 - 80.0f, ARROW_ROOM - 12.0f, 24.0f);
 		return L;
 	}
 

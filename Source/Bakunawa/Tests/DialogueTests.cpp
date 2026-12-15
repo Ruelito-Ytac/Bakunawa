@@ -156,6 +156,10 @@ bool FBakunawaDialogueLayout::RunTest(const FString&)
 			TestTrue(N + TEXT(": arrow in the box"), L.Box.IsInside(L.Arrow));
 			TestTrue(N + TEXT(": text in the box"), L.Box.IsInside(L.Text.Min) && L.Box.IsInside(L.Text.Max));
 			TestFalse(N + TEXT(": text clear of the arrow"), Overlaps(L.Text, L.Arrow));
+			// the legend's "n / 6" sits in the arrow's column, over it: never on a long last line of text
+			TestTrue(N + TEXT(": page counter in the box"), L.Box.IsInside(L.Counter));
+			TestFalse(N + TEXT(": text clear of the page counter"), Overlaps(L.Text, L.Counter));
+			TestFalse(N + TEXT(": page counter clear of the arrow"), Overlaps(L.Counter, L.Arrow));
 			if (bNarrator)
 			{
 				TestFalse(N + TEXT(": no portrait"), L.Portrait.bIsValid);

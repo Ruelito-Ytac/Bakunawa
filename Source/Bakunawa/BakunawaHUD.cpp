@@ -531,6 +531,27 @@ namespace
 	}
 }
 
+void ABakunawaHUD::Gradient(float X, float Y, float W, float H, const FLinearColor& C0, const FLinearColor& C1, bool bVertical)
+{
+	// two vertex-coloured triangles: a smooth ramp (stacked rects left seams where they overlapped)
+	const FVector2D P00 = FVector2D(X, Y) * Ui, P10 = FVector2D(X + W, Y) * Ui, P01 = FVector2D(X, Y + H) * Ui, P11 = FVector2D(X + W, Y + H) * Ui;
+	const FLinearColor C00 = C0, C10 = bVertical ? C0 : C1, C01 = bVertical ? C1 : C0, C11 = C1;
+	TArray<FCanvasUVTri> Tris;
+	FCanvasUVTri T0;
+	T0.V0_Pos = P00; T0.V0_Color = C00;
+	T0.V1_Pos = P10; T0.V1_Color = C10;
+	T0.V2_Pos = P11; T0.V2_Color = C11;
+	FCanvasUVTri T1;
+	T1.V0_Pos = P00; T1.V0_Color = C00;
+	T1.V1_Pos = P11; T1.V1_Color = C11;
+	T1.V2_Pos = P01; T1.V2_Color = C01;
+	Tris.Add(T0);
+	Tris.Add(T1);
+	FCanvasTriangleItem Item(Tris, GWhiteTexture);
+	Item.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Item);
+}
+
 UTexture2D* ABakunawaHUD::StoryTexture(const FString& Path)
 {
 	if (Path.IsEmpty())
@@ -585,15 +606,10 @@ void ABakunawaHUD::DrawPage(float W, float H)
 	Picture(StoryTexture(Story::PicPath(Ln.Pic)), Fit.Dest, Fit.UV0, Fit.UV1, PicA);
 	if (Fit.Dest.Min.X > 0.5)
 	{
-		constexpr int32 N = 24;
 		constexpr float FadeW = 120.0f;
 		const float L = float(Fit.Dest.Min.X), R = float(Fit.Dest.Max.X);
-		for (int32 I = 0; I < N; ++I)
-		{
-			const float Aa = PicA * (1.0f - float(I) / N);
-			Rect(L + I * FadeW / N, 0, FadeW / N + 0.5f, H, WithA(NIGHT, Aa));
-			Rect(R - (I + 1) * FadeW / N, 0, FadeW / N + 0.5f, H, WithA(NIGHT, Aa));
-		}
+		Gradient(L, 0, FadeW, H, WithA(NIGHT, PicA), WithA(NIGHT, 0.0f), false);
+		Gradient(R - FadeW, 0, FadeW, H, WithA(NIGHT, 0.0f), WithA(NIGHT, PicA), false);
 	}
 	// the words, wrapped to the text column; the box grows to fit them
 	const bool bNarrator = Ln.Face == ELolaFace::None;
@@ -603,15 +619,16 @@ void ABakunawaHUD::DrawPage(float W, float H)
 	const Dialogue::FPageLayout L = Dialogue::PageLayout(W, H, Dialogue::LinesHeight(Tl.Num(), Dialogue::PAGE_TL, En.Num(), Dialogue::PAGE_EN), bNarrator);
 	// a soft dark band behind the box keeps the picture from fighting the words
 	{
-		constexpr int32 N = 12;
 		const float Y0 = float(L.Box.Min.Y) - 140.0f;
-		const float Bh = (H - Y0) / N;
-		for (int32 I = 0; I < N; ++I)
-		{
-			Rect(0, Y0 + I * Bh, W, Bh + 0.5f, WithA(NIGHT, A * 0.5f * float(I + 1) / N));
-		}
+		Gradient(0, Y0, W, H - Y0, WithA(NIGHT, 0.0f), WithA(NIGHT, 0.5f * A), true);
 	}
-	// the header: a card's word and its English, or the legend's title
+	// the header: a card's word and its English, or the legend's title, on a soft dark fade down from the top edge
+	const bool bLegend = Story::LegendPage(Ln.Pic) > 0;
+	if (bNarrator || bLegend)
+	{
+		const float Fh = bNarrator ? 300.0f : 100.0f;
+		Gradient(0, 0, W, Fh, WithA(NIGHT, (bNarrator ? 0.7f : 0.6f) * A), WithA(NIGHT, 0.0f), true);
+	}
 	if (bNarrator)
 	{
 		const EStep S = Story::CardStep(Ln.Pic);
@@ -621,7 +638,7 @@ void ABakunawaHUD::DrawPage(float W, float H)
 		Rect(W * 0.5f - 110.0f, 150.0f, 220.0f, 2.0f, FLinearColor(1.0f, 0.8f, 0.35f, 0.8f * A));
 		Text(Small ? Small : TEXT(""), 0, 162, W, 28, FLinearColor(0.92f, 0.92f, 0.95f), EAlign::Center, A);
 	}
-	else if (Story::LegendPage(Ln.Pic) > 0)
+	else if (bLegend)
 	{
 		Text(TEXT("Ang Alamat ng Bakunawa · The Legend of the Bakunawa"), 0, 22, W, 20, FLinearColor(1.0f, 0.93f, 0.8f), EAlign::Center, A);
 	}
@@ -653,8 +670,8 @@ void ABakunawaHUD::DrawPage(float W, float H)
 		const int32 Page = Story::LegendPage(Ln.Pic);
 		if (Page > 0)
 		{
-			Text(FString::Printf(TEXT("%d / %d"), Page, Story::LEGEND_PAGES), float(L.Arrow.Min.X) - 110.0f, float(L.Arrow.Min.Y) + 7.0f,
-				100.0f, 18, INK_EN, EAlign::Right, Aa, false);
+			Text(FString::Printf(TEXT("%d / %d"), Page, Story::LEGEND_PAGES), float(L.Counter.Min.X), float(L.Counter.Min.Y) + 2.0f,
+				float(L.Counter.GetSize().X), 17, INK_EN, EAlign::Center, Aa, false);
 		}
 	}
 }

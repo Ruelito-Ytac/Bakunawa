@@ -89,6 +89,8 @@ private:
 	void DrawPage(float W, float H);
 	/** A corner line: a small cream box with Lola's face, above the rhythm lane. */
 	void DrawCorner(float W, float H);
+	/** A smooth colour ramp over a rect (design units): C0 at the top (left), C1 at the bottom (right). */
+	void Gradient(float X, float Y, float W, float H, const FLinearColor& C0, const FLinearColor& C1, bool bVertical);
 	/** A story texture by path, loaded once (a missing one is remembered as null). */
 	UTexture2D* StoryTexture(const FString& Path);
 	UPROPERTY() TMap<FString, TObjectPtr<UTexture2D>> StoryTex;

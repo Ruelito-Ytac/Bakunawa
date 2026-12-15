@@ -17,7 +17,7 @@ namespace Dialogue
 	constexpr float LANE_W = 560.0f, LANE_H = 64.0f, LANE_UP = 120.0f;   // the lane's centre is at y H - LANE_UP
 
 	// ---- text sizes (Godot px, like ABakunawaHUD::Text) ----
-	constexpr float PAGE_TL = 30.0f, PAGE_EN = 22.0f, CORNER_TL = 24.0f, CORNER_EN = 18.0f, LINE_H = 1.3f;
+	constexpr float PAGE_TL = 34.0f, PAGE_EN = 25.0f, CORNER_TL = 24.0f, CORNER_EN = 18.0f, LINE_H = 1.3f;
 
 	// ---- the pictures ----
 	constexpr float PIC_ASPECT = 1.5f;                                    // the scenes are 1536x1024
@@ -57,6 +57,7 @@ namespace Dialogue
 	struct FPageLayout
 	{
 		FBox2D Box = FBox2D(ForceInit), Text = FBox2D(ForceInit), Portrait = FBox2D(ForceInit), Ribbon = FBox2D(ForceInit), Arrow = FBox2D(ForceInit);
+		FBox2D Counter = FBox2D(ForceInit);   // the legend's "n / 6", over the arrow
 		FVector2D PortraitUV1 = FVector2D(1.0f, PORTRAIT_V);
 	};
 	FPageLayout PageLayout(float W, float H, float TextH, bool bNarrator);
