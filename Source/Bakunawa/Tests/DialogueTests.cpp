@@ -1,0 +1,244 @@
+// The storybook dialogue (plan docs/superpowers/plans/2026-12-15-story-dialogue.md): the page and corner layout, the
+// picture's fit, the page-turn guard, the word wrap and the line player.
+#include "Misc/AutomationTest.h"
+#include "Dialogue.h"
+#include "Story.h"
+
+#if WITH_AUTOMATION_TESTS
+
+static constexpr EAutomationTestFlags DialogueFlags =
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter;
+
+namespace
+{
+	constexpr float DH = 900.0f;
+	// 16:9, 4:3, 2:1, 21:9 and a browser snapped to half a 16:9 screen (8:9)
+	const float WIDTHS[] = { 1600.0f, 1200.0f, 1800.0f, 2100.0f, 800.0f };
+
+	bool Inside(const FBox2D& B, float W, float H)
+	{
+		return B.bIsValid && B.Min.X >= -0.01f && B.Min.Y >= -0.01f && B.Max.X <= W + 0.01f && B.Max.Y <= H + 0.01f;
+	}
+
+	bool Overlaps(const FBox2D& A, const FBox2D& B)
+	{
+		return A.Min.X < B.Max.X && B.Min.X < A.Max.X && A.Min.Y < B.Max.Y && B.Min.Y < A.Max.Y;
+	}
+
+	float RoughHeight(const FLine& L, float TextW, float TlSize, float EnSize)
+	{
+		auto M = [](float Size) { return [Size](const FString& S) { return Dialogue::RoughWidth(S, Size); }; };
+		const int32 NTl = Dialogue::Wrap(L.Tl, TextW, M(TlSize)).Num();
+		const int32 NEn = Dialogue::Wrap(L.En, TextW, M(EnSize)).Num();
+		return Dialogue::LinesHeight(NTl, TlSize, NEn, EnSize);
+	}
+
+	TArray<FLine> EveryLine()
+	{
+		TArray<FLine> All;
+		for (int32 S = 0; S < int32(EStep::Done); ++S)
+		{
+			All.Append(Story::Lines(EStep(S)).GetData(), Story::Lines(EStep(S)).Num());
+		}
+		for (int32 T = 0; T < int32(ETip::Count); ++T)
+		{
+			All.Add(Story::Tip(ETip(T)));
+		}
+		All.Add(Story::MissLine());
+		All.Add(Story::NightLine(ETip::Rise, 1));
+		return All;
+	}
+}
+
+// A page turns on Space / Enter once its arrow shows (0.8 s), on a click only after a quiet gap with no click or
+// J / K (so a player clicking on the drum's beat never turns one), and never on J / K.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaDialoguePageTurn, "Bakunawa.Dialogue.PageTurn", DialogueFlags)
+bool FBakunawaDialoguePageTurn::RunTest(const FString&)
+{
+	using Dialogue::EPress;
+	TestFalse(TEXT("Space before the arrow"), Dialogue::TurnsPage(EPress::Key, 0.79f, 1.0e9f));
+	TestTrue(TEXT("Space once the arrow shows, whatever came before"), Dialogue::TurnsPage(EPress::Key, 0.8f, 0.0f));
+	TestFalse(TEXT("a click before the arrow"), Dialogue::TurnsPage(EPress::Click, 0.5f, 1.0e9f));
+	TestTrue(TEXT("a lone click after the arrow"), Dialogue::TurnsPage(EPress::Click, 0.9f, 1.0e9f));
+	TestFalse(TEXT("a click on the beat"), Dialogue::TurnsPage(EPress::Click, 2.0f, 0.625f));
+	TestFalse(TEXT("J / K never"), Dialogue::TurnsPage(EPress::Beat, 5.0f, 1.0e9f));
+
+	// 96 BPM: the 4th pull's click opens the legend on the same frame, and the player keeps clicking on every beat
+	Dialogue::FPageInput In;
+	const double Open = 100.0;
+	double T = Open;
+	bool bAny = false;
+	for (; T <= Open + 10.0; T += 0.625)
+	{
+		In.Add(EPress::Click, T);
+		bAny |= In.TakeTurn(float(T - Open), false);
+	}
+	TestFalse(TEXT("clicks on the beat never turn the page"), bAny);
+	const double Last = T - 0.625;
+	In.Add(EPress::Click, Last + 0.9);
+	TestTrue(TEXT("one click after a pause does"), In.TakeTurn(float(Last + 0.9 - Open), false));
+
+	Dialogue::FPageInput Mix;
+	Mix.Add(EPress::Beat, 10.0);
+	TestFalse(TEXT("a K press does not turn"), Mix.TakeTurn(5.0f, false));
+	Mix.Add(EPress::Click, 10.5);
+	TestFalse(TEXT("a click 0.5 s after a K press does not turn"), Mix.TakeTurn(5.5f, false));
+	Mix.Add(EPress::Click, 12.0);
+	TestEqual(TEXT("presses wait for the frame"), Mix.Presses.Num(), 1);
+	TestTrue(TEXT("a click after a quiet 1.5 s does"), Mix.TakeTurn(7.0f, false));
+	TestEqual(TEXT("taking the turn empties the presses"), Mix.Presses.Num(), 0);
+	TestTrue(TEXT("Space turns it with no press at all"), Mix.TakeTurn(7.0f, true));
+	TestFalse(TEXT("nothing pressed: no turn"), Mix.TakeTurn(7.0f, false));
+	return true;
+}
+
+// The picture covers the screen, but the middle 16:9 band (the moons, the serpent's arc, the faces) is never cropped:
+// wider windows show the band's full height and leave dark strips at the sides.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaDialogueFit, "Bakunawa.Dialogue.Fit", DialogueFlags)
+bool FBakunawaDialogueFit::RunTest(const FString&)
+{
+	TestEqual(TEXT("the band of a 3:2 picture"), Dialogue::BAND_V0, 0.078125f);
+	for (float W : WIDTHS)
+	{
+		const FString Name = FString::Printf(TEXT("W %.0f"), W);
+		const Dialogue::FFit F = Dialogue::FitPicture(W, DH);
+		TestTrue(Name + TEXT(": the band's top is shown"), F.UV0.Y <= Dialogue::BAND_V0 + 1e-4f);
+		TestTrue(Name + TEXT(": the band's bottom is shown"), F.UV1.Y >= 1.0f - Dialogue::BAND_V0 - 1e-4f);
+		TestTrue(Name + TEXT(": drawn on screen"), Inside(F.Dest, W, DH));
+		TestTrue(Name + TEXT(": UVs in the picture"), F.UV0.X >= 0.0f && F.UV0.Y >= 0.0f && F.UV1.X <= 1.0f && F.UV1.Y <= 1.0f
+			&& F.UV0.X < F.UV1.X && F.UV0.Y < F.UV1.Y);
+		// the picture is never stretched: the UV window has the drawn box's aspect
+		const FVector2D Size = F.Dest.GetSize();
+		const float UvAspect = float((F.UV1.X - F.UV0.X) * Dialogue::PIC_ASPECT / (F.UV1.Y - F.UV0.Y));
+		TestTrue(Name + TEXT(": not stretched"), FMath::IsNearlyEqual(UvAspect, float(Size.X / Size.Y), 1e-3f));
+		if (W / DH <= 16.0f / 9.0f + 1e-4f)
+		{
+			TestTrue(Name + TEXT(": covers the screen"), F.Dest.Min.Equals(FVector2D::ZeroVector, 0.01) && F.Dest.Max.Equals(FVector2D(W, DH), 0.01));
+		}
+		else
+		{
+			TestTrue(Name + TEXT(": the band fills the height"), FMath::IsNearlyEqual(float(Size.Y), DH, 0.01f));
+			TestTrue(Name + TEXT(": 16:9 wide"), FMath::IsNearlyEqual(float(Size.X), DH * 16.0f / 9.0f, 0.01f));
+			TestTrue(Name + TEXT(": centred"), FMath::IsNearlyEqual(float(F.Dest.Min.X), W - float(F.Dest.Max.X), 0.01f));
+			TestTrue(Name + TEXT(": the whole width"), F.UV0.X == 0.0f && F.UV1.X == 1.0f);
+		}
+	}
+	const Dialogue::FFit F43 = Dialogue::FitPicture(1200.0f, DH);
+	TestTrue(TEXT("4:3 crops the sides evenly"), FMath::IsNearlyEqual(float(F43.UV0.X), float(1.0 - F43.UV1.X), 1e-5f) && F43.UV0.X > 0.0f);
+	TestTrue(TEXT("4:3 keeps the whole height"), F43.UV0.Y == 0.0f && F43.UV1.Y == 1.0f);
+	return true;
+}
+
+// The page and the corner box stay on screen at every aspect; the corner box never covers the rhythm lane, the judge
+// word, the click prompt or the objective; every line of the game fits its box once wrapped.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaDialogueLayout, "Bakunawa.Dialogue.Layout", DialogueFlags)
+bool FBakunawaDialogueLayout::RunTest(const FString&)
+{
+	const TArray<FLine> All = EveryLine();
+	for (float W : WIDTHS)
+	{
+		const FString Name = FString::Printf(TEXT("W %.0f"), W);
+		for (bool bNarrator : { false, true })
+		{
+			const FString N = Name + (bNarrator ? TEXT(" narrator") : TEXT(" Lola"));
+			const Dialogue::FPageLayout L = Dialogue::PageLayout(W, DH, 0.0f, bNarrator);
+			TestTrue(N + TEXT(": box on screen"), Inside(L.Box, W, DH));
+			TestTrue(N + TEXT(": text on screen"), Inside(L.Text, W, DH));
+			TestTrue(N + TEXT(": arrow on screen"), Inside(L.Arrow, W, DH));
+			TestTrue(N + TEXT(": arrow in the box"), L.Box.IsInside(L.Arrow));
+			TestTrue(N + TEXT(": text in the box"), L.Box.IsInside(L.Text.Min) && L.Box.IsInside(L.Text.Max));
+			TestFalse(N + TEXT(": text clear of the arrow"), Overlaps(L.Text, L.Arrow));
+			if (bNarrator)
+			{
+				TestFalse(N + TEXT(": no portrait"), L.Portrait.bIsValid);
+				TestFalse(N + TEXT(": no ribbon"), L.Ribbon.bIsValid);
+				TestTrue(N + TEXT(": wide text"), L.Text.GetSize().X >= 380.0f);
+				continue;
+			}
+			TestTrue(N + TEXT(": ribbon on screen"), Inside(L.Ribbon, W, DH));
+			TestTrue(N + TEXT(": ribbon on the box's top edge"), L.Ribbon.Min.Y < L.Box.Min.Y && L.Box.Min.Y < L.Ribbon.Max.Y);
+			TestTrue(N + TEXT(": portrait's top and left on screen"), L.Portrait.bIsValid && L.Portrait.Min.X >= 0.0f && L.Portrait.Min.Y >= 0.0f);
+			TestTrue(N + TEXT(": portrait reaches the bottom"), L.Portrait.Max.Y >= DH - 0.01f);
+			const float Ph = float(L.Portrait.GetSize().Y);
+			TestTrue(N + TEXT(": portrait never below 300"), Ph >= 300.0f - 0.01f);
+			if (W >= 1200.0f)
+			{
+				TestTrue(N + TEXT(": portrait 600 high"), FMath::IsNearlyEqual(Ph, 600.0f, 0.01f));
+			}
+			TestFalse(N + TEXT(": text clear of the portrait"), Overlaps(L.Text, L.Portrait));
+			const float Tw = float(L.Text.GetSize().X);
+			const float WantTw = W >= 1600.0f ? 820.0f : W >= 1200.0f ? 500.0f : 380.0f;
+			TestTrue(FString::Printf(TEXT("%s: text %.0f wide >= %.0f"), *N, Tw, WantTw), Tw >= WantTw);
+		}
+		const Dialogue::FCornerLayout C = Dialogue::CornerLayout(W, DH, 0.0f);
+		TestTrue(Name + TEXT(": corner box on screen"), Inside(C.Box, W, DH));
+		TestTrue(Name + TEXT(": corner box ends by y 700"), C.Box.Max.Y <= 700.0f + 0.01f);
+		TestTrue(Name + TEXT(": face in the box"), C.Box.IsInside(C.Face.Min) && C.Box.IsInside(C.Face.Max));
+		TestFalse(Name + TEXT(": text clear of the face"), Overlaps(C.Text, C.Face));
+		const TArray<FBox2D> Keep = Dialogue::HudKeepOut(W, DH);
+		TestEqual(Name + TEXT(": lane, judge, prompt, objective"), Keep.Num(), 4);
+		for (const FBox2D& K : Keep)
+		{
+			TestFalse(Name + TEXT(": corner box clear of the HUD"), Overlaps(C.Box, K));
+		}
+
+		// every line, wrapped: the box grows upward and still fits
+		for (const FLine& Ln : All)
+		{
+			const FString LName = FString::Printf(TEXT("%s '%s'"), *Name, Ln.En);
+			if (Ln.Kind == ELineKind::Corner)
+			{
+				const float Th = RoughHeight(Ln, float(C.Text.GetSize().X), Dialogue::CORNER_TL, Dialogue::CORNER_EN);
+				const Dialogue::FCornerLayout G = Dialogue::CornerLayout(W, DH, Th);
+				TestTrue(LName + TEXT(": the text fits its corner box"), G.Text.GetSize().Y >= Th - 0.01f && G.Box.IsInside(G.Text.Min) && G.Box.IsInside(G.Text.Max));
+				TestTrue(LName + TEXT(": grown corner box on screen"), Inside(G.Box, W, DH));
+				for (const FBox2D& K : Keep)
+				{
+					TestFalse(LName + TEXT(": grown corner box clear of the HUD"), Overlaps(G.Box, K));
+				}
+			}
+			else
+			{
+				const bool bNarrator = Ln.Face == ELolaFace::None;
+				const Dialogue::FPageLayout P0 = Dialogue::PageLayout(W, DH, 0.0f, bNarrator);
+				const float Th = RoughHeight(Ln, float(P0.Text.GetSize().X), Dialogue::PAGE_TL, Dialogue::PAGE_EN);
+				const Dialogue::FPageLayout G = Dialogue::PageLayout(W, DH, Th, bNarrator);
+				TestTrue(LName + TEXT(": the text fits its page box"), G.Text.GetSize().Y >= Th - 0.01f && G.Box.IsInside(G.Text.Min) && G.Box.IsInside(G.Text.Max));
+				TestTrue(LName + TEXT(": the page box stays in the lower half"), Inside(G.Box, W, DH) && G.Box.Min.Y >= DH * 0.5f);
+			}
+		}
+	}
+	return true;
+}
+
+// Greedy word wrap at spaces; a word too long for the line gets a line of its own.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaDialogueWrap, "Bakunawa.Dialogue.Wrap", DialogueFlags)
+bool FBakunawaDialogueWrap::RunTest(const FString&)
+{
+	auto Ten = [](const FString& S) { return 10.0f * S.Len(); };
+	const TArray<FString> A = Dialogue::Wrap(TEXT("aa bb cc"), 50.0f, Ten);
+	TestEqual(TEXT("two lines"), A.Num(), 2);
+	if (A.Num() == 2)
+	{
+		TestEqual(TEXT("first line"), A[0], FString(TEXT("aa bb")));
+		TestEqual(TEXT("second line"), A[1], FString(TEXT("cc")));
+	}
+	const TArray<FString> B = Dialogue::Wrap(TEXT("aaaaaaaaaa"), 50.0f, Ten);
+	TestTrue(TEXT("a long word stays whole"), B.Num() == 1 && B[0] == TEXT("aaaaaaaaaa"));
+	TestEqual(TEXT("nothing to wrap"), Dialogue::Wrap(TEXT(""), 50.0f, Ten).Num(), 0);
+	const FString Long = TEXT("Nagulat ang ahas at iniluwa ang buwan. Iyan ang buwan natin.");
+	const TArray<FString> C = Dialogue::Wrap(Long, 120.0f, Ten);
+	TestTrue(TEXT("several lines"), C.Num() > 3);
+	for (const FString& L : C)
+	{
+		TestFalse(TEXT("no leading space"), L.StartsWith(TEXT(" ")));
+		TestFalse(TEXT("no trailing space"), L.EndsWith(TEXT(" ")));
+		TestTrue(TEXT("fits, or is one word"), Ten(L) <= 120.0f || !L.Contains(TEXT(" ")));
+	}
+	TestEqual(TEXT("no word lost"), FString::Join(C, TEXT(" ")), Long);
+	TestTrue(TEXT("rough width grows with size"), Dialogue::RoughWidth(TEXT("abc"), 20.0f) > Dialogue::RoughWidth(TEXT("abc"), 10.0f));
+	TestEqual(TEXT("lines height"), Dialogue::LinesHeight(2, 10.0f, 1, 20.0f), 2 * 10.0f * Dialogue::LINE_H + 6.0f + 20.0f * Dialogue::LINE_H);
+	return true;
+}
+
+#endif
