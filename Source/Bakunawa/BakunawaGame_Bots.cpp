@@ -111,7 +111,9 @@ FPlan ABakunawaGame::ChoosePlan(AKid* K)
 		return { EPlanType::House, BestH, nullptr, Houses[BestH].Door + Side };
 	}
 	// 4. everyone's awake: bang on the shore
-	return { EPlanType::Idle, -1, nullptr, FVector(K->Slot.X * 5.0, 0, 3.2) };
+	// 4. nothing to wake: ring the bell. Each kid its own spot around it, clear of the frame's posts (along X)
+	const int32 I = FMath::Max(0, Kids.IndexOfByKey(K));
+	return { EPlanType::Idle, -1, nullptr, Tune::BELL_POS + FVector(I % 2 == 0 ? -0.8 : 0.8, 0, I < 2 ? 1.6 : -1.6) };
 }
 
 void ABakunawaGame::BotQuickActions(float Dt)

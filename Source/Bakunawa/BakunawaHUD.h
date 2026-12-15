@@ -33,7 +33,6 @@ public:
 	bool bEnded = false;
 
 	void Judge(const FString& Text, const FLinearColor& Col);
-	void Sabay(int32 Count, bool bWithYou);
 	void Banner(const FString& Text, const FLinearColor& Col, float Dur = 3.2f);
 	/** Short centre pop, e.g. "GISING! +2". */
 	void Pop(const FString& Text, const FLinearColor& Col);
@@ -65,9 +64,7 @@ public:
 
 private:
 	struct FTimedText { FString Text; FLinearColor Color = FLinearColor::White; float T = 0.0f; };
-	FTimedText JudgeT, SabayT, BannerT, PopT;
-	FString SabaySub;
-	float SabayScale = 1.0f;
+	FTimedText JudgeT, BannerT, PopT;
 	FString EndTitle, EndBody;
 	double LastDraw = -1.0;
 

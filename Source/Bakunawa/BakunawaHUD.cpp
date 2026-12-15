@@ -29,19 +29,6 @@ void ABakunawaHUD::Judge(const FString& S, const FLinearColor& Col) { JudgeT = {
 void ABakunawaHUD::Banner(const FString& S, const FLinearColor& Col, float Dur) { BannerT = { S, Col, Dur }; }
 void ABakunawaHUD::Pop(const FString& S, const FLinearColor& Col) { PopT = { S, Col, 1.4f }; }
 
-void ABakunawaHUD::Sabay(int32 Count, bool bWithYou)
-{
-	FLinearColor C = Count >= 4 ? FLinearColor(1.0f, 0.85f, 0.3f) : FLinearColor(0.95f, 0.95f, 0.8f);
-	if (!bWithYou)
-	{
-		C = C * 0.65f;   // Godot darkened(0.35)
-		C.A = 1.0f;
-	}
-	SabayT = { FString::Printf(TEXT("SABAY ×%d!"), Count), C, 0.9f };
-	SabayScale = Count >= 4 ? 1.25f : 1.0f;
-	SabaySub = Count >= 4 ? TEXT("Ibalik ang buwan!") : TEXT("");
-}
-
 void ABakunawaHUD::ShowEnd(const FString& Title, const FString& Body)
 {
 	EndTitle = Title;
@@ -146,7 +133,6 @@ void ABakunawaHUD::DrawHUD()
 
 	BeatFlash = MoveToward(BeatFlash, 0.0f, Dt * 4.0f);
 	JudgeT.T = FMath::Max(0.0f, JudgeT.T - Dt);
-	SabayT.T = FMath::Max(0.0f, SabayT.T - Dt);
 	BannerT.T = FMath::Max(0.0f, BannerT.T - Dt);
 	PopT.T = FMath::Max(0.0f, PopT.T - Dt);
 
@@ -184,11 +170,8 @@ void ABakunawaHUD::DrawHUD()
 		return;
 	}
 
-	// judge left of the beat ring, SABAY right of it: the centre stays clear for your kid
+	// the judge word left of the beat ring: the centre stays clear for your kid
 	Text(JudgeT.Text, 0, H - 142, W * 0.5f - 120, 30, JudgeT.Color, EAlign::Right, FMath::Clamp(JudgeT.T / 0.3f, 0.0f, 1.0f));
-	const float Sa = FMath::Clamp(SabayT.T / 0.35f, 0.0f, 1.0f);
-	Text(SabayT.Text, W * 0.5f + 120, H - 175, W * 0.5f - 120, 50 * SabayScale, SabayT.Color, EAlign::Left, Sa);
-	Text(SabaySub, W * 0.5f + 124, H - 112, W * 0.5f - 124, 24, FLinearColor(1.0f, 0.8f, 0.4f), EAlign::Left, Sa);
 	Text(BannerT.Text, 0, 150, W, 28, BannerT.Color, EAlign::Center, FMath::Clamp(BannerT.T / 0.6f, 0.0f, 1.0f));
 	Text(PopT.Text, 0, 196, W, 34, PopT.Color, EAlign::Center, FMath::Clamp(PopT.T / 0.4f, 0.0f, 1.0f));
 	Text(Prompt, 0, H - 40, W, 22, FLinearColor::White, EAlign::Center);

@@ -8,6 +8,7 @@
 #include "BeatClock.h"
 #include "DayLook.h"
 #include "PlayMode.h"
+#include "Rhythm.h"
 #include "Story.h"
 #include "BakunawaGame.generated.h"
 
@@ -66,8 +67,6 @@ struct FHouse
 	int32 Zzz = -1;            // label index
 	UStaticMeshComponent* Mark = nullptr;
 	TArray<int32> Fam;         // villager indices
-	int32 LastBeat = -99;
-	AKid* LastKid = nullptr;
 };
 
 struct FVillager
@@ -176,6 +175,9 @@ public:
 	/** Time of the player's press (seconds on Clock) from a real-time timestamp. */
 	double PlayerHitTime(double PressSeconds) const;
 	bool BotsShouldHit(AKid* Kid) const;
+	/** The rhythm spot a kid stands in (the bell, a door that can be woken now, THE CALL, a Chapter 0 lesson): a click
+	 *  bangs only there. */
+	Rhythm::ESpot SpotOf(const AKid* Kid) const;
 
 	// ---- Chapter 0's day (BakunawaGame_Story.cpp) ----
 	FStory Day;                // the day's step (Mode == Day)

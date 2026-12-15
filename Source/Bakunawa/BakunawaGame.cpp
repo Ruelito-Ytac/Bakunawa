@@ -222,7 +222,10 @@ void ABakunawaGame::KidAction(AKid* Kid, double T)
 	}
 	if (Mode == EPlayMode::Day && Kid != Player)
 	{
-		KidHit(Kid, T);   // the day's tasks are yours: friends only bang their pots
+		if (SpotOf(Kid) != Rhythm::ESpot::None)
+		{
+			KidHit(Kid, T);   // the day's tasks are yours: friends only bang their pots
+		}
 		return;
 	}
 	if (AKid* Sw = SwimmerNear(Kid))
@@ -236,7 +239,29 @@ void ABakunawaGame::KidAction(AKid* Kid, double T)
 		Relight(Tc, Kid);
 		return;
 	}
-	KidHit(Kid, T);
+	// away from the bell, a door that can be woken, THE CALL and the lessons a click does nothing: no hit, no MISS
+	if (SpotOf(Kid) != Rhythm::ESpot::None)
+	{
+		KidHit(Kid, T);
+	}
+}
+
+Rhythm::ESpot ABakunawaGame::SpotOf(const AKid* Kid) const
+{
+	Rhythm::FSpotIn In;
+	In.KidG = Kid->GPos();
+	In.bDry = Kid->SwimT < 0.0f;
+	In.bCall = Mode != EPlayMode::Day && State == EMatchState::Call;
+	In.bLesson = Mode == EPlayMode::Day && (Day.Step == EStep::DrumAlong
+		|| (Day.Step == EStep::PullBangka && FlatDist(In.KidG, BangkaG()) <= Story::PULL_R));
+	for (const FHouse& H : Houses)
+	{
+		if (H.State != EHouseState::Awake && WakeAllowed(H))
+		{
+			In.WakeDoors.Add(H.Door);
+		}
+	}
+	return Rhythm::Spot(In);
 }
 
 void ABakunawaGame::KidHit(AKid* Kid, double T)
@@ -286,16 +311,9 @@ void ABakunawaGame::KidHit(AKid* Kid, double T)
 	Hits.Add({ Kid, (bAtBell ? Tune::BELL_STRENGTH : Tune::POT_STRENGTH) * J.Quality });
 	// waking: bang at a sleeping house's door (once the eclipse has started)
 	FHouse* House = HouseNear(Kid->GPos());
-	if (House && WakeAllowed(*House))
+	if (House)
 	{
-		float Add = J.Quality;
-		if (House->LastBeat == N && House->LastKid != Kid)
-		{
-			Add += 0.5f;   // SABAY at the door wakes faster
-		}
-		House->LastBeat = N;
-		House->LastKid = Kid;
-		AddWake(*House, Add, Kid);
+		AddWake(*House, J.Quality, Kid);
 	}
 	if (bAtBell)
 	{
@@ -403,7 +421,7 @@ FHouse* ABakunawaGame::HouseNear(const FVector& P)
 	float Bd = Tune::WAKE_R;
 	for (FHouse& H : Houses)
 	{
-		if (H.State == EHouseState::Awake)
+		if (H.State == EHouseState::Awake || !WakeAllowed(H))
 		{
 			continue;
 		}
@@ -419,19 +437,7 @@ FHouse* ABakunawaGame::HouseNear(const FVector& P)
 
 bool ABakunawaGame::AtBell(const AKid* Kid) const
 {
-	const float D = FlatDist(Kid->GPos(), Tune::BELL_POS);
-	if (D > 2.6f)
-	{
-		return false;
-	}
-	for (const AKid* Other : Kids)
-	{
-		if (Other != Kid && Other->SwimT < 0.0f && FlatDist(Other->GPos(), Tune::BELL_POS) < D)
-		{
-			return false;
-		}
-	}
-	return true;
+	return Rhythm::AtBell(Kid->GPos(), Kid->SwimT < 0.0f);   // everyone in reach rings it
 }
 
 AKid* ABakunawaGame::SwimmerNear(const AKid* Kid) const
@@ -563,14 +569,14 @@ void ABakunawaGame::ResolveBeats()
 		}
 		TArray<FPendingHit> Hits = Pending.FindAndRemoveChecked(N);
 		const int32 Count = Hits.Num();
-		float KidTotal = 0.0f;
+		TArray<float, TInlineAllocator<4>> HitNoise;
 		bool bWithYou = false;
 		for (const FPendingHit& H : Hits)
 		{
-			KidTotal += H.Noise;
+			HitNoise.Add(H.Noise);
 			bWithYou |= H.Kid == Player;
 		}
-		const float KidPart = KidTotal;   // Task 2 makes this Rhythm::BeatNoise
+		const float KidPart = Rhythm::BeatNoise(HitNoise);
 		const float Village = BangingCount() * Tune::VILLAGER_NOISE;
 		const float Noise = KidPart + Village;
 		if (State == EMatchState::Bite)
@@ -593,14 +599,6 @@ void ABakunawaGame::ResolveBeats()
 			{
 				FinishCall();
 			}
-		}
-		if (Count >= 2 && Hd)
-		{
-			Hd->Sabay(Count, bWithYou);
-		}
-		if (Mode == EPlayMode::Day && Count >= 2 && bWithYou)
-		{
-			DayIn.SabayWithYou += 1;
 		}
 	}
 }
@@ -632,16 +630,13 @@ bool ABakunawaGame::BotsShouldHit(AKid* Kid) const
 		}
 		return bLesson && (Kids.IndexOfByKey(Kid) == 1 || Kids.IndexOfByKey(Kid) == 2);
 	}
-	if (State == EMatchState::Call || State == EMatchState::Warmup)
-	{
-		return true;
-	}
+	// a bot bangs only at a rhythm spot: the door it is waking, the bell (where idle bots go), or THE CALL
 	const FPlan* Plan = Claims.Find(Kid);
-	if (!Plan)
+	if (State != EMatchState::Call && Plan && Plan->Type != EPlanType::House && Plan->Type != EPlanType::Idle)
 	{
-		return true;
+		return false;
 	}
-	return Plan->Type == EPlanType::House || Plan->Type == EPlanType::Idle;
+	return SpotOf(Kid) != Rhythm::ESpot::None;
 }
 
 // ------------------------------------------------------------------ helpers
