@@ -121,6 +121,13 @@ ABakunawaHUD* ABakunawaGame::Hud() const
 
 void ABakunawaGame::Restart()
 {
+	if (Mode == EPlayMode::Night)
+	{
+		// the chapter's night again: the day's time and the nights so far carry (a night that reached the Rise counts,
+		// so the next Rise is a corner line, not the page again)
+		Go(EPlayMode::Night, Story::RetryOptions(StoryDaySecs, Story::NightsForRetry(NightsLost, Tips.Told(ETip::Rise))));
+		return;
+	}
 	Go(Mode);
 }
 
@@ -789,8 +796,14 @@ void ABakunawaGame::Tick(float Dt)
 		FpsSum += RealDt;
 		FpsWorst = FMath::Max(FpsWorst, RealDt);
 	}
-	Clock += Dt;
-	StateT += Dt;
+	// a story page at night holds the match still: no clock, so no drum beats pile up for when it closes
+	const bool bHold = Mode == EPlayMode::Night && PageUp();
+	HoldMatch(bHold);
+	if (!bHold)
+	{
+		Clock += Dt;
+		StateT += Dt;
+	}
 	if (ABakunawaHUD* H = Hud())
 	{
 		H->TickStory(Dt);
@@ -830,6 +843,13 @@ void ABakunawaGame::Tick(float Dt)
 		{
 			LogFps();
 		}
+		return;
+	}
+	if (bHold)
+	{
+		UpdateLook(Dt);
+		TickNight(Dt);
+		Automation();
 		return;
 	}
 	UpdateBeat();
@@ -1052,7 +1072,6 @@ void ABakunawaGame::RunState(float Dt)
 		if (Hd) Hd->bCallActive = false;
 		ClearHazards();
 		Banner(TEXT("The Bakunawa swallowed the last moon..."), FLinearColor(1.0f, 0.4f, 0.4f));
-		NightTip(ETip::Lost);
 	}
 	Stats.MaxEaten = FMath::Max(Stats.MaxEaten, Eaten);
 	Stats.MaxAwake = FMath::Max(Stats.MaxAwake, AwakeCount());
@@ -1139,6 +1158,23 @@ void ABakunawaGame::End(const FString& Title)
 		}
 		return;
 	}
+	if (Mode == EPlayMode::Night)
+	{
+		// a lost night: Lola's Lost page first, then the stats (TickNight calls EndScreen once it is turned)
+		if (ABakunawaHUD* H = Hud())
+		{
+			H->Prompt.Empty();
+		}
+		PendingEnd = Title;
+		Lines.Reset();
+		Lines.Add(Story::NightLine(ETip::Lost, NightsLost), Clock);
+		return;
+	}
+	EndScreen(Title);
+}
+
+void ABakunawaGame::EndScreen(const FString& Title)
+{
 	const int32 Mins = int32(SinceRise) / 60;
 	const int32 Secs = int32(SinceRise) % 60;
 	if (ABakunawaHUD* H = Hud())

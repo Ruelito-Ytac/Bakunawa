@@ -444,6 +444,13 @@ void ABakunawaGame::TickNight(float Dt)
 {
 	ABakunawaHUD* H = Hud();
 	TickLines(Dt);
+	if (!PendingEnd.IsEmpty() && !Lines.PagesLeft())
+	{
+		// the Lost page was turned: now the night's stats (or the story sim's next night)
+		const FString Title = PendingEnd;
+		PendingEnd.Empty();
+		EndScreen(Title);
+	}
 	if (!bNightWon)
 	{
 		return;
@@ -485,6 +492,28 @@ void ABakunawaGame::TickNight(float Dt)
 }
 
 // ---------------------------------------------------------------- Lola's lines (Dialogue.h)
+
+void ABakunawaGame::HoldMatch(bool bHold)
+{
+	if (bHold == bHeld)
+	{
+		return;
+	}
+	bHeld = bHold;
+	const float Dilation = bHold ? 0.0f : 1.0f;
+	if (Serpent)
+	{
+		Serpent->CustomTimeDilation = Dilation;
+	}
+	for (AKid* K : Kids)
+	{
+		if (K)
+		{
+			K->CustomTimeDilation = Dilation;
+		}
+	}
+	UE_LOG(LogBakunawa, Display, TEXT("story: hold %d (eaten %.3f, state t %.2f)"), bHold ? 1 : 0, Eaten, StateT);
+}
 
 bool ABakunawaGame::AutoTurnPages() const
 {

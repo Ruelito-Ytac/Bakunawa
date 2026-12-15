@@ -305,6 +305,13 @@ private:
 	void StartCall();
 	void FinishCall();
 	void End(const FString& Title);
+	/** The night's stats screen (or, in a story sim, the next night / the result): End() after a lost night's page. */
+	void EndScreen(const FString& Title);
+	FString PendingEnd;        // a lost night's title, shown once Lola's Lost page is turned
+	/** A story page holds the night still: the clock, the match, the serpent and the kids wait (they tick themselves,
+	 *  so their time dilation goes to 0 while held). */
+	void HoldMatch(bool bHold);
+	bool bHeld = false;
 	void UpdateHudFeed();
 	// Chapter 0 (BakunawaGame_Story.cpp)
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Bangka;
