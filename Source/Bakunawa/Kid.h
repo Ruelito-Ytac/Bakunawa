@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "Village.h"
 #include "Kid.generated.h"
 
 class ABakunawaGame;
@@ -57,6 +58,7 @@ public:
 	float SwimLimit = 7.0f;               // climb out by yourself after this long
 	float KnockT = 0.0f;
 	double LockUntil = -1.0;
+	Village::FInjury Hurt;                // down after a tail slam (friends only, the night village): no moving, no drumming
 
 	// player camera (Godot radians)
 	float CamYaw = 0.0f;

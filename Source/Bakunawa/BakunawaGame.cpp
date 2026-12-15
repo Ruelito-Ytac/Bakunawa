@@ -189,6 +189,10 @@ void ABakunawaGame::UpdateBeat()
 	{
 		H->LaneLabel = TEXT("KAMPANA");
 	}
+	else if (S == Rhythm::ESpot::Heal)
+	{
+		H->LaneLabel = TEXT("GAMOT · HEAL");
+	}
 	else if (S == Rhythm::ESpot::Door)
 	{
 		if (const FHouse* Hs = HouseNear(Player->GPos()))
@@ -217,6 +221,7 @@ void ABakunawaGame::OnBeat(int32 N)
 		if (V.State == EVillagerState::Banging && !V.bFrozen)
 		{
 			V.Hop = 1.0f;
+			V.Sway = -V.Sway;   // a little step the other way on every beat
 			Banging += 1;
 			if (UKidAnim* A = V.Skel ? Cast<UKidAnim>(V.Skel->GetAnimInstance()) : nullptr)
 			{
@@ -293,11 +298,12 @@ Rhythm::ESpot ABakunawaGame::SpotOf(const AKid* Kid) const
 		|| (Day.Step == EStep::Lamps && LampNear(In.KidG) >= 0));
 	for (const FHouse& H : Houses)
 	{
-		if (H.State != EHouseState::Awake && WakeAllowed(H))
+		if (H.State != EHouseState::Awake && WakeAllowed(H) && (Kid == Player || Mode == EPlayMode::Day))
 		{
-			In.WakeDoors.Add(H.Door);
+			In.WakeDoors.Add(H.Door);   // only you wake houses at night
 		}
 	}
+	In.Injured = InjuredFor(Kid);
 	return Rhythm::Spot(In);
 }
 
@@ -351,7 +357,14 @@ void ABakunawaGame::KidHit(AKid* Kid, double T)
 		}
 	}
 	Hits.Add({ Kid, (bAtBell ? Tune::BELL_STRENGTH : Tune::POT_STRENGTH) * J.Quality });
-	// waking: bang at a sleeping house's door (once the eclipse has started)
+	// the night village: a good beat beside someone hurt helps them up (it still counts as noise)
+	HealNear(Kid);
+	// waking: bang at a sleeping house's door (once the eclipse has started). Only you wake houses: the villagers open
+	// their doors to Lola's grandchild, your friends ring the bell, heal and relight torches (2026-12-15)
+	if (Kid != Player)
+	{
+		return;
+	}
 	FHouse* House = HouseNear(Kid->GPos());
 	if (House)
 	{
@@ -704,7 +717,7 @@ void ABakunawaGame::ResolveBeats()
 		}
 		if (State == EMatchState::Call && N >= CallFirst && N < CallFirst + 4)
 		{
-			const int32 Need = FMath::Min(Tune::CALL_NEED_KIDS, DryKids());
+			const int32 Need = FMath::Min(Tune::CALL_NEED_KIDS, ActiveKids());
 			const bool bTogether = bWithYou && Count >= Need;
 			CallMarks[N - CallFirst] = bTogether ? 1 : -1;
 			if (Hd)
@@ -889,6 +902,7 @@ void ABakunawaGame::Tick(float Dt)
 		UpdateFrozen();
 	}
 	UpdateVillagers(Dt);
+	UpdateInjuries(Dt);
 	RunState(Dt);
 	UpdateLook(Dt);
 	UpdateHudFeed();
@@ -938,6 +952,10 @@ void ABakunawaGame::UpdateVillagers(float Dt)
 	{
 		A->Drive.bCheer = State == EMatchState::Spit;
 	}
+	// the night village (2026-12-15): villagers drift between stand spots while the bite is on
+	const bool bLive = Mode != EPlayMode::Day && Mode != EPlayMode::Menu && State == EMatchState::Bite;
+	TArray<FVector> SpotPos;
+	TArray<bool> SpotTaken;
 	for (FVillager& V : Villagers)
 	{
 		const FHouse& H = Houses[V.House];
@@ -947,9 +965,12 @@ void ABakunawaGame::UpdateVillagers(float Dt)
 		{
 			const FVector Target = V.Spot >= 0 ? Spots[V.Spot].Pos : H.Door + FVector(0, 0, -3);
 			V.Pos = FMath::VInterpConstantTo(V.Pos, HouseKit::Detour(V.Pos, Target, 0.5f), Dt, 4.5f);   // round the houses
+			Stats.DriftSecs += V.bDrifting ? Dt : 0.0f;
 			if (FVector::Dist(V.Pos, Target) < 0.05)
 			{
 				V.State = EVillagerState::Banging;
+				V.bDrifting = false;
+				V.DriftT = Village::DriftDelay(FMath::FRand());
 			}
 			break;
 		}
@@ -961,27 +982,89 @@ void ABakunawaGame::UpdateVillagers(float Dt)
 				V.Node->SetVisibility(false, true);
 			}
 			break;
+		case EVillagerState::Dodging:
+			if (V.ReactT > 0.0f)
+			{
+				V.ReactT -= Dt;   // a moment before they see it
+			}
+			else
+			{
+				V.Pos = FMath::VInterpConstantTo(V.Pos, HouseKit::Detour(V.Pos, V.DodgeTo, 0.5f), Dt, Tune::DODGE_SPEED);
+			}
+			if (Clock > V.DodgeUntil + 0.4)
+			{
+				// the tail has landed and missed them: back to a spot near here
+				SpotPos.Reset();
+				SpotTaken.Reset();
+				for (const FSpot& S : Spots)
+				{
+					SpotPos.Add(S.Pos);
+					SpotTaken.Add(S.bTaken);
+				}
+				int32 Si = Village::PickSpot(SpotPos, SpotTaken, V.Pos, Tune::DRIFT_R, FMath::FRand());
+				if (Si >= 0)
+				{
+					Spots[Si].bTaken = true;
+				}
+				else
+				{
+					Si = FreeSpot(V.Pos);
+				}
+				V.Spot = Si;
+				V.State = EVillagerState::Walking;
+			}
+			break;
+		case EVillagerState::Banging:
+			Stats.DrumSecs += (bLive && !V.bFrozen) ? Dt : 0.0f;
+			V.DriftT -= (bLive && !V.bFrozen) ? Dt : 0.0f;
+			if (V.DriftT <= 0.0f)
+			{
+				SpotPos.Reset();
+				SpotTaken.Reset();
+				for (const FSpot& S : Spots)
+				{
+					SpotPos.Add(S.Pos);
+					SpotTaken.Add(S.bTaken);
+				}
+				const int32 Si = Village::PickSpot(SpotPos, SpotTaken, V.Pos, Tune::DRIFT_R, FMath::FRand());
+				V.DriftT = Village::DriftDelay(FMath::FRand());
+				if (Si >= 0 && LitNear(Spots[Si].Pos))
+				{
+					if (V.Spot >= 0)
+					{
+						Spots[V.Spot].bTaken = false;
+					}
+					Spots[Si].bTaken = true;
+					V.Spot = Si;
+					V.State = EVillagerState::Walking;
+					V.bDrifting = true;
+				}
+			}
+			break;
 		default:
 			break;
 		}
 		V.Hop = MoveToward(V.Hop, 0.0f, Dt * 5.0f);
 		V.Node->SetWorldLocation(G2U(V.Pos + FVector(0, 0.1 * V.Hop, 0)));   // a small hop: the spoon carries the bang now
+		const bool bRun = V.State == EVillagerState::Fleeing || (V.State == EVillagerState::Dodging && V.ReactT <= 0.0f
+			&& FlatDist(V.Pos, V.DodgeTo) > 0.1f);
 		if (UKidAnim* A = V.Skel && V.Node->IsVisible() ? Cast<UKidAnim>(V.Skel->GetAnimInstance()) : nullptr)
 		{
-			const bool bMoving = V.State == EVillagerState::Walking || V.State == EVillagerState::Fleeing;
 			FAnimDrive D;
-			D.Speed = bMoving ? (V.State == EVillagerState::Fleeing ? 700.0f : 450.0f) : 0.0f;
-			D.bCower = V.bFrozen || V.State == EVillagerState::Fleeing;   // still: hide behind the pot; moving: arms up
-			D.bCheer = State == EMatchState::Spit;
+			D.Speed = bRun ? 700.0f : (V.State == EVillagerState::Walking ? 450.0f : 0.0f);
+			D.bCower = V.bFrozen || bRun || V.State == EVillagerState::Dodging;   // still: hide behind the pot; moving: arms up
+			D.bHurt = V.State == EVillagerState::Injured;
+			D.bCheer = State == EMatchState::Spit && V.State != EVillagerState::Injured;
 			A->SetDrive(D);
 		}
 		if (V.State == EVillagerState::Banging)
 		{
-			V.Node->SetWorldRotation(FRotator(0, 0, 0));
+			V.Node->SetWorldRotation(FRotator(0, V.Sway * 7.0f * V.Hop, 0));   // face the sea, a little step on the beat
 		}
-		else if (V.State == EVillagerState::Walking || V.State == EVillagerState::Fleeing)
+		else if (V.State == EVillagerState::Walking || bRun)
 		{
-			const FVector Dest = (V.State == EVillagerState::Walking && V.Spot >= 0) ? Spots[V.Spot].Pos : H.Door;
+			const FVector Dest = V.State == EVillagerState::Dodging ? V.DodgeTo
+				: (V.State == EVillagerState::Walking && V.Spot >= 0) ? Spots[V.Spot].Pos : H.Door;
 			const FVector To = HouseKit::Detour(V.Pos, Dest, 0.5f) - V.Pos;   // face the way you walk
 			if (To.Size() > 0.1)
 			{

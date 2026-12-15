@@ -126,7 +126,7 @@ void AKid::SetBodyYaw(float Yaw)
 
 void AKid::TryHit(double TJudged)
 {
-	if (SwimT >= 0.0f || !Game || Game->bOver)
+	if (SwimT >= 0.0f || Hurt.bOn || !Game || Game->bOver)
 	{
 		return;
 	}
@@ -154,7 +154,7 @@ void AKid::OnBeat(double NextBeatT)
 	{
 		return;
 	}
-	if (SwimT >= 0.0f || KnockT > 0.0f || Game->bOver)
+	if (SwimT >= 0.0f || KnockT > 0.0f || Hurt.bOn || Game->bOver)
 	{
 		return;
 	}
@@ -248,7 +248,8 @@ void AKid::DriveAnim()
 	D.bSwim = SwimT >= 0.0f;
 	D.bAir = !D.bSwim && !M->IsMovingOnGround();
 	D.bKnock = KnockT > 0.0f;
-	D.bCheer = Game->State == EMatchState::Spit;
+	D.bHurt = Hurt.bOn && KnockT <= 0.0f;
+	D.bCheer = Game->State == EMatchState::Spit && !Hurt.bOn;
 	D.Hold = EAnimHold::Pot;
 	A->SetDrive(D);
 }
@@ -305,9 +306,9 @@ void AKid::TickWalk(float Dt)
 			M->BrakingDecelerationWalking = WALK_BRAKING;
 		}
 	}
-	else if (Game->bOver && !bPlayer)
+	else if ((Game->bOver && !bPlayer) || Hurt.bOn)
 	{
-		Want = FVector::ZeroVector;
+		Want = FVector::ZeroVector;   // the end, or down hurt: stay put
 	}
 	else if (bPlayer && !bAuto)
 	{
@@ -345,6 +346,7 @@ void AKid::TickWalk(float Dt)
 	{
 		SwimT = 0.0f;
 		Planned.Empty();
+		Hurt = Village::FInjury();   // knocked into the sea: swimming out is the trouble, not an injury on top
 		M->Velocity = FVector::ZeroVector;
 		M->SetMovementMode(MOVE_Flying);
 		SetGPos(Shore::SwimEntry(GPos()));   // slid down the bank: start swimming clear of it

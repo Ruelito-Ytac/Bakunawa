@@ -30,6 +30,7 @@ struct FAnimDrive
 	bool bKnock = false;     // thrown by a tail slam
 	bool bCheer = false;     // the moon is saved (strikes then bounce the cheer on the beat)
 	bool bCower = false;     // frozen in the dark (still) or running home scared (moving: arms up)
+	bool bHurt = false;      // injured by a tail slam (the night village): down low, holding the hurt arm
 	EAnimHold Hold = EAnimHold::Pot;
 };
 
@@ -95,7 +96,7 @@ private:
 	float SinceStrike = 10.0f;
 	float SinceL = 10.0f, SinceR = 10.0f;   // per hand (the drum alternates hands, both on accents)
 	float WEngaged = 0.0f;       // spoon up and pot in front (banging lately) vs relaxed carry
-	float WSwim = 0.0f, WKnock = 0.0f, WCheer = 0.0f, WCower = 0.0f;
+	float WSwim = 0.0f, WKnock = 0.0f, WCheer = 0.0f, WCower = 0.0f, WHurt = 0.0f;
 	float SwimPhase = 0.0f;
 
 	// reference-pose facts, mesh space, taken once from the skeleton

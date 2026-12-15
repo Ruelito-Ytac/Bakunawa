@@ -46,6 +46,9 @@ namespace Village
 	/** A free spot within MaxR of From, U in [0, 1) picks among them; -1 if there is none. */
 	int32 PickSpot(TArrayView<const FVector> Spots, TArrayView<const bool> Taken, const FVector& From, float MaxR, float U);
 
+	/** Kids who can drum now: dry (not in the sea) and not hurt. Dry[i] and Hurt[i] describe kid i. */
+	int32 ActiveCount(TArrayView<const bool> Dry, TArrayView<const bool> Hurt);
+
 	/** Where awake villagers stand and drum: the two shore rows, plus clusters round the bell plaza and the inland
 	 *  torches. Every spot is lit, off the houses, clear of the bell's reach and the drum, 1.4 m from the next. */
 	TArray<FVector> StandSpots();

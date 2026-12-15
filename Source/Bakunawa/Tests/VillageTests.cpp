@@ -140,4 +140,16 @@ bool FBakunawaVillageStandSpotsTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaVillageInjuredNotDryTest, "Bakunawa.Village.InjuredNotDry", VillageTestFlags)
+bool FBakunawaVillageInjuredNotDryTest::RunTest(const FString&)
+{
+	// THE CALL needs min(CALL_NEED_KIDS, kids who can drum): a friend down hurt cannot, or the CALL is unwinnable
+	const TArray<bool> Dry = { true, true, true, false };
+	const TArray<bool> Hurt = { false, true, false, false };
+	TestEqual(TEXT("dry and not hurt"), Village::ActiveCount(Dry, Hurt), 2);
+	TestEqual(TEXT("nobody hurt: the dry ones"), Village::ActiveCount(Dry, { false, false, false, false }), 3);
+	TestEqual(TEXT("a hurt kid in the sea counts once (not at all)"), Village::ActiveCount({ false }, { true }), 0);
+	return true;
+}
+
 #endif

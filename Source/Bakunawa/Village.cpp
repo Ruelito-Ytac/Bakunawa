@@ -139,6 +139,16 @@ namespace Village
 		return Free[FMath::Clamp(int32(FMath::Clamp(U, 0.0f, 1.0f) * Free.Num()), 0, Free.Num() - 1)];
 	}
 
+	int32 ActiveCount(TArrayView<const bool> Dry, TArrayView<const bool> Hurt)
+	{
+		int32 C = 0;
+		for (int32 I = 0; I < Dry.Num(); ++I)
+		{
+			C += (Dry[I] && !(Hurt.IsValidIndex(I) && Hurt[I])) ? 1 : 0;
+		}
+		return C;
+	}
+
 	TArray<FVector> StandSpots()
 	{
 		TArray<FVector> Cand;

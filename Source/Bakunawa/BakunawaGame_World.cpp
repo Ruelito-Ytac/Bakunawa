@@ -862,14 +862,11 @@ void ABakunawaGame::BuildTorches()
 
 void ABakunawaGame::BuildSpots()
 {
-	// where awake families stand and bang: two rows along the shore
-	for (int32 Row = 0; Row < 2; ++Row)
+	// where awake families stand and bang: the two shore rows, plus clusters round the bell plaza and the inland
+	// torches (the night village, 2026-12-15: they drift between them)
+	for (const FVector& P : Village::StandSpots())
 	{
-		const double Z = 4.6 + Row * 2.1;
-		for (double X = -38.0 + Row * 1.6; X <= 38.0; X += 3.2)
-		{
-			Spots.Add({ FVector(X, 0, Z), false });
-		}
+		Spots.Add({ P, false });
 	}
 }
 

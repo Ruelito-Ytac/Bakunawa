@@ -10,6 +10,7 @@
 #include "DayLook.h"
 #include "PlayMode.h"
 #include "Rhythm.h"
+#include "Village.h"
 #include "Story.h"
 #include "Dialogue.h"
 #include "BakunawaGame.generated.h"
@@ -40,7 +41,7 @@ class UNiagaraComponent;
 
 enum class EMatchState : uint8 { Warmup, Rise, Bite, Call, Spit, Lost };
 enum class EHouseState : uint8 { Sleep, Light, Awake };
-enum class EVillagerState : uint8 { Home, Walking, Banging, Fleeing };
+enum class EVillagerState : uint8 { Home, Walking, Banging, Fleeing, Dodging, Injured };
 enum class EHazardKind : uint8 { Slam, Roar, Tongue };
 enum class EPlanType : uint8 { None, Pull, Torch, House, Idle };
 
@@ -104,6 +105,16 @@ struct FVillager
 	int32 Mark = -1;           // label index ("!")
 	float Hop = 0.0f;
 	float Tall = 1.5f;
+	// the night village (2026-12-15): hurt by a slam, running out of a red circle, drifting between stand spots
+	Village::FInjury Hurt;
+	int32 HurtMark = -1;       // label index ("Sugatan n/2")
+	float DriftT = 10.0f;      // seconds left at this spot
+	bool bDrifting = false;    // walking to another spot by choice (not after a wake, a dodge or a heal)
+	float ReactT = 0.0f;       // dodging: seconds before running
+	FVector DodgeTo = FVector::ZeroVector;
+	FVector DodgeC = FVector::ZeroVector;   // the red circle being dodged
+	double DodgeUntil = 0.0;   // when its tail lands
+	float Sway = 1.0f;         // which way the beat's little step turns
 };
 
 struct FTorch
@@ -321,7 +332,23 @@ private:
 	void UpdateFrozen();
 	void ResolveBeats();
 	int32 DryKids() const;
+	/** Kids who can drum now: dry and not down hurt (THE CALL's need). */
+	int32 ActiveKids() const;
 	void UpdateVillagers(float Dt);
+	// the night village (2026-12-15): injuries and healing
+	/** Is this kid down hurt? (Friends only; the player is never hurt.) */
+	bool KidInjured(const AKid* K) const;
+	void HurtVillager(FVillager& V);
+	/** Back up (healed by Healer, or by themselves when Healer is null): walk to a stand spot, drum again. */
+	void GetUp(FVillager& V, AKid* Healer);
+	void GetUpKid(AKid* K, AKid* Healer);
+	/** A good beat by Healer: a heal pip to the nearest hurt person within HEAL_R (never Healer). */
+	void HealNear(AKid* Healer);
+	/** Injuries tick: people get up by themselves after INJURY_SECS. */
+	void UpdateInjuries(float Dt);
+	/** Positions of hurt people a kid could heal (not the kid itself). */
+	TArray<FVector> InjuredFor(const AKid* Kid) const;
+	TArray<int32> KidHurtLabels;   // one world label per kid (Labels index)
 	void RunState(float Dt);
 	void StartCall();
 	void FinishCall();
@@ -444,7 +471,15 @@ private:
 	TSet<FString> Said;
 	bool bLate = false;
 
-	struct FStats { int32 Perfect = 0, Good = 0, Miss = 0, Woke = 0, Pulled = 0, Relit = 0, Calls = 0, MaxAwake = 0; float MaxEaten = 0.0f; } Stats;
+	struct FStats
+	{
+		int32 Perfect = 0, Good = 0, Miss = 0, Woke = 0, Pulled = 0, Relit = 0, Calls = 0, MaxAwake = 0;
+		float MaxEaten = 0.0f;
+		// the night village grill
+		int32 Injured = 0, HealedByPlayer = 0, HealedByFriends = 0, SelfHealed = 0, Dodged = 0, Caught = 0;
+		float MaxHurtT = 0.0f;
+		float DriftSecs = 0.0f, DrumSecs = 0.0f;   // villager-seconds walking by choice / drumming
+	} Stats;
 	struct FDbg { int32 Grabbed = 0, Sea = 0, Scared = 0, Doused = 0, Slams = 0, Roars = 0, Tongues = 0; } Dbg;
 
 	// ---- world bits

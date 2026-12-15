@@ -101,6 +101,27 @@ void ABakunawaGame::Slam()
 	H.Tail->SetVisibility(false);
 	Hazards.Add(H);
 	Dbg.Slams += 1;
+	// the night village (2026-12-15): villagers in the circle see it and run out of it, each after a moment
+	for (FVillager& V : Villagers)
+	{
+		const bool bUp = V.State == EVillagerState::Banging || V.State == EVillagerState::Walking || V.State == EVillagerState::Dodging;
+		if (!bUp || !Village::ShouldDodge(V.Pos, C, V.bFrozen, false))
+		{
+			continue;
+		}
+		if (V.Spot >= 0)
+		{
+			Spots[V.Spot].bTaken = false;
+			V.Spot = -1;
+		}
+		const float A = FMath::FRandRange(0.0f, 2.0f * PI);
+		V.DodgeTo = Village::DodgeTarget(V.Pos, C, FVector(FMath::Cos(A), 0, FMath::Sin(A)));
+		V.DodgeC = C;
+		V.DodgeUntil = Clock + Tune::SLAM_TELE;
+		V.ReactT = V.State == EVillagerState::Dodging ? 0.0f : Village::ReactDelay(FMath::FRand());
+		V.State = EVillagerState::Dodging;
+		V.bDrifting = false;
+	}
 	if (FVector::Dist(Player->GPos(), C) < 22.0)
 	{
 		Banner(TEXT("TAIL SLAM! Get out of the red circle!"), FLinearColor(1.0f, 0.45f, 0.35f));
@@ -291,6 +312,7 @@ void ABakunawaGame::UpdateHazards(float Dt)
 
 void ABakunawaGame::SlamHit(FHazard& H)
 {
+	int32 Hurt = 0;
 	PlayAt(SSplash, H.C, 6.0f);
 	PlayAt(SMortar, H.C, 8.0f);
 	Fx(Look::FxShockwave, H.C + FVector(0, 0.05, 0), Tune::SLAM_R / 2.0f);
@@ -311,27 +333,45 @@ void ABakunawaGame::SlamHit(FHazard& H)
 				Dir = (Dir + FVector(0, 0, -1.2)).GetSafeNormal();   // near the shore: into the sea
 			}
 			K->Knock(Dir * 10.0 + FVector(0, 6.0, 0));
+			// the night village (2026-12-15): a friend caught by the tail is hurt where they land (a knock into the sea
+			// clears it: swimming out is the trouble then). You are only knocked: never stuck waiting
+			if (K != Player && !K->Hurt.bOn)
+			{
+				Village::Hurt(K->Hurt);
+				Stats.Injured += 1;
+				Hurt += 1;
+			}
 		}
 	}
-	TMap<int32, bool> Scared;
-	for (const FVillager& V : Villagers)
+	// villagers still inside when the tail lands are hurt; the ones who ran out of it made it. Families no longer run
+	// home: a woken house stays awake all night
+	for (FVillager& V : Villagers)
 	{
-		if ((V.State == EVillagerState::Banging || V.State == EVillagerState::Walking) && FlatDist(V.Pos, H.C) < Tune::SLAM_R + 1.0f)
+		const bool bUp = V.State == EVillagerState::Banging || V.State == EVillagerState::Walking || V.State == EVillagerState::Dodging;
+		if (!bUp)
 		{
-			Scared.Add(V.House, true);
+			continue;
+		}
+		if (Village::Caught(V.Pos, H.C))
+		{
+			HurtVillager(V);
+			Stats.Caught += 1;
+			Hurt += 1;
+		}
+		else if (V.State == EVillagerState::Dodging && V.DodgeC.Equals(H.C))
+		{
+			Stats.Dodged += 1;
 		}
 	}
-	for (const TPair<int32, bool>& S : Scared)
+	if (Hurt > 0)
 	{
-		ScareHome(Houses[S.Key]);
-		Dbg.Scared += 1;
-	}
-	if (Scared.Num() > 0 && FVector::Dist(Player->GPos(), H.C) < 30.0)
-	{
-		if (ABakunawaHUD* Hd = Hud())
+		NightTip(ETip::Hurt);
+		if (FVector::Dist(Player->GPos(), H.C) < 30.0)
 		{
-			Hd->Pop(FString::Printf(TEXT("%d famil%s ran home!"), Scared.Num(), Scared.Num() == 1 ? TEXT("y") : TEXT("ies")),
-				FLinearColor(1.0f, 0.6f, 0.4f));
+			if (ABakunawaHUD* Hd = Hud())
+			{
+				Hd->Pop(FString::Printf(TEXT("%d sugatan! · %d hurt!"), Hurt, Hurt), FLinearColor(1.0f, 0.6f, 0.4f));
+			}
 		}
 	}
 }

@@ -237,6 +237,7 @@ void FKidAnimProxy::Update(float Dt)
 	WKnock = FMath::FInterpTo(WKnock, Drive.bKnock ? 1.0f : 0.0f, Dt, 10.0f);
 	WCheer = FMath::FInterpTo(WCheer, Drive.bCheer ? 1.0f : 0.0f, Dt, 4.0f);
 	WCower = FMath::FInterpTo(WCower, Drive.bCower ? 1.0f : 0.0f, Dt, 6.0f);
+	WHurt = FMath::FInterpTo(WHurt, Drive.bHurt ? 1.0f : 0.0f, Dt, 5.0f);
 	WWalk = FMath::FInterpTo(WWalk, FMath::Clamp(S / 120.0f, 0.0f, 1.0f), Dt, 10.0f);
 	WJog = FMath::FInterpTo(WJog, FMath::Clamp((S - WALK_CM_S) / (JOG_CM_S - WALK_CM_S), 0.0f, 1.0f), Dt, 8.0f);
 	WAir = FMath::FInterpTo(WAir, Drive.bAir ? 1.0f : 0.0f, Dt, 9.0f);
@@ -302,8 +303,10 @@ void FKidAnimProxy::Body(FCSPose<FCompactPose>& CS)
 	const float Still = 1.0f - WWalk;
 	const float Bounce = SinceStrike < 0.35f ? FMath::Sin(UE_PI * SinceStrike / 0.35f) : 0.0f;
 	// degrees, + = lean back: swimmers lie forward, the knocked reel back, the frozen hunch
-	const float Pitch = -35.0f * WSwim + (16.0f + 6.0f * Wave(IdleT, 2.7f)) * WKnock - 24.0f * WCower * Still;
-	const float Drop = 22.0f * WCower * Still + 7.0f * Bounce * WCheer;   // crouch / bounce, cm
+	// the hurt sit low and hunch over, rocking a little
+	const float Pitch = -35.0f * WSwim + (16.0f + 6.0f * Wave(IdleT, 2.7f)) * WKnock - 24.0f * WCower * Still
+		- (26.0f + 3.0f * Wave(IdleT, 1.9f)) * WHurt;
+	const float Drop = 22.0f * WCower * Still + 7.0f * Bounce * WCheer + 46.0f * WHurt;   // crouch / bounce / down hurt, cm
 	if (FMath::Abs(Pitch) < 0.2f && Drop < 0.2f && WSwim < 0.01f)
 	{
 		return;
@@ -354,7 +357,7 @@ void FKidAnimProxy::Body(FCSPose<FCompactPose>& CS)
 
 void FKidAnimProxy::Arms(FCSPose<FCompactPose>& CS)
 {
-	if (Drive.Hold == EAnimHold::None && WSwim + WKnock + WCheer + WCower < 0.01f)
+	if (Drive.Hold == EAnimHold::None && WSwim + WKnock + WCheer + WCower + WHurt < 0.01f)
 	{
 		return;
 	}
@@ -454,4 +457,7 @@ void FKidAnimProxy::Arms(FCSPose<FCompactPose>& CS)
 	const float Cower = WCower * (1.0f - WWalk);
 	Solve(0, P(FVector(22, 30, 16)), D(FVector(0, 1, -0.25)), D(FVector(0, 0.2, 1)), D(FVector(1, -0.3, -1)), Cower);
 	Solve(1, P(FVector(-8, 6, 30)), D(FVector(0.7, 0.7, 0)), D(FVector(0.7, -0.7, 0)), D(FVector(-1, 0.3, -0.3)), Cower);
+	// hurt: the pot rests low on the knee, the other hand clutches the hurt arm
+	Solve(0, P(FVector(16, 26, -18)), D(FVector(0, 1, -0.6)), D(FVector(0, 0.3, 1)), D(FVector(1, -0.3, -1)), WHurt);
+	Solve(1, P(FVector(12, 16, 18)), D(FVector(1, 0.4, 0)), D(FVector(0.3, -1, 0)), D(FVector(-1, 0.3, -0.6)), WHurt);
 }
