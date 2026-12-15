@@ -19,6 +19,8 @@ class ABakunawaHUD : public AHUD
 
 public:
 	ABakunawaHUD();
+	/** The HUD's typefaces (UI pass): Cinzel titles and small caps, Nunito text, Nunito italic second lines. */
+	enum class EFace : uint8 { Title, Body, Italic };
 	virtual void DrawHUD() override;
 
 	float Eaten = 0.0f;
@@ -77,7 +79,11 @@ private:
 	FString EndTitle, EndBody;
 	double LastDraw = -1.0;
 
-	UPROPERTY() TObjectPtr<UFont> Font;
+	UPROPERTY() TObjectPtr<UFont> Font;   // Roboto: the fallback when a face font is missing
+	UPROPERTY() TObjectPtr<UFont> FontTitle;
+	UPROPERTY() TObjectPtr<UFont> FontBody;
+	UPROPERTY() TObjectPtr<UFont> FontItalic;
+	UFont* FontFor(EFace Face) const;
 	UPROPERTY() TObjectPtr<UTexture2D> Logo;
 	float DesignW = 1920.0f;   // last drawn design width
 	void DrawMenu(float W, float H);
@@ -97,14 +103,14 @@ private:
 	/** Draws part (UV0..UV1) of a texture into Dest (design units). */
 	void Picture(UTexture2D* Tex, const FBox2D& Dest, const FVector2D& UV0, const FVector2D& UV1, float Alpha);
 	/** Word-wraps S at Size into lines no wider than MaxW (design units), measured like Text draws it. */
-	TArray<FString> WrapText(const FString& S, float MaxW, float Size) const;
+	TArray<FString> WrapText(const FString& S, float MaxW, float Size, EFace Face = EFace::Body) const;
 	void Tri(const FVector2D& A, const FVector2D& B, const FVector2D& C, const FLinearColor& Col);
 	void Padlock(float X, float Y, const FLinearColor& Col);
 
 	float Ui = 1.0f;   // UI scale: 1 at 1080p
 
 	enum class EAlign : uint8 { Left, Center, Right };
-	void Text(const FString& S, float X, float Y, float W, float Size, const FLinearColor& Col, EAlign Align, float Alpha = 1.0f, bool bOutline = true);
+	void Text(const FString& S, float X, float Y, float W, float Size, const FLinearColor& Col, EAlign Align, float Alpha = 1.0f, bool bOutline = true, EFace Face = EFace::Body);
 	void Rect(float X, float Y, float W, float H, const FLinearColor& Col);
 	void Frame(float X, float Y, float W, float H, const FLinearColor& Col, float Thick);
 	void Ring(const FVector2D& C, float R, const FLinearColor& Col, float Thick);
@@ -112,7 +118,7 @@ private:
 	/** A rounded bar (both ends half circles), design units. */
 	void Pill(float X, float Y, float W, float H, const FLinearColor& Col);
 	/** The width of S at Size in design units, measured like Text draws it. */
-	float TextW(const FString& S, float Size) const;
+	float TextW(const FString& S, float Size, EFace Face = EFace::Body) const;
 	void DrawLabels();
 	void DrawLane(float W, float H, float Dt);
 	struct FLaneHit { int32 Beat = 0; float Quality = 0.0f; double At = 0.0; };

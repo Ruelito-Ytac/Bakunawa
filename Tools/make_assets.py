@@ -891,6 +891,47 @@ def import_logo():
     log("imported " + tex.get_path_name())
 
 
+FONTS_DIR = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Fonts"))
+# The HUD's faces (SIL OFL, Fonts/OFL-*.txt): Cinzel Bold for titles and small caps, Nunito SemiBold for text, its
+# italic for the second (English / Tagalog) lines. Nunito ships only as a variable font: the SemiBold files are static
+# instances cut at wght=600 with fontTools (python -m fontTools.varLib.instancer "Nunito[wght].ttf" wght=600).
+FONTS = {"F_Title": "Cinzel-Bold.ttf", "F_Body": "Nunito-SemiBold.ttf", "F_Italic": "Nunito-SemiBoldItalic.ttf"}
+
+
+def import_fonts():
+    """Each TTF -> a font face FF_<name>, then a runtime UFont F_<name> using it (/Game/Bakunawa/UI/Fonts).
+    The typeface entry is set in C++ (unreal.BakunawaToolLib.set_font_face): Python cannot reach it."""
+    dest = "/Game/Bakunawa/UI/Fonts"
+    eal.make_directory(dest)
+    for font_name, ttf in FONTS.items():
+        face_name = "FF" + font_name[1:]
+        t = unreal.AssetImportTask()
+        t.set_editor_property("filename", os.path.join(FONTS_DIR, ttf))
+        t.set_editor_property("destination_path", dest)
+        t.set_editor_property("destination_name", face_name)
+        t.set_editor_property("automated", True)
+        t.set_editor_property("replace_existing", True)
+        t.set_editor_property("save", False)
+        tools.import_asset_tasks([t])
+        face = unreal.load_asset(dest + "/" + face_name + "." + face_name)
+        if not isinstance(face, unreal.FontFace):
+            raise RuntimeError("font face not made from " + ttf + ": " + str(t.get_editor_property("imported_object_paths")))
+        eal.save_loaded_asset(face)
+        path = dest + "/" + font_name + "." + font_name
+        font = unreal.load_asset(path) if eal.does_asset_exist(path) else None
+        if font is None:
+            font = tools.create_asset(font_name, dest, unreal.Font, unreal.FontFactory())
+        # the game module's helper: this step must run in Bakunawa.uproject (Tools/run.ps1 -MakeAssets -Only fonts
+        # -WithModule); BakunawaAssets.uproject has no code module
+        cls = unreal.load_class(None, "/Script/Bakunawa.BakunawaToolLib")
+        if cls is None:
+            raise RuntimeError("fonts needs the game module: run Tools/run.ps1 -MakeAssets -Only fonts -WithModule")
+        if not unreal.get_default_object(cls).call_method("SetFontFace", (font, face)):
+            raise RuntimeError("set_font_face failed for " + font_name)
+        eal.save_loaded_asset(font)
+        log("imported " + face.get_path_name() + " -> " + font.get_path_name())
+
+
 def import_storyart():
     """Chapter 0's story pictures (StoryArt/*.png, made for the jam): the scenes and Lola's 6 portraits as UI
     textures T_Story_<name> (no mips, never streamed); the scenes have no alpha, the portraits keep theirs.
@@ -1193,7 +1234,7 @@ STEPS = [("lit", lambda: make_lit()), ("translucent", lambda: make_translucent()
          ("groundring", lambda: make_ground_ring()),
          ("moon", lambda: make_moon()), ("sea", lambda: make_sea()), ("sky", lambda: make_sky()),
          ("painterly", lambda: make_painterly()), ("ground", lambda: make_ground()), ("planks", lambda: make_planks()),
-         ("foliage", lambda: make_foliage()), ("sounds", lambda: import_sounds()), ("logo", lambda: import_logo()),
+         ("foliage", lambda: make_foliage()), ("sounds", lambda: import_sounds()), ("logo", lambda: import_logo()), ("fonts", lambda: import_fonts()),
          ("storyart", lambda: import_storyart()),
          ("tripo", lambda: import_tripo()), ("tripolook", lambda: tripo_look()), ("map", lambda: make_map())]
 

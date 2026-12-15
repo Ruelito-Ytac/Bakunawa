@@ -1,4 +1,4 @@
-# Runs Bakunawa from the editor binary (no packaging needed).
+﻿# Runs Bakunawa from the editor binary (no packaging needed).
 #   Tools/run.ps1                              play in a 1600x900 window
 #   Tools/run.ps1 -Sim good                    headless balance run (no window, fixed 60 fps steps, as fast as it goes)
 #   Tools/run.ps1 -Sim good -Shots "20,45"     rendered run that saves screenshots to Saved/Shots
@@ -7,6 +7,7 @@
 #   Tools/run.ps1 -Tests                       automation tests (Bakunawa.*), prints TEST COMPLETE. EXIT CODE: 0
 #   Tools/run.ps1 -MakeAssets                  (re)creates the script-made materials, map and sounds
 #       -Only "ground,foliage"                 ...just those steps (make_assets.py STEPS)
+#       -WithModule                            ...run them in Bakunawa.uproject (needs the built module: the fonts step)
 #   Tools/run.ps1 -FabAssets                   (re)makes the cook label + material flags for the Fab assets in Look.h
 param(
     [string]$Sim = "",
@@ -20,6 +21,7 @@ param(
     [string]$Filter = "Bakunawa",
     [switch]$MakeAssets,
     [switch]$FabAssets,
+    [switch]$WithModule,
     [string]$Only = "",
     [int]$ResX = 1600,
     [int]$ResY = 900
@@ -33,7 +35,8 @@ if ($MakeAssets -or $FabAssets) {
     $name = $(if ($MakeAssets) { "make_assets" } else { "fab_assets" })
     $log = Join-Path $Root "Saved\$name.log"
     $env:BAKUNAWA_MAKE_ONLY = $Only
-    & "$UE\UnrealEditor-Cmd.exe" (Join-Path $Root "BakunawaAssets.uproject") -run=pythonscript `
+    $assetProj = $(if ($WithModule) { $Proj } else { Join-Path $Root "BakunawaAssets.uproject" })
+    & "$UE\UnrealEditor-Cmd.exe" $assetProj -run=pythonscript `
         "-script=$Root\Tools\$name.py" -AllowCommandletRendering -unattended -nop4 -nosplash -stdout *> $log
     Select-String -Path $log -Pattern "\[$name\]|LogPython: Error" | ForEach-Object { $_.Line }
     exit $LASTEXITCODE

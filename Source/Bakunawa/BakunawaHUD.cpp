@@ -41,6 +41,18 @@ ABakunawaHUD::ABakunawaHUD()
 {
 	static ConstructorHelpers::FObjectFinder<UFont> F(TEXT("/Engine/EngineFonts/Roboto.Roboto"));
 	Font = F.Object;
+	static ConstructorHelpers::FObjectFinder<UFont> Title(TEXT("/Game/Bakunawa/UI/Fonts/F_Title.F_Title"));
+	static ConstructorHelpers::FObjectFinder<UFont> Body(TEXT("/Game/Bakunawa/UI/Fonts/F_Body.F_Body"));
+	static ConstructorHelpers::FObjectFinder<UFont> Italic(TEXT("/Game/Bakunawa/UI/Fonts/F_Italic.F_Italic"));
+	FontTitle = Title.Object;
+	FontBody = Body.Object;
+	FontItalic = Italic.Object;
+}
+
+UFont* ABakunawaHUD::FontFor(EFace Face) const
+{
+	UFont* F = Face == EFace::Title ? FontTitle.Get() : Face == EFace::Italic ? FontItalic.Get() : FontBody.Get();
+	return F ? F : Font.Get();
 }
 
 void ABakunawaHUD::Judge(const FString& S, const FLinearColor& Col) { JudgeT = { S, Col, 0.6f }; }
@@ -56,13 +68,14 @@ void ABakunawaHUD::ShowEnd(const FString& Title, const FString& Body)
 
 // ------------------------------------------------------------------ drawing helpers (design units)
 
-void ABakunawaHUD::Text(const FString& S, float X, float Y, float W, float Size, const FLinearColor& Col, EAlign Align, float Alpha, bool bOutline)
+void ABakunawaHUD::Text(const FString& S, float X, float Y, float W, float Size, const FLinearColor& Col, EAlign Align, float Alpha, bool bOutline, EFace Face)
 {
-	if (S.IsEmpty() || Alpha <= 0.0f || !Font)
+	UFont* const F = FontFor(Face);
+	if (S.IsEmpty() || Alpha <= 0.0f || !F)
 	{
 		return;
 	}
-	FSlateFontInfo FontInfo(Font, FMath::Max(1, FMath::RoundToInt(Size * PX_TO_PT * Ui)));
+	FSlateFontInfo FontInfo(F, FMath::Max(1, FMath::RoundToInt(Size * PX_TO_PT * Ui)));
 	FontInfo.OutlineSettings.OutlineSize = bOutline ? FMath::Max(1, FMath::RoundToInt(FMath::Max(4.0f, Size / 6.0f) * 0.5f * Ui)) : 0;
 	FontInfo.OutlineSettings.OutlineColor = FLinearColor(0, 0, 0, 0.85f * Alpha);
 	TArray<FString> Lines;
@@ -160,11 +173,12 @@ void ABakunawaHUD::Pill(float X, float Y, float W, float H, const FLinearColor& 
 	Canvas->DrawItem(Item);
 }
 
-float ABakunawaHUD::TextW(const FString& S, float Size) const
+float ABakunawaHUD::TextW(const FString& S, float Size, EFace Face) const
 {
-	if (Font && FSlateApplication::IsInitialized() && Ui > 0.0f)
+	UFont* const F = FontFor(Face);
+	if (F && FSlateApplication::IsInitialized() && Ui > 0.0f)
 	{
-		const FSlateFontInfo FontInfo(Font, FMath::Max(1, FMath::RoundToInt(Size * PX_TO_PT * Ui)));
+		const FSlateFontInfo FontInfo(F, FMath::Max(1, FMath::RoundToInt(Size * PX_TO_PT * Ui)));
 		return float(FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(S, FontInfo).X) / Ui;
 	}
 	return Dialogue::RoughWidth(S, Size);
@@ -726,10 +740,11 @@ void ABakunawaHUD::Picture(UTexture2D* Tex, const FBox2D& Dest, const FVector2D&
 	Canvas->DrawItem(Tile);
 }
 
-TArray<FString> ABakunawaHUD::WrapText(const FString& S, float MaxW, float Size) const
+TArray<FString> ABakunawaHUD::WrapText(const FString& S, float MaxW, float Size, EFace Face) const
 {
+	UFont* const F = FontFor(Face);
 	TSharedPtr<FSlateFontMeasure> Measure;
-	if (Font && FSlateApplication::IsInitialized())
+	if (F && FSlateApplication::IsInitialized())
 	{
 		Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
 	}
@@ -737,7 +752,7 @@ TArray<FString> ABakunawaHUD::WrapText(const FString& S, float MaxW, float Size)
 	{
 		return Dialogue::Wrap(S, MaxW, [Size](const FString& X) { return Dialogue::RoughWidth(X, Size); });
 	}
-	const FSlateFontInfo FontInfo(Font, FMath::Max(1, FMath::RoundToInt(Size * PX_TO_PT * Ui)));
+	const FSlateFontInfo FontInfo(F, FMath::Max(1, FMath::RoundToInt(Size * PX_TO_PT * Ui)));
 	const float Scale = Ui;
 	return Dialogue::Wrap(S, MaxW, [&Measure, &FontInfo, Scale](const FString& X) { return float(Measure->Measure(X, FontInfo).X) / Scale; });
 }
