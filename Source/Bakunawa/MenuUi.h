@@ -55,6 +55,12 @@ namespace MenuUi
 	/** The row under P, or -1. */
 	int32 HitSettings(FVector2D P, float W);
 
+	/** What a left click does: a menu's (the title, the unlock card, the pause menu, Settings), a beat, or only taking
+	 *  the mouse back (not captured, or the first click after a resume: the web refuses the pointer lock an Esc asked
+	 *  for, so that click must not count as a beat). */
+	enum class EClick : uint8 { Menu, Beat, CaptureOnly };
+	EClick ClickRole(bool bMenuOrCard, bool bCaptured, bool bResumeArmed);
+
 	/** The gear at the title menu's top right (opens Settings). */
 	FBox2D GearRect(float W);
 }

@@ -132,7 +132,14 @@ namespace MenuUi
 		case EUiNav::Down: Ui.Row = Wrap(Ui.Row + 1, ROWS); return false;
 		case EUiNav::Back: return true;
 		case EUiNav::Left: Step = -1; break;
-		default: Step = 1; break;   // Right, Select
+		case EUiNav::Select:
+			if (Ui.Row == ROW_TIMING || Ui.Row == ROW_VOLUME)
+			{
+				return false;   // a slider: A / Enter is not "more" (on the timing row A is the pad's natural tap)
+			}
+			Step = 1;
+			break;
+		default: Step = 1; break;   // Right
 		}
 		switch (Ui.Row)
 		{
@@ -195,5 +202,14 @@ namespace MenuUi
 	FBox2D GearRect(float W)
 	{
 		return FBox2D(FVector2D(W - 30.0f - 58.0f, 24.0f), FVector2D(W - 30.0f, 82.0f));
+	}
+
+	EClick ClickRole(bool bMenuOrCard, bool bCaptured, bool bResumeArmed)
+	{
+		if (bMenuOrCard)
+		{
+			return EClick::Menu;
+		}
+		return bCaptured && !bResumeArmed ? EClick::Beat : EClick::CaptureOnly;
 	}
 }

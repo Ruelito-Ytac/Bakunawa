@@ -32,6 +32,10 @@ namespace Glyphs
 	 *  "CLICK / SPACE" and "SPACE" become "A", "(J / click)" becomes "(X / RT)" and so on; for the keyboard the line is
 	 *  unchanged. */
 	FString ForDevice(const FString& Line, EDevice D);
+	/** A pad button as its keyboard twin (FKey() when it does nothing there): the D-pad the arrows, A Enter in menus
+	 *  (Space in play: the caller takes A in play itself), B Esc in menus only, X / RT the beat (J), Menu Esc, Y S on
+	 *  the title and R on the end screen only (never in play: it sits next to X). */
+	FKey PadTwin(const FKey& Raw, bool bUiOpen, bool bTitle, bool bEnded);
 	/** The kit picture for a chip naming Key on device D. */
 	const TCHAR* ChipKit(const FString& Key, EDevice D);
 }

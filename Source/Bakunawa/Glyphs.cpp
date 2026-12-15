@@ -114,4 +114,19 @@ namespace Glyphs
 		}
 		return TEXT("KeyCap");
 	}
+
+	FKey PadTwin(const FKey& Raw, bool bUiOpen, bool bTitle, bool bEnded)
+	{
+		const bool bMenus = bUiOpen || bTitle;
+		if (Raw == EKeys::Gamepad_DPad_Up) return EKeys::Up;
+		if (Raw == EKeys::Gamepad_DPad_Down) return EKeys::Down;
+		if (Raw == EKeys::Gamepad_DPad_Left) return EKeys::Left;
+		if (Raw == EKeys::Gamepad_DPad_Right) return EKeys::Right;
+		if (Raw == EKeys::Gamepad_FaceButton_Bottom) return bMenus ? EKeys::Enter : EKeys::SpaceBar;
+		if (Raw == EKeys::Gamepad_FaceButton_Right) return bMenus ? EKeys::Escape : FKey();
+		if (Raw == EKeys::Gamepad_FaceButton_Left || Raw == EKeys::Gamepad_RightTrigger) return EKeys::J;
+		if (Raw == EKeys::Gamepad_Special_Right) return EKeys::Escape;
+		if (Raw == EKeys::Gamepad_FaceButton_Top) return bUiOpen ? FKey() : bTitle ? EKeys::S : bEnded ? EKeys::R : FKey();
+		return FKey();
+	}
 }

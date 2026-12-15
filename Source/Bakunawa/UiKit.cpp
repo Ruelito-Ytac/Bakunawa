@@ -88,4 +88,9 @@ namespace UiKit
 		}
 		return false;
 	}
+
+	FLinearColor Srgb(uint32 Hex)
+	{
+		return FLinearColor::FromSRGBColor(FColor(uint8((Hex >> 16) & 0xFF), uint8((Hex >> 8) & 0xFF), uint8(Hex & 0xFF)));
+	}
 }

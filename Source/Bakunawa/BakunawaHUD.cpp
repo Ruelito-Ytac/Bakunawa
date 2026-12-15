@@ -34,8 +34,9 @@ namespace
 	const FLinearColor CREAM(0.96f, 0.91f, 0.80f), BROWN(0.30f, 0.18f, 0.10f), INK(0.045f, 0.028f, 0.014f),
 		INK_EN(0.15f, 0.10f, 0.055f), RIBBON(0.55f, 0.10f, 0.08f), NIGHT(0.015f, 0.015f, 0.025f);
 	// the UI pass (kit) colours: brass gold text, the brass edge, warm white text, the night panel
-	const FLinearColor GOLD(0.94f, 0.78f, 0.44f), BRASS(0.89f, 0.73f, 0.35f), WARM(0.97f, 0.93f, 0.84f),
-		PANEL(0.063f, 0.071f, 0.133f);
+	// the mockup's colours (hud-v1.html), as sRGB hex: the Canvas takes linear colours (final review)
+	const FLinearColor GOLD = UiKit::Srgb(0xf0c870), BRASS = UiKit::Srgb(0xe3b95a), WARM = UiKit::Srgb(0xf6ecd6),
+		PANEL = UiKit::Srgb(0x101222);
 	FLinearColor WithA(FLinearColor C, float A)
 	{
 		C.A *= A;
@@ -1015,7 +1016,7 @@ void ABakunawaHUD::DrawBanner(float W, float H)
 		Tw = TextW(BannerT.Text, S);
 	}
 	const float Bh = S * 1.3f + 16.0f, Bw = Tw + 220.0f;
-	const float X = W * 0.5f - Bw * 0.5f, Y = float(HudLogic::TopLayout(W).Boss.Max.Y) + 18.0f;
+	const float X = W * 0.5f - Bw * 0.5f, Y = HudLogic::BannerY(X, TrackerBox, float(HudLogic::TopLayout(W).Boss.Max.Y));
 	// the band in the banner's own hue (a warning reads red, THE CALL gold, the sea blue), fading at both ends
 	const FLinearColor Band(BannerT.Color.R * 0.3f, BannerT.Color.G * 0.3f, BannerT.Color.B * 0.3f, 0.85f * A);
 	const float Fade = Bw * 0.22f;

@@ -530,4 +530,74 @@ bool FBakunawaUiGlyphsTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaUiPadTwinTest, "Bakunawa.UI.PadTwin", UiFlags)
+bool FBakunawaUiPadTwinTest::RunTest(const FString&)
+{
+	using Glyphs::PadTwin;
+	TestFalse(TEXT("Y in play does nothing (it sits next to X)"), PadTwin(EKeys::Gamepad_FaceButton_Top, false, false, false).IsValid());
+	TestTrue(TEXT("Y on the end screen restarts"), PadTwin(EKeys::Gamepad_FaceButton_Top, false, false, true) == EKeys::R);
+	TestTrue(TEXT("Y on the title opens Settings"), PadTwin(EKeys::Gamepad_FaceButton_Top, false, true, false) == EKeys::S);
+	TestFalse(TEXT("Y inside Settings does nothing"), PadTwin(EKeys::Gamepad_FaceButton_Top, true, true, false).IsValid());
+	TestTrue(TEXT("X is the beat"), PadTwin(EKeys::Gamepad_FaceButton_Left, false, false, false) == EKeys::J);
+	TestTrue(TEXT("RT is the beat"), PadTwin(EKeys::Gamepad_RightTrigger, false, false, false) == EKeys::J);
+	TestTrue(TEXT("Menu pauses"), PadTwin(EKeys::Gamepad_Special_Right, false, false, false) == EKeys::Escape);
+	TestFalse(TEXT("B in play does nothing"), PadTwin(EKeys::Gamepad_FaceButton_Right, false, false, false).IsValid());
+	TestTrue(TEXT("B in a menu goes back"), PadTwin(EKeys::Gamepad_FaceButton_Right, true, false, false) == EKeys::Escape);
+	TestTrue(TEXT("A in a menu picks"), PadTwin(EKeys::Gamepad_FaceButton_Bottom, true, false, false) == EKeys::Enter);
+	TestTrue(TEXT("the D-pad is the arrows"), PadTwin(EKeys::Gamepad_DPad_Up, true, false, false) == EKeys::Up);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaUiResumeClickTest, "Bakunawa.UI.ResumeClick", UiFlags)
+bool FBakunawaUiResumeClickTest::RunTest(const FString&)
+{
+	using namespace MenuUi;
+	TestEqual(TEXT("a menu's click"), int32(ClickRole(true, true, true)), int32(EClick::Menu));
+	TestEqual(TEXT("the first click after a resume only takes the mouse"), int32(ClickRole(false, true, true)), int32(EClick::CaptureOnly));
+	TestEqual(TEXT("a captured click is a beat"), int32(ClickRole(false, true, false)), int32(EClick::Beat));
+	TestEqual(TEXT("a free mouse's click only takes it back"), int32(ClickRole(false, false, false)), int32(EClick::CaptureOnly));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaUiBannerClearsTrackerTest, "Bakunawa.UI.BannerClearsTracker", UiFlags)
+bool FBakunawaUiBannerClearsTrackerTest::RunTest(const FString&)
+{
+	const FBox2D Tracker(FVector2D(32, 26), FVector2D(450, 200));
+	const float Boss = 104.0f;
+	TestTrue(TEXT("a long banner over the tracker goes under it and its toast"), HudLogic::BannerY(150.0f, Tracker, Boss) >= 200.0f + 50.0f);
+	TestEqual(TEXT("a short banner stays under the boss bar"), HudLogic::BannerY(600.0f, Tracker, Boss), Boss + 18.0f);
+	TestEqual(TEXT("no tracker: under the boss bar"), HudLogic::BannerY(150.0f, FBox2D(ForceInit), Boss), Boss + 18.0f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaUiKitColoursTest, "Bakunawa.UI.KitColours", UiFlags)
+bool FBakunawaUiKitColoursTest::RunTest(const FString&)
+{
+	// the mockup's gold #f0c870 must show as that gold, not as the cream a linear 0.94/0.78/0.44 gives (248,229,177)
+	const FColor G = UiKit::Srgb(0xf0c870).ToFColor(true);
+	TestTrue(TEXT("gold shows as #f0c870"), FMath::Abs(G.R - 240) <= 1 && FMath::Abs(G.G - 200) <= 1 && FMath::Abs(G.B - 112) <= 1);
+	const FLinearColor P = UiKit::Srgb(0x101222);
+	TestTrue(TEXT("the panel is near black in linear"), P.R < 0.01f && P.B < 0.02f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaUiSliderSelectTest, "Bakunawa.UI.SliderSelect", UiFlags)
+bool FBakunawaUiSliderSelectTest::RunTest(const FString&)
+{
+	using namespace MenuUi;
+	Settings::FSettings S;
+	FSettingsUi U;
+	U.Row = ROW_TIMING;
+	SettingsNav(U, S, EUiNav::Select);
+	TestEqual(TEXT("A / Enter on the timing row keeps the offset (A is the pad's natural tap)"), S.OffsetMs, 0);
+	U.Row = ROW_VOLUME;
+	S.VolumePct = 50;
+	SettingsNav(U, S, EUiNav::Select);
+	TestEqual(TEXT("A / Enter on the volume row keeps it"), S.VolumePct, 50);
+	U.Row = ROW_LANE;
+	SettingsNav(U, S, EUiNav::Select);
+	TestEqual(TEXT("A / Enter on the lane row still steps the style"), int32(S.Lane), int32(ELaneStyle::Narra));
+	return true;
+}
+
 #endif

@@ -37,6 +37,9 @@ namespace HudLogic
 
 	/** How full the boss bar is: what is left of the moon, clamp(1 - Eaten, 0, 1). */
 	float BossFill(float Eaten);
+	/** The banner's top: under the boss bar, or under the tracker (and its toast) when the banner's band reaches over
+	 *  the tracker (a long banner at 4:3 printed over the tracker's lines). */
+	float BannerY(float BandLeft, const FBox2D& Tracker, float BossBottom);
 
 	/** The keys a prompt starts with, for glyph chips: "CLICK / J sa kumpas: hila!" gives CLICK and J and returns
 	 *  "sa kumpas: hila!" (a ':' right after the keys is dropped). A key is CLICK, SPACE, LMB, RMB, ESC, ENTER or TAB,

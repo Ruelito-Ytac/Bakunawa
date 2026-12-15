@@ -56,6 +56,8 @@ public:
 	int32 MenuStep = 0;          // D-pad / stick steps on the title menu
 	int32 MenuSel = -1;          // the title menu item picked with keys or a pad (-1: the mouse decides)
 	bool bStickArmedX = true, bStickArmedY = true;
+	bool bEnded = false;         // the end screen is up (pad Y restarts only there)
+	bool bResumeArmed = false;   // the first click after leaving the pause menu only takes the mouse back
 	/** A stick or D-pad step in a menu. */
 	void MenuNav(EUiNav N);
 

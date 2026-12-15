@@ -32,27 +32,18 @@ public:
 		FKey K = Raw;
 		if (Raw.IsGamepadKey())
 		{
-			// a pad button is its keyboard twin: the D-pad the arrows, A Enter (Space in play), B Esc in menus,
-			// X / RT the beat (J), Menu Esc (pause), Y R (restart) or S (Settings on the title)
-			const bool bMenus = P->bUiOpen || P->bMenu;
-			if (Raw == EKeys::Gamepad_DPad_Up) K = EKeys::Up;
-			else if (Raw == EKeys::Gamepad_DPad_Down) K = EKeys::Down;
-			else if (Raw == EKeys::Gamepad_DPad_Left) K = EKeys::Left;
-			else if (Raw == EKeys::Gamepad_DPad_Right) K = EKeys::Right;
-			else if (Raw == EKeys::Gamepad_FaceButton_Bottom)
+			// A in play jumps / pulls / turns a page / leaves the unlock card (PlayerTick); every other button is its
+			// keyboard twin (Glyphs::PadTwin: Y never restarts in play, it sits next to X)
+			if (Raw == EKeys::Gamepad_FaceButton_Bottom && !P->bUiOpen && !P->bMenu)
 			{
-				if (!bMenus)
-				{
-					P->bPadA = true;
-					return false;
-				}
-				K = EKeys::Enter;
+				P->bPadA = true;
+				return false;
 			}
-			else if (Raw == EKeys::Gamepad_FaceButton_Right) K = bMenus ? EKeys::Escape : FKey();
-			else if (Raw == EKeys::Gamepad_FaceButton_Left || Raw == EKeys::Gamepad_RightTrigger) K = EKeys::J;
-			else if (Raw == EKeys::Gamepad_Special_Right) K = EKeys::Escape;
-			else if (Raw == EKeys::Gamepad_FaceButton_Top) K = P->bMenu ? EKeys::S : EKeys::R;
-			else return false;
+			K = Glyphs::PadTwin(Raw, P->bUiOpen, P->bMenu, P->bEnded);
+			if (!K.IsValid())
+			{
+				return false;
+			}
 		}
 		if (P->bUiOpen)
 		{
@@ -142,13 +133,14 @@ public:
 		// a story page may take this click (Dialogue::FPageInput: not too soon after it opened or after a beat click);
 		// a free mouse is still taken back below, and the frame's hit presses are dropped while a page is up
 		P->PageIn.Add(Dialogue::EPress::Click, FPlatformTime::Seconds());
-		if (P->IsMouseCaptured())
+		if (MenuUi::ClickRole(false, P->IsMouseCaptured(), P->bResumeArmed) == MenuUi::EClick::Beat)
 		{
 			P->HitPresses.Add(FPlatformTime::Seconds());
 		}
 		else
 		{
-			P->bWantCapture = true;   // this click only takes the mouse back
+			P->bWantCapture = true;   // this click only takes the mouse back (after a resume too: the web refuses the lock an Esc asked for)
+			P->bResumeArmed = false;
 		}
 		return false;
 	}
@@ -357,6 +349,7 @@ void ABakunawaPlayerController::PlayerTick(float Dt)
 		ReleaseMouse();
 	}
 	bAwaitMenu = G && G->bUnlockShown;
+	bEnded = G && G->bOver;
 	// Esc, or losing the mouse while playing (the web's pointer lock, another window), opens the pause menu
 	const bool bPlaying = G && Hd && !bAwaitMenu && !G->bOver && G->Mode != EPlayMode::Menu;
 	const bool bFocusNow = IsMouseCaptured();
@@ -489,6 +482,7 @@ void ABakunawaPlayerController::ClosePause(ABakunawaGame* G, ABakunawaHUD* Hd)
 	G->SetPaused(false);
 	G->TickTapTest(false, TArray<double>(), Hd->TapMs);
 	CaptureMouse();
+	bResumeArmed = true;   // the next click only takes the mouse back, never a beat (final review)
 	bHadFocus = false;   // the capture lands next frame: do not read that as losing it
 }
 

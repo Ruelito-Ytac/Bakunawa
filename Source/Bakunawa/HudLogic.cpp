@@ -207,4 +207,11 @@ namespace HudLogic
 		OutKeys = MoveTemp(Keys);
 		return Rest;
 	}
+
+	float BannerY(float BandLeft, const FBox2D& Tracker, float BossBottom)
+	{
+		const float Under = BossBottom + 18.0f;
+		// the toast sits under the tracker (12 below, ~32 tall): clear both
+		return Tracker.bIsValid && BandLeft < float(Tracker.Max.X) + 16.0f ? FMath::Max(Under, float(Tracker.Max.Y) + 60.0f) : Under;
+	}
 }

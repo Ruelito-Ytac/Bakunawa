@@ -40,4 +40,6 @@ namespace UiKit
 	const TCHAR* LaneStyleName(ELaneStyle Style);
 	/** The style a word names (any case); false, and Out untouched, for a word that names none. */
 	bool LaneStyleFrom(const FString& Name, ELaneStyle& Out);
+	/** A mockup colour (0xRRGGBB, sRGB) as the linear colour the Canvas wants, so it shows as that hex on screen. */
+	FLinearColor Srgb(uint32 Hex);
 }
