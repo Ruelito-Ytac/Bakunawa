@@ -58,6 +58,7 @@ namespace Tune
 	constexpr float DRIFT_MIN = 8.0f;          // a drumming villager moves to another spot every 8-16 s
 	constexpr float DRIFT_MAX = 16.0f;
 	constexpr float DRIFT_R = 8.0f;
+	constexpr float FRIEND_HEAL_R = 16.0f;     // friends go to help a hurt villager this close (from the bell: most of the shore)
 	constexpr double WAVE_FLIGHT = 0.6;        // a drum wave lands on the Bakunawa this long after its beat resolves
 	constexpr int32 WAVE_FX_MAX = 14;          // drum-wave effects in flight at once (the logic never drops a wave)
 	constexpr int32 WAKE_TARGET = 6;           // the guidance says "wake the houses" until this many are awake

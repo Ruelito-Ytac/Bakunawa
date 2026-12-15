@@ -34,7 +34,9 @@ bool FBakunawaStoryPlayMode::RunTest(const FString&)
 		{ TEXT("menu"), TEXT("day"), EPlayMode::Day }, { TEXT("menu"), TEXT("match"), EPlayMode::Match },
 		{ TEXT(""), TEXT(""), EPlayMode::Menu }, { TEXT(""), TEXT("day"), EPlayMode::Day },
 		{ TEXT(""), TEXT("night"), EPlayMode::Night }, { TEXT(""), TEXT("match"), EPlayMode::Match },
-		{ TEXT(""), TEXT("bogus"), EPlayMode::Menu } };
+		{ TEXT(""), TEXT("bogus"), EPlayMode::Menu },
+		// the night-village grill's player styles (2026-12-15)
+		{ TEXT("bellonly"), TEXT(""), EPlayMode::Match }, { TEXT("wakeall"), TEXT(""), EPlayMode::Match } };
 	for (const FCase& C : Cases)
 	{
 		TestEqual(FString::Printf(TEXT("sim '%s' url '%s'"), C.Sim, C.Url), int32(PlayMode::Resolve(C.Sim, C.Url)), int32(C.Want));

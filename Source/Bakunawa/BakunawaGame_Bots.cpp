@@ -4,6 +4,17 @@
 #include "Tune.h"
 #include "VillageGeo.h"
 
+namespace
+{
+	/** Where to stand to help someone at At up: 1 m from them, on the side Helper comes from (Godot ground plane). */
+	FVector BesideOf(const FVector& At, const FVector& Helper)
+	{
+		FVector D(Helper.X - At.X, 0.0, Helper.Z - At.Z);
+		D = D.Size() > 1e-3 ? D / D.Size() : FVector(1, 0, 0);
+		return FVector(At.X, 0.0, At.Z) + D * 1.0;
+	}
+}
+
 FVector ABakunawaGame::BotTarget(const AKid* Kid) const
 {
 	const FPlan* Plan = Claims.Find(const_cast<AKid*>(Kid));
@@ -23,7 +34,12 @@ void ABakunawaGame::PlanBots()
 			Claims.Remove(K);
 			continue;
 		}
-		const FPlan P = ChoosePlan(K);
+		if (K->Hurt.bOn)
+		{
+			Claims.Remove(K);   // down hurt: no plan until someone helps them up
+			continue;
+		}
+		const FPlan P = (K == Player && PlayerStyle == TEXT("guide")) ? PlayerPlan(K) : ChoosePlan(K);
 		Claims.Add(K, P);
 	}
 }
@@ -51,7 +67,16 @@ FPlan ABakunawaGame::ChoosePlan(AKid* K)
 			return { EPlanType::Pull, -1, S, VillageGeo::ClimbPoint(S->GPos()) };
 		}
 	}
-	// 2. a torch that is leaving families in the dark
+	// 2. a friend down hurt (the night village): the closest free bot goes to help them up
+	for (AKid* S : Kids)
+	{
+		if (S != K && S->Hurt.bOn && !Claimed(EPlanType::Heal, -1, S, K))
+		{
+			const FVector At = S->GPos();
+			return { EPlanType::Heal, -1, S, BesideOf(At, P) };
+		}
+	}
+	// 3. a torch that is leaving families in the dark
 	int32 BestT = -1;
 	double Bt = TNumericLimits<double>::Max();
 	for (int32 I = 0; I < Torches.Num(); ++I)
@@ -81,36 +106,26 @@ FPlan ABakunawaGame::ChoosePlan(AKid* K)
 	{
 		return { EPlanType::Torch, BestT, nullptr, Torches[BestT].Pos + FVector(0, 0, -1.0) };
 	}
-	// 3. keep the house we are working on, else the nearest unclaimed sleeping one
-	if (const FPlan* Cur = Claims.Find(K))
+	// 4. a villager down hurt within FRIEND_HEAL_R (the night village). Only you wake houses now: the villagers open their
+	// doors to Lola's grandchild, so your friends heal, relight and ring the bell
+	int32 BestV = -1;
+	double Bv = Tune::FRIEND_HEAL_R;
+	for (int32 I = 0; I < Villagers.Num(); ++I)
 	{
-		if (Cur->Type == EPlanType::House && Houses[Cur->Ref].State != EHouseState::Awake)
+		const FVillager& V = Villagers[I];
+		const double D = FlatDist(P, V.Pos);
+		if (V.State == EVillagerState::Injured && D < Bv && !Claimed(EPlanType::Heal, I, nullptr, K))
 		{
-			return *Cur;
+			Bv = D;
+			BestV = I;
 		}
 	}
-	int32 BestH = -1;
-	double Bh = TNumericLimits<double>::Max();
-	for (int32 I = 0; I < Houses.Num(); ++I)
+	if (BestV >= 0)
 	{
-		const FHouse& H = Houses[I];
-		if (H.State == EHouseState::Awake || Claimed(EPlanType::House, I, nullptr, K))
-		{
-			continue;
-		}
-		const double D = FVector::Dist(P, H.Door);
-		if (D < Bh)
-		{
-			Bh = D;
-			BestH = I;
-		}
+		const FVector At = Villagers[BestV].Pos;
+		return { EPlanType::Heal, BestV, nullptr, BesideOf(At, P) };
 	}
-	if (BestH >= 0)
-	{
-		const FVector Side(FMath::FRandRange(-1.2f, 1.2f), 0, FMath::FRandRange(-0.6f, 0.6f));
-		return { EPlanType::House, BestH, nullptr, Houses[BestH].Door + Side };
-	}
-	// 4. nothing to wake: ring the bell. Each kid its own spot around it, clear of the frame's posts (along X)
+	// 5. ring the bell. Each kid its own spot around it, clear of the frame's posts (along X)
 	const int32 I = FMath::Max(0, Kids.IndexOfByKey(K));
 	return { EPlanType::Idle, -1, nullptr, Tune::BELL_POS + FVector(I % 2 == 0 ? -0.8 : 0.8, 0, I < 2 ? 1.6 : -1.6) };
 }

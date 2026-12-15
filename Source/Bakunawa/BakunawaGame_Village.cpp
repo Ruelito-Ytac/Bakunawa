@@ -5,6 +5,8 @@
 #include "Kid.h"
 #include "Look.h"
 #include "Tune.h"
+#include "VillageGeo.h"
+#include "Components/PointLightComponent.h"
 
 namespace
 {
@@ -234,4 +236,180 @@ void ABakunawaGame::UpdateInjuries(float Dt)
 			GetUpKid(K, nullptr);
 		}
 	}
+}
+
+// ------------------------------------------------------------------ night guidance
+
+void ABakunawaGame::UpdateGuide()
+{
+	if (Mode == EPlayMode::Day || Mode == EPlayMode::Menu || !Player)
+	{
+		return;
+	}
+	const FVector Pg = Player->GPos();
+	Guide::FGuideIn In;
+	In.bCall = State == EMatchState::Call;
+	In.bBite = (State == EMatchState::Rise || State == EMatchState::Bite) && !bOver;
+	In.Houses = Houses.Num();
+	In.Target = WakeTarget;
+	In.PlayerG = Pg;
+	In.bAtBell = AtBell(Player);
+	// the nearest sleeping door
+	GuideHouse = -1;
+	float Bd = TNumericLimits<float>::Max();
+	for (int32 I = 0; I < Houses.Num(); ++I)
+	{
+		const FHouse& H = Houses[I];
+		In.Awake += H.State == EHouseState::Awake ? 1 : 0;
+		const float D = FlatDist(Pg, H.Door);
+		if (H.State != EHouseState::Awake && D < Bd)
+		{
+			Bd = D;
+			GuideHouse = I;
+		}
+	}
+	In.bWakeDoor = GuideHouse >= 0;
+	In.WakeDoorG = GuideHouse >= 0 ? Houses[GuideHouse].Door : FVector::ZeroVector;
+	// the nearest person down hurt
+	GuideVillager = -1;
+	GuideKid = nullptr;
+	Bd = TNumericLimits<float>::Max();
+	for (int32 I = 0; I < Villagers.Num(); ++I)
+	{
+		const float D = FlatDist(Pg, Villagers[I].Pos);
+		if (Villagers[I].State == EVillagerState::Injured && D < Bd)
+		{
+			Bd = D;
+			GuideVillager = I;
+		}
+	}
+	for (AKid* K : Kids)
+	{
+		const float D = FlatDist(Pg, K->GPos());
+		if (K != Player && K->Hurt.bOn && D < Bd)
+		{
+			Bd = D;
+			GuideKid = K;
+			GuideVillager = -1;
+		}
+	}
+	In.bInjured = GuideVillager >= 0 || GuideKid;
+	In.InjuredDist = In.bInjured ? Bd : 0.0f;
+	In.InjuredG = GuideKid ? GuideKid->GPos() : GuideVillager >= 0 ? Villagers[GuideVillager].Pos : FVector::ZeroVector;
+	In.InjuredName = GuideKid ? GuideKid->KidName : FString(TEXT("Kapitbahay"));
+	// the nearest unlit torch that leaves a family frozen in the dark
+	GuideTorch = -1;
+	Bd = TNumericLimits<float>::Max();
+	for (int32 I = 0; I < Torches.Num(); ++I)
+	{
+		const FTorch& T = Torches[I];
+		if (T.bLit)
+		{
+			continue;
+		}
+		bool bMatters = false;
+		for (const FVillager& V : Villagers)
+		{
+			bMatters |= V.bFrozen && FlatDist(V.Pos, T.Pos) < Tune::TORCH_LIGHT_R;
+		}
+		const float D = FlatDist(Pg, T.Pos);
+		if (bMatters && D < Bd)
+		{
+			Bd = D;
+			GuideTorch = I;
+		}
+	}
+	In.bFrozenTorch = GuideTorch >= 0;
+	In.TorchDist = In.bFrozenTorch ? Bd : 0.0f;
+	In.TorchG = In.bFrozenTorch ? Torches[GuideTorch].Pos : FVector::ZeroVector;
+
+	const Guide::EGuide Shown = Guide::Hold(GuideHold, Guide::Pick(In), Clock);
+	GuideNow = Guide::Describe(Shown, In);
+	if (Shown == Guide::EGuide::GoBell)
+	{
+		NightTip(ETip::GoBell);
+	}
+	if (ABakunawaHUD* H = Hud())
+	{
+		H->Objective = GuideNow.Objective;
+		H->bMarker = GuideNow.bMarker;
+		H->MarkerG = GuideNow.MarkerG;
+		H->MarkerLabel = GuideNow.MarkerLabel;
+		H->bMarkerReach = GuideNow.bReach;
+	}
+	// the bell is the goal: its ring brightens and beats, a warm light fades in over it
+	const bool bBellGoal = Shown == Guide::EGuide::GoBell || Shown == Guide::EGuide::RingBell;
+	BellGlowK = FMath::FInterpTo(BellGlowK, bBellGoal ? 1.0f : 0.0f, GetWorld()->GetDeltaSeconds(), 3.0f);
+	if (BellRingMat)
+	{
+		Shapes::FRing R;
+		R.Color = FLinearColor(1.0f, 0.8f, 0.4f);
+		R.Radius = 2.6f;
+		R.Width = FMath::Lerp(0.07f, 0.12f, BellGlowK);
+		R.Alpha = FMath::Lerp(0.7f, 0.9f + 0.1f * BeatFlash, BellGlowK);
+		R.Halo = FMath::Lerp(0.1f, 0.22f + 0.08f * BeatFlash, BellGlowK);
+		R.Glow = GroundGlow * FMath::Lerp(1.0f, 1.6f, BellGlowK);
+		Shapes::SetRing(BellRingMat, R);
+	}
+	if (BellGlow)
+	{
+		BellGlow->SetIntensity(6000.0f * BellGlowK);
+	}
+}
+
+FPlan ABakunawaGame::PlayerPlan(AKid* K)
+{
+	// a friend in the sea first (nobody else free to pull them), then whatever the guidance says
+	for (AKid* S : Kids)
+	{
+		if (S->SwimT >= 0.0f && !Claimed(EPlanType::Pull, -1, S, K))
+		{
+			return { EPlanType::Pull, -1, S, VillageGeo::ClimbPoint(S->GPos()) };
+		}
+	}
+	const FVector P = K->GPos();
+	auto Beside = [&P](const FVector& At)
+	{
+		FVector D(P.X - At.X, 0.0, P.Z - At.Z);
+		D = D.Size() > 1e-3 ? D / D.Size() : FVector(1, 0, 0);
+		return FVector(At.X, 0.0, At.Z) + D * 1.0;
+	};
+	switch (GuideNow.Kind)
+	{
+	case Guide::EGuide::Heal:
+		if (GuideKid)
+		{
+			return { EPlanType::Heal, -1, GuideKid, Beside(GuideKid->GPos()) };
+		}
+		if (GuideVillager >= 0)
+		{
+			return { EPlanType::Heal, GuideVillager, nullptr, Beside(Villagers[GuideVillager].Pos) };
+		}
+		break;
+	case Guide::EGuide::Torch:
+		if (GuideTorch >= 0)
+		{
+			return { EPlanType::Torch, GuideTorch, nullptr, Torches[GuideTorch].Pos + FVector(0, 0, -1.0) };
+		}
+		break;
+	case Guide::EGuide::Wake:
+		if (GuideHouse >= 0)
+		{
+			if (const FPlan* Cur = Claims.Find(K))
+			{
+				if (Cur->Type == EPlanType::House && Cur->Ref == GuideHouse)
+				{
+					return *Cur;   // keep the spot by the door
+				}
+			}
+			const FVector Side(FMath::FRandRange(-1.2f, 1.2f), 0, FMath::FRandRange(-0.6f, 0.6f));
+			return { EPlanType::House, GuideHouse, nullptr, Houses[GuideHouse].Door + Side };
+		}
+		break;
+	default:
+		break;
+	}
+	// GoBell / RingBell (and the CALL, the warm-up): the bell, your own spot by it
+	const int32 I = FMath::Max(0, Kids.IndexOfByKey(K));
+	return { EPlanType::Idle, -1, nullptr, Tune::BELL_POS + FVector(I % 2 == 0 ? -0.8 : 0.8, 0, I < 2 ? 1.6 : -1.6) };
 }

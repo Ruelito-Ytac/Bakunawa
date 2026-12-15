@@ -4,7 +4,7 @@ namespace PlayMode
 {
 	EPlayMode Resolve(const FString& Sim, const FString& UrlMode)
 	{
-		if (Sim == TEXT("good") || Sim == TEXT("ok") || Sim == TEXT("none"))
+		if (Sim == TEXT("good") || Sim == TEXT("ok") || Sim == TEXT("none") || Sim == TEXT("bellonly") || Sim == TEXT("wakeall"))
 		{
 			return EPlayMode::Match;
 		}

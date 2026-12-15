@@ -11,6 +11,8 @@
 #include "PlayMode.h"
 #include "Rhythm.h"
 #include "Village.h"
+#include "Waves.h"
+#include "Guide.h"
 #include "Story.h"
 #include "Dialogue.h"
 #include "BakunawaGame.generated.h"
@@ -43,7 +45,7 @@ enum class EMatchState : uint8 { Warmup, Rise, Bite, Call, Spit, Lost };
 enum class EHouseState : uint8 { Sleep, Light, Awake };
 enum class EVillagerState : uint8 { Home, Walking, Banging, Fleeing, Dodging, Injured };
 enum class EHazardKind : uint8 { Slam, Roar, Tongue };
-enum class EPlanType : uint8 { None, Pull, Torch, House, Idle };
+enum class EPlanType : uint8 { None, Pull, Torch, House, Idle, Heal };
 
 /** A billboard text in the world, drawn by the HUD (Godot Label3D). */
 /** How the HUD draws a world label (2026-12-15 fix list: "improve the UI tagging"): Place = a cream storybook tag on a
@@ -158,6 +160,7 @@ struct FPendingHit
 {
 	AKid* Kid = nullptr;
 	float Noise = 0.0f;
+	bool bBell = false;        // rung at the bell (the drum waves' look and the grill's shares)
 };
 
 UCLASS()
@@ -349,6 +352,21 @@ private:
 	/** Positions of hurt people a kid could heal (not the kid itself). */
 	TArray<FVector> InjuredFor(const AKid* Kid) const;
 	TArray<int32> KidHurtLabels;   // one world label per kid (Labels index)
+	// night guidance (2026-12-15): wake houses until WakeTarget are awake, then the bell; heal / torch when it matters
+	int32 WakeTarget = 6;          // Tune::WAKE_TARGET; the sims' -waketarget=N and styles override it
+	FString PlayerStyle = TEXT("guide");   // the auto-player: guide (follow the guidance) or none
+	Guide::FHold GuideHold;
+	Guide::FGuideOut GuideNow;     // what the guidance says now (fed to the HUD; the auto-player follows it)
+	int32 GuideHouse = -1, GuideTorch = -1, GuideVillager = -1;   // the guide's targets
+	AKid* GuideKid = nullptr;
+	/** Work out the guidance, feed the HUD's objective and marker, light the bell when it is the goal. */
+	void UpdateGuide();
+	/** The auto-player's plan: a friend in the sea first, then whatever the guidance says. */
+	FPlan PlayerPlan(AKid* K);
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> BellRingMat;
+	UPROPERTY() TObjectPtr<UPointLightComponent> BellGlow;
+	float BellGlowK = 0.0f;
+	Waves::FShare Share;           // who made the night's noise (the grill)
 	void RunState(float Dt);
 	void StartCall();
 	void FinishCall();

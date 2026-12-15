@@ -356,7 +356,7 @@ void ABakunawaGame::KidHit(AKid* Kid, double T)
 			return;
 		}
 	}
-	Hits.Add({ Kid, (bAtBell ? Tune::BELL_STRENGTH : Tune::POT_STRENGTH) * J.Quality });
+	Hits.Add({ Kid, (bAtBell ? Tune::BELL_STRENGTH : Tune::POT_STRENGTH) * J.Quality, bAtBell });
 	// the night village: a good beat beside someone hurt helps them up (it still counts as noise)
 	HealNear(Kid);
 	// waking: bang at a sleeping house's door (once the eclipse has started). Only you wake houses: the villagers open
@@ -711,6 +711,16 @@ void ABakunawaGame::ResolveBeats()
 		const float Noise = KidPart + Village;
 		if (State == EMatchState::Bite)
 		{
+			// who made this beat's noise (the grill's shares; the drum waves carry it from Task 7 on)
+			TArray<Waves::FHitIn, TInlineAllocator<4>> WaveHits;
+			for (const FPendingHit& Ph : Hits)
+			{
+				WaveHits.Add({ Ph.Kid ? Ph.Kid->GPos() : FVector::ZeroVector, Ph.Noise, Ph.bBell, Ph.Kid == Player });
+			}
+			for (const Waves::FWave& W : Waves::FromBeat(WaveHits, BangingCount(), FVector::ZeroVector, Clock))
+			{
+				Share.Add(W);
+			}
 			Eaten = FMath::Max(0.0f, Eaten - Noise * float(Tune::K_PUSH));
 			CallMeter = FMath::Min(1.0f, CallMeter + (KidPart * float(Tune::KID_CALL_SHARE) + Village) * float(Tune::K_CALL));
 			Serpent->Flinch = FMath::Min(1.0f, Serpent->Flinch + Noise * float(Tune::K_PUSH) * 20.0f);
@@ -763,7 +773,7 @@ bool ABakunawaGame::BotsShouldHit(AKid* Kid) const
 	}
 	// a bot bangs only at a rhythm spot: the door it is waking, the bell (where idle bots go), or THE CALL
 	const FPlan* Plan = Claims.Find(Kid);
-	if (State != EMatchState::Call && Plan && Plan->Type != EPlanType::House && Plan->Type != EPlanType::Idle)
+	if (State != EMatchState::Call && Plan && Plan->Type != EPlanType::House && Plan->Type != EPlanType::Idle && Plan->Type != EPlanType::Heal)
 	{
 		return false;
 	}
@@ -905,6 +915,7 @@ void ABakunawaGame::Tick(float Dt)
 	UpdateInjuries(Dt);
 	RunState(Dt);
 	UpdateLook(Dt);
+	UpdateGuide();
 	UpdateHudFeed();
 	if (Mode == EPlayMode::Night)
 	{
@@ -1305,9 +1316,16 @@ void ABakunawaGame::EndScreen(const FString& Title)
 	}
 	if (!Sim.IsEmpty())
 	{
-		const FString Line = FString::Printf(TEXT("SIM RESULT sim=%s %s time=%d:%02d max_eaten=%.2f max_awake=%d calls=%d dbg={ \"grabbed\": %d, \"sea\": %d, \"scared\": %d, \"doused\": %d, \"slams\": %d, \"roars\": %d, \"tongues\": %d }"),
-			*Sim, *Title, Mins, Secs, Stats.MaxEaten, Stats.MaxAwake, Stats.Calls,
-			Dbg.Grabbed, Dbg.Sea, Dbg.Scared, Dbg.Doused, Dbg.Slams, Dbg.Roars, Dbg.Tongues);
+		const float Tot = FMath::Max(Share.Total, 1e-3f);
+		const FString Line = FString::Printf(TEXT("SIM RESULT sim=%s %s time=%d:%02d max_eaten=%.2f max_awake=%d calls=%d style=%s waketarget=%d dbg={ \"grabbed\": %d, \"sea\": %d, \"scared\": %d, \"doused\": %d, \"slams\": %d, \"roars\": %d, \"tongues\": %d }")
+			TEXT(" share={ \"player\": %.0f, \"friends\": %.0f, \"villagers\": %.0f, \"bell\": %.0f, \"player_at_bell\": %.0f }")
+			TEXT(" life={ \"injured\": %d, \"healed_player\": %d, \"healed_friends\": %d, \"self\": %d, \"dodged\": %d, \"caught\": %d, \"max_hurt\": %.1f, \"drift\": %.1f }"),
+			*Sim, *Title, Mins, Secs, Stats.MaxEaten, Stats.MaxAwake, Stats.Calls, *PlayerStyle, WakeTarget,
+			Dbg.Grabbed, Dbg.Sea, Dbg.Scared, Dbg.Doused, Dbg.Slams, Dbg.Roars, Dbg.Tongues,
+			100.0f * Share.Player / Tot, 100.0f * Share.Friends / Tot, 100.0f * Share.Villagers / Tot, 100.0f * Share.Bell / Tot,
+			100.0f * Share.PlayerBell / FMath::Max(Share.Player, 1e-3f),
+			Stats.Injured, Stats.HealedByPlayer, Stats.HealedByFriends, Stats.SelfHealed, Stats.Dodged, Stats.Caught, Stats.MaxHurtT,
+			100.0f * Stats.DriftSecs / FMath::Max(Stats.DriftSecs + Stats.DrumSecs, 1e-3f));
 		UE_LOG(LogBakunawa, Display, TEXT("%s"), *Line);
 		if (!SimOut.IsEmpty())
 		{

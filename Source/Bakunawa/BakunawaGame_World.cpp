@@ -710,7 +710,18 @@ void ABakunawaGame::BuildBell()
 		UMaterialInstanceDynamic* M = Shapes::RingMat(this, R);
 		GroundRings.Add(M);
 		Shapes::RingDisc(this, Bell.Root, FVector(0, 0.03, 0), R.Radius, M);
+		BellRingMat = M;
 	}
+	// the guidance's "go to the bell": a warm light over the bell fades in (UpdateGuide)
+	BellGlow = NewObject<UPointLightComponent>(this);
+	BellGlow->SetupAttachment(Bell.Root);
+	BellGlow->SetRelativeLocation(FVector(0, 0, 260.0f));
+	BellGlow->SetLightColor(FLinearColor(1.0f, 0.72f, 0.35f));
+	BellGlow->SetAttenuationRadius(600.0f);
+	BellGlow->SetIntensity(0.0f);
+	BellGlow->SetCastShadows(false);
+	BellGlow->RegisterComponent();
+	AddInstanceComponent(BellGlow);
 	AddLabel(TEXT("BELL"), Tune::BELL_POS + FVector(0, Look::BELL_FRAME_TALL + 0.35f, 0), FLinearColor(1, 0.85f, 0.5f), 44, false, ELabelStyle::Place);
 }
 
@@ -888,13 +899,19 @@ void ABakunawaGame::SpawnKids()
 	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	UWorld* W = GetWorld();
 
+	WakeTarget = Tune::WAKE_TARGET;
 	Player = W->SpawnActor<AKid>(G2U(FVector(0, 1.0, 4.0)), FRotator::ZeroRotator, P);
 	if (!Sim.IsEmpty())
 	{
 		Player->bAuto = true;
 		// checks: -storyidle makes a story sim's night play like -sim none, to lose it on purpose (retries, FAILED)
 		const bool bIdleNight = Sim == TEXT("story") && Mode == EPlayMode::Night && FParse::Param(FCommandLine::Get(), TEXT("storyidle"));
-		if ((Sim == TEXT("good") || Sim == TEXT("story")) && !bIdleNight)   // the story sim plays like a good player
+		// the night-village grill: bellonly = a good player told the bell from the start (wake target 0); wakeall = one
+		// who wakes every house first. -waketarget=N overrides any of them
+		WakeTarget = Sim == TEXT("bellonly") ? 0 : Sim == TEXT("wakeall") ? UE_ARRAY_COUNT(Tune::HOUSE_SPOTS) : WakeTarget;
+		FParse::Value(FCommandLine::Get(), TEXT("waketarget="), WakeTarget);
+		const bool bGood = Sim == TEXT("good") || Sim == TEXT("story") || Sim == TEXT("bellonly") || Sim == TEXT("wakeall");
+		if (bGood && !bIdleNight)   // the story sim plays like a good player
 		{
 			Player->PHit = 0.92f;
 			Player->TimingSd = 0.045f;
@@ -908,6 +925,7 @@ void ABakunawaGame::SpawnKids()
 		else
 		{
 			Player->PHit = 0.0f;
+			PlayerStyle = TEXT("none");   // stands about like today's idle player, never follows the guidance
 		}
 	}
 	Player->Setup(this, true, TEXT("You"), FLinearColor(0.3f, 0.55f, 0.95f));
