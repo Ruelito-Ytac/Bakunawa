@@ -570,7 +570,7 @@ void ABakunawaGame::ResolveBeats()
 			KidTotal += H.Noise;
 			bWithYou |= H.Kid == Player;
 		}
-		const float KidPart = KidTotal * SabayMult(Count);
+		const float KidPart = KidTotal;   // Task 2 makes this Rhythm::BeatNoise
 		const float Village = BangingCount() * Tune::VILLAGER_NOISE;
 		const float Noise = KidPart + Village;
 		if (State == EMatchState::Bite)

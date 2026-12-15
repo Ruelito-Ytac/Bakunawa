@@ -37,5 +37,3 @@ struct FJudge
 /** Judges a hit at time T (a timestamp, not a frame) against the nearest beat. */
 FJudge JudgeHit(const FBeatClock& Clock, double T);
 
-/** SABAY multiplier for Count kids hitting on the same beat (MULT, capped at 4). */
-float SabayMult(int32 Count);

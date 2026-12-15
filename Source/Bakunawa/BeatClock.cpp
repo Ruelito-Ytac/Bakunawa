@@ -26,8 +26,3 @@ FJudge JudgeHit(const FBeatClock& Clock, double T)
 	}
 	return J;
 }
-
-float SabayMult(int32 Count)
-{
-	return Tune::MULT[FMath::Clamp(Count, 0, 4)];
-}

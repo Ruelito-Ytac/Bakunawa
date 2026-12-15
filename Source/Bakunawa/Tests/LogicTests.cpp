@@ -1,6 +1,7 @@
 // Automation tests for the pure logic core. Run: Tools/run.ps1 -Tests Bakunawa
 #include "Misc/AutomationTest.h"
 #include "BeatClock.h"
+#include "Rhythm.h"
 #include "Tune.h"
 #include "VillageGeo.h"
 
@@ -63,14 +64,55 @@ bool FBakunawaJudgeTest::RunTest(const FString&)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaSabayTest, "Bakunawa.Logic.Sabay", BakunawaTestFlags)
-bool FBakunawaSabayTest::RunTest(const FString&)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaRhythmSpotTest, "Bakunawa.Logic.RhythmSpot", BakunawaTestFlags)
+bool FBakunawaRhythmSpotTest::RunTest(const FString&)
 {
-	TestEqual(TEXT("1 kid"), SabayMult(1), 1.0f);
-	TestEqual(TEXT("2 kids"), SabayMult(2), 1.7f);
-	TestEqual(TEXT("3 kids"), SabayMult(3), 2.4f);
-	TestEqual(TEXT("4 kids"), SabayMult(4), 3.2f);
-	TestEqual(TEXT("capped at 4"), SabayMult(5), 3.2f);
+	using namespace Rhythm;
+	const FVector Door(20, 0, 11);   // far from the bell (5.5, 0, 8)
+	FSpotIn In;
+	In.WakeDoors = { Door };
+	In.KidG = Tune::BELL_POS + FVector(2.0, 0, 1.0);
+	TestEqual(TEXT("at the bell"), int32(Spot(In)), int32(ESpot::Bell));
+	In.KidG = Tune::BELL_POS + FVector(2.7, 0, 0);
+	TestEqual(TEXT("just past the bell"), int32(Spot(In)), int32(ESpot::None));
+	In.KidG = Door + FVector(0, 0, -3.5);
+	TestEqual(TEXT("at the door"), int32(Spot(In)), int32(ESpot::Door));
+	In.KidG = Door + FVector(0, 0, -4.0);
+	TestEqual(TEXT("just past the door"), int32(Spot(In)), int32(ESpot::None));
+	In.KidG = FVector(-30, 0, 2);
+	In.bCall = true;
+	TestEqual(TEXT("the call, anywhere"), int32(Spot(In)), int32(ESpot::Call));
+	In.bCall = false;
+	In.bLesson = true;
+	TestEqual(TEXT("a lesson, anywhere"), int32(Spot(In)), int32(ESpot::Lesson));
+	In.bLesson = false;
+	In.bDry = false;
+	In.KidG = Tune::BELL_POS;
+	TestEqual(TEXT("in the sea"), int32(Spot(In)), int32(ESpot::None));
+	TestTrue(TEXT("two kids both at the bell"),
+		AtBell(Tune::BELL_POS + FVector(1, 0, 0), true) && AtBell(Tune::BELL_POS + FVector(-1, 0, 0), true));
+	TestFalse(TEXT("a swimmer is not at the bell"), AtBell(Tune::BELL_POS, false));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLanePosTest, "Bakunawa.Logic.LanePos", BakunawaTestFlags)
+bool FBakunawaLanePosTest::RunTest(const FString&)
+{
+	using namespace Rhythm;
+	TestEqual(TEXT("on the hit point at beat + shift"), LanePos(10.0, 10.12, 0.625, 0.12), 0.0f, 1e-4f);
+	TestEqual(TEXT("enters LEAD_BEATS early"), LanePos(10.0, 10.12 - LEAD_BEATS * 0.625, 0.625, 0.12), 1.0f, 1e-4f);
+	TestTrue(TEXT("past the hit point after"), LanePos(10.0, 10.3, 0.625, 0.12) < 0.0f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaBeatNoiseTest, "Bakunawa.Logic.BeatNoise", BakunawaTestFlags)
+bool FBakunawaBeatNoiseTest::RunTest(const FString&)
+{
+	const float One[] = { 1.0f };
+	const float Four[] = { 1.0f, 1.0f, 1.0f, 1.0f };
+	TestEqual(TEXT("4 kids make 4x one kid"), Rhythm::BeatNoise(Four), 4.0f * Rhythm::BeatNoise(One));
+	const float Mixed[] = { 1.0f, 0.5f };
+	TestEqual(TEXT("a perfect and a good"), Rhythm::BeatNoise(Mixed), 1.5f);
 	return true;
 }
 

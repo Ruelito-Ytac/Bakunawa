@@ -23,9 +23,9 @@ namespace Tune
 	constexpr double K_PUSH = 0.001;           // moon pushed back per unit of noise
 	constexpr double K_CALL = 0.00065;         // IBALIK filled per unit of noise
 	constexpr double KID_CALL_SHARE = 0.4;     // kids alone fill IBALIK slowly: you need the village
-	constexpr float MULT[5] = { 0.0f, 1.0f, 1.7f, 2.4f, 3.2f };  // SABAY multiplier by kids on one beat
 	constexpr float POT_STRENGTH = 1.0f;
 	constexpr float BELL_STRENGTH = 2.2f;
+	constexpr float BELL_REACH = 2.6f;        // every dry kid this close to the bell rings it
 	constexpr float BELL_WAKE = 0.35f;         // each bell hit nudges every sleeping house within BELL_WAKE_R
 	constexpr float BELL_WAKE_R = 16.0f;
 	constexpr float VILLAGER_NOISE = 0.35f;    // per family member banging (not frozen), per beat
