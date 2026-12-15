@@ -52,6 +52,9 @@ namespace
 		{ TEXT("Pagdilim, kailangan natin ang buong baryo."), TEXT("When night falls, we need the whole village."), 3.0f, ELineKind::Page, ELolaFace::Determined, EStoryPic::Beat_Shadow, Story::SHADOW_SECS } };
 	const FLine DUSK_CARD[] = {
 		{ TEXT("Lumulubog na ang araw..."), TEXT("The sun is going down..."), 3.0f, ELineKind::Page, ELolaFace::None, EStoryPic::Card_Takipsilim } };
+	const FLine LAMPS[] = {
+		{ TEXT("Dumidilim na. Sindihan natin ang mga ilaw ng baryo."), TEXT("It is getting dark. Let's light the village lamps."), 3.5f, ELineKind::Corner, ELolaFace::Determined },
+		{ TEXT("Pumalo sa kumpas sa tabi ng bawat ilaw."), TEXT("Bang on the beat beside each lamp."), 3.5f, ELineKind::Corner, ELolaFace::Smile } };
 
 	const FLine TIPS[] = {
 		{ TEXT("Ayan na siya! Gisingin ang baryo: pumalo sa mga pinto!"), TEXT("There it is! Wake the village: bang on the doors!"), 4.0f, ELineKind::Page, ELolaFace::Alarmed, EStoryPic::Night_Eclipse },
@@ -82,6 +85,11 @@ bool FStory::Tick(float Dt, const FStoryIn& In)
 	case EStep::Torch: bDone = In.bRelit; break;
 	case EStep::PullCaloy: bDone = In.bPulled; break;
 	case EStep::Shadow: bDone = StepT >= Story::SHADOW_SECS; break;
+	case EStep::Lamps:
+		// all lit: the village glows in the sunset a moment, then night falls
+		MetT = In.Lamps >= Story::LAMPS_NEEDED ? MetT + Dt : 0.0f;
+		bDone = MetT >= Story::LAMPS_HOLD;
+		break;
 	case EStep::Done: return false;
 	}
 	// a step never ends while one of its story pages is up or still to come
@@ -91,6 +99,7 @@ bool FStory::Tick(float Dt, const FStoryIn& In)
 	}
 	Step = EStep(int32(Step) + 1);
 	StepT = 0.0f;
+	MetT = 0.0f;
 	return true;
 }
 
@@ -113,6 +122,7 @@ namespace Story
 		case EStep::PullCaloy: return PULL_CALOY;
 		case EStep::Shadow: return SHADOW;
 		case EStep::DuskCard: return DUSK_CARD;
+		case EStep::Lamps: return LAMPS;
 		default: return {};
 		}
 	}
@@ -129,6 +139,7 @@ namespace Story
 		case EStep::Wake: return TEXT("Gisingin ang bahay na may marka · Wake the marked house");
 		case EStep::Torch: return TEXT("Sindihan ang sulo · Relight the torch");
 		case EStep::PullCaloy: return TEXT("Hilahin si Caloy mula sa dagat · Pull Caloy out of the sea");
+		case EStep::Lamps: return TEXT("Sindihan ang 4 na ilaw sa kumpas · Light the 4 lamps on the beat");
 		default: return TEXT("");
 		}
 	}
@@ -172,6 +183,34 @@ namespace Story
 	FLine Tip(ETip T)
 	{
 		return TIPS[FMath::Clamp(int32(T), 0, int32(ETip::Count) - 1)];
+	}
+
+	TArray<int32> LampHouses()
+	{
+		const int32 Woken = WakeHouse();
+		TArray<int32> All;
+		for (int32 I = 0; I < UE_ARRAY_COUNT(Tune::HOUSE_SPOTS); ++I)
+		{
+			if (I != Woken)
+			{
+				All.Add(I);
+			}
+		}
+		All.StableSort([](int32 A, int32 B) { return FlatDist(HouseKit::LanternAt(A), DRUM) < FlatDist(HouseKit::LanternAt(B), DRUM); });
+		All.SetNum(FMath::Min(All.Num(), LAMPS_NEEDED));
+		return All;
+	}
+
+	float SunsetK(int32 Lit)
+	{
+		constexpr float DEEPEST = 0.45f;   // all lit: about halfway to night, the sun's glow still on the sea
+		return DEEPEST * float(FMath::Clamp(Lit, 0, LAMPS_NEEDED)) / float(LAMPS_NEEDED);
+	}
+
+	FLine LampsLitLine()
+	{
+		return { TEXT("Ayan! Maliwanag na ang baryo. Handa na tayo."), TEXT("There! The village is bright. We are ready."), 3.0f,
+			ELineKind::Corner, ELolaFace::Joy };
 	}
 
 	FLine MissLine()
@@ -230,6 +269,18 @@ namespace Story
 	FString FacePath(ELolaFace F)
 	{
 		return StoryAsset(FaceName(F));
+	}
+
+	bool PicShowsLola(EStoryPic P)
+	{
+		switch (P)
+		{
+		case EStoryPic::Beat_PullBangka: case EStoryPic::Legend_4_Noise: case EStoryPic::Legend_6_SpatOut:
+		case EStoryPic::Night_Eclipse: case EStoryPic::Night_Win: case EStoryPic::Night_Lose:
+			return true;
+		default:
+			return false;
+		}
 	}
 
 	int32 LegendPage(EStoryPic P)

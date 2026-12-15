@@ -2,6 +2,7 @@
 // and the bangka, feeds the director what happened, moves the bots, sets the light and fills the HUD's story layer.
 #include "BakunawaGame.h"
 #include "BakunawaHUD.h"
+#include "HouseKit.h"
 #include "Kid.h"
 #include "KidAnim.h"
 #include "Look.h"
@@ -70,7 +71,7 @@ void ABakunawaGame::BuildStoryProps()
 	LolaSkel->PlayAnimation(Mannequin::Idle(), true);
 	const FVector At = Mode == EPlayMode::Day ? Story::LolaAt(Day.Step) : Story::LOLA_DRUM;
 	LolaNode->SetWorldLocation(G2U(At));
-	const int32 Li = AddLabel(TEXT("Lola"), FVector(0, 1.85, 0), FLinearColor(0.95f, 0.75f, 0.9f), 18);
+	const int32 Li = AddLabel(TEXT("Lola"), FVector(0, 1.85, 0), FLinearColor(0.95f, 0.75f, 0.9f), 18, false, ELabelStyle::Name);
 	Labels[Li].Follow = LolaNode;
 }
 
@@ -185,8 +186,24 @@ void ABakunawaGame::EnterStep(EStep S)
 			C->SetVisibility(false);
 		}
 		break;
+	case EStep::Lamps:
+		// the sunset: light the door lanterns near the drum, one good hit on the beat beside each
+		DayLamps.Reset();
+		for (int32 Hi : Story::LampHouses())
+		{
+			FDayLamp Lp;
+			Lp.House = Hi;
+			Lp.Pos = HouseKit::LanternAt(Hi);
+			Lp.Label = AddLabel(TEXT("LAMP"), Lp.Pos + FVector(0, 2.75, 0), FLinearColor(1.0f, 0.8f, 0.4f), 110, true, ELabelStyle::Place);
+			DayLamps.Add(Lp);
+		}
+		break;
 	default:
 		break;
+	}
+	for (FHouse& H : Houses)
+	{
+		HouseLabel(H);   // the door rings follow which door can be woken now
 	}
 	UE_LOG(LogBakunawa, Display, TEXT("story: step %d at t=%.1f"), int32(S), Clock);
 	PlanStory();
@@ -210,6 +227,9 @@ void ABakunawaGame::PlanStory()
 		case EStep::Torch: if (Torches.IsValidIndex(DayTorch)) Pos = Torches[DayTorch].Pos + FVector(0, 0, 1.0); break;
 		case EStep::PullCaloy: Pos = FVector(Story::CALOY_SEA.X, 0, Shore::LipEdge(Story::CALOY_SEA.X) + 0.4f); break;
 		case EStep::Shadow: Pos = FVector(1.0, 0, 0.8); break;
+		case EStep::Lamps:
+			if (const int32 Li = NextLamp(Pos); Li >= 0) Pos = DayLamps[Li].Pos + FVector(0, 0, -1.0);   // the street side
+			break;
 		default: break;
 		}
 		FPlan Plan;
@@ -237,6 +257,90 @@ void ABakunawaGame::PlanStory()
 		Plan.Pos = Pos;
 		Claims.Add(K, Plan);
 	}
+}
+
+int32 ABakunawaGame::LampNear(const FVector& P) const
+{
+	int32 Best = -1;
+	float Bd = Story::LAMP_R;
+	for (int32 I = 0; I < DayLamps.Num(); ++I)
+	{
+		const float D = FlatDist(P, DayLamps[I].Pos);
+		if (!DayLamps[I].bLit && D <= Bd)
+		{
+			Best = I;
+			Bd = D;
+		}
+	}
+	return Best;
+}
+
+int32 ABakunawaGame::NextLamp(const FVector& P) const
+{
+	int32 Best = -1;
+	float Bd = TNumericLimits<float>::Max();
+	for (int32 I = 0; I < DayLamps.Num(); ++I)
+	{
+		const float D = FlatDist(P, DayLamps[I].Pos);
+		if (!DayLamps[I].bLit && D < Bd)
+		{
+			Best = I;
+			Bd = D;
+		}
+	}
+	return Best;
+}
+
+bool ABakunawaGame::StoryLamp(AKid* Kid, double T)
+{
+	if (Mode != EPlayMode::Day || Day.Step != EStep::Lamps || Kid != Player)
+	{
+		return false;
+	}
+	const int32 Li = LampNear(Kid->GPos());
+	if (Li < 0)
+	{
+		return false;
+	}
+	const FJudge J = JudgeHit(Beat, T);
+	Kid->PlayPot();
+	ABakunawaHUD* H = Hud();
+	if (H)
+	{
+		H->LaneHit(J.Beat, J.Quality);
+	}
+	if (H && !Kid->bAuto)
+	{
+		H->Judge(FString::Printf(TEXT("%s  %+d ms"), *J.Word, int32(J.Offset * 1000.0)), J.Color);
+	}
+	if (J.Quality > 0.0f)
+	{
+		FDayLamp& Lp = DayLamps[Li];
+		Lp.bLit = true;
+		Labels[Lp.Label].bVisible = false;
+		if (Houses.IsValidIndex(Lp.House))
+		{
+			Houses[Lp.House].bLamp = true;
+			LanternOn(Houses[Lp.House]);
+		}
+		Fx(Look::FxLevelUp, Lp.Pos + FVector(0, 1.6, 0), 0.45f);   // a small sparkle: full size filled the screen
+		DayIn.Lamps += 1;
+		if (H) H->Pop(TEXT("ILAW! · LIGHT!"), FLinearColor(1.0f, 0.8f, 0.4f));
+		if (DayIn.Lamps >= Story::LAMPS_NEEDED)
+		{
+			Lines.SayNow(Story::LampsLitLine());
+		}
+		PlanStory();   // the story sim walks on to the next lamp
+	}
+	else
+	{
+		Kid->LockUntil = Clock + Beat.Period * 0.5;
+		if (!bMissSaid && Lines.SayNow(Story::MissLine()))
+		{
+			bMissSaid = true;
+		}
+	}
+	return true;
 }
 
 bool ABakunawaGame::StoryPull(AKid* Kid, double T)
@@ -306,6 +410,8 @@ void ABakunawaGame::TickDay(float Dt)
 		}
 	}
 	TimeOfDay = Story::Light(Day.Step);
+	// the sunset deepens a little with each lamp lit (UpdateLook blends the dusk toward night by this)
+	SunsetShown = FMath::FInterpTo(SunsetShown, Day.Step == EStep::Lamps ? Story::SunsetK(DayIn.Lamps) : 0.0f, Dt, 0.7f);
 	// Lola faces you
 	if (LolaNode)
 	{
@@ -374,6 +480,15 @@ void ABakunawaGame::DayHud()
 		H->MarkerG = Story::ShadowSeg(Day.StepT, 0);
 		H->MarkerLabel = TEXT("?");
 		break;
+	case EStep::Lamps:
+	{
+		const int32 Li = NextLamp(Player->GPos());
+		H->bMarker = Li >= 0;
+		H->MarkerG = Li >= 0 ? DayLamps[Li].Pos + FVector(0, 2.2, 0) : FVector::ZeroVector;
+		H->MarkerLabel = TEXT("Ilaw");
+		H->bMarkerReach = LampNear(Player->GPos()) >= 0;
+		break;
+	}
 	default: H->bMarker = false; break;
 	}
 	// what a click does here
@@ -401,6 +516,10 @@ void ABakunawaGame::DayHud()
 	else if (S == EStep::Bell && AtBell(Player))
 	{
 		Prompt = FString::Printf(TEXT("Patunugin sa kumpas · Ring ON the beat  (%d/%d)"), DayIn.BellHits, Story::BELL_HITS_NEEDED);
+	}
+	else if (S == EStep::Lamps && LampNear(Player->GPos()) >= 0)
+	{
+		Prompt = FString::Printf(TEXT("CLICK / J sa kumpas: sindihan ang ilaw · on the beat: light the lamp  (%d/%d)"), DayIn.Lamps, Story::LAMPS_NEEDED);
 	}
 	H->Prompt = Prompt;
 }

@@ -133,7 +133,7 @@ void ABakunawaGame::BuildMeshGallery()
 			C->RegisterComponent();
 			AddInstanceComponent(C);
 			C->SetWorldLocationAndRotation(G2U(P), FRotator(0, 90.0f * K, 0));
-			AddLabel(FString::Printf(TEXT("%s yaw %d"), *Short, 90 * K), P + FVector(0, 1.0, -7.0), FLinearColor::Yellow, 90, true);
+			AddLabel(FString::Printf(TEXT("%s yaw %d"), *Short, 90 * K), P + FVector(0, 1.0, -7.0), FLinearColor::Yellow, 90, true, ELabelStyle::Plain);
 		}
 	}
 }

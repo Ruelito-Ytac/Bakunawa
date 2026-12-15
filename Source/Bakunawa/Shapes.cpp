@@ -54,6 +54,49 @@ namespace Shapes
 		return M;
 	}
 
+	UMaterialInstanceDynamic* RingMat(UObject* Outer, const FRing& R)
+	{
+		UMaterialInterface* Master = Load(TEXT("/Game/Bakunawa/Materials/M_GroundRing.M_GroundRing"));
+		if (!Master)
+		{
+			// no ring material (assets not remade): a flat translucent disc, as before
+			return Flat(Outer, FLinearColor(R.Color.R, R.Color.G, R.Color.B, 0.3f * R.Alpha));
+		}
+		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Master, Outer);
+		SetRing(M, R);
+		return M;
+	}
+
+	void SetRing(UMaterialInstanceDynamic* M, const FRing& R)
+	{
+		if (!M)
+		{
+			return;
+		}
+		M->SetVectorParameterValue(TEXT("Color"), R.Color);
+		M->SetScalarParameterValue(TEXT("Alpha"), R.Alpha);
+		M->SetScalarParameterValue(TEXT("Glow"), R.Glow);
+		M->SetScalarParameterValue(TEXT("Radius"), R.Radius * 100.0f);
+		M->SetScalarParameterValue(TEXT("Width"), R.Width * 100.0f);
+		M->SetScalarParameterValue(TEXT("Soft"), R.Soft * 100.0f);
+		M->SetScalarParameterValue(TEXT("Dashes"), R.Dashes);
+		M->SetScalarParameterValue(TEXT("DashFill"), R.DashFill);
+		M->SetScalarParameterValue(TEXT("Spin"), R.Spin);
+		M->SetScalarParameterValue(TEXT("Fill"), R.Fill);
+		M->SetScalarParameterValue(TEXT("FillAlpha"), R.FillAlpha);
+		M->SetScalarParameterValue(TEXT("Halo"), R.Halo);
+		// the fallback (M_Translucent) reads Color's alpha
+		M->SetScalarParameterValue(TEXT("Strength"), R.Glow * 0.35f);
+	}
+
+	UStaticMeshComponent* RingDisc(AActor* Owner, USceneComponent* Parent, const FVector& PosG, float Radius,
+		UMaterialInterface* Mat)
+	{
+		UStaticMeshComponent* C = Disc(Owner, Parent, Radius + 0.3f, PosG, Mat);
+		C->SetTranslucentSortPriority(5);
+		return C;
+	}
+
 	void SetColor(UMaterialInstanceDynamic* M, const FLinearColor& C)
 	{
 		if (M) M->SetVectorParameterValue(TEXT("Color"), C);

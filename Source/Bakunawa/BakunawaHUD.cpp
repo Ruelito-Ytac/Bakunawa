@@ -24,6 +24,19 @@ static constexpr float LANE_W = Dialogue::LANE_W, LANE_H = Dialogue::LANE_H;
 // Godot font_size is the em height in pixels; Slate sizes are points (96 dpi): px = pt * 4/3.
 static constexpr float PX_TO_PT = 0.75f;
 
+namespace
+{
+	// the storybook colours: the story pages, the world tags and the rhythm lane
+	const FLinearColor CREAM(0.96f, 0.91f, 0.80f), BROWN(0.30f, 0.18f, 0.10f), INK(0.20f, 0.12f, 0.06f),
+		INK_EN(0.40f, 0.28f, 0.18f), RIBBON(0.55f, 0.10f, 0.08f), NIGHT(0.015f, 0.015f, 0.025f);
+	FLinearColor WithA(FLinearColor C, float A)
+	{
+		C.A *= A;
+		return C;
+	}
+}
+
+
 ABakunawaHUD::ABakunawaHUD()
 {
 	static ConstructorHelpers::FObjectFinder<UFont> F(TEXT("/Engine/EngineFonts/Roboto.Roboto"));
@@ -112,6 +125,49 @@ void ABakunawaHUD::Disc(const FVector2D& C, float R, const FLinearColor& Col)
 	FCanvasNGonItem N(C * Ui, FVector2D(R * Ui), 48, Col);
 	N.BlendMode = SE_BLEND_Translucent;
 	Canvas->DrawItem(N);
+}
+
+void ABakunawaHUD::Pill(float X, float Y, float W, float H, const FLinearColor& Col)
+{
+	// one fan of triangles round the outline: a translucent pill drawn as a rect and two discs went darker where
+	// they overlapped
+	const float R = H * 0.5f;
+	const FVector2D L(X + R, Y + R), Rc(X + FMath::Max(W - R, R), Y + R), Mid = (L + Rc) * 0.5f;
+	constexpr int32 HALF = 16;
+	TArray<FVector2D> Pts;
+	for (int32 I = 0; I <= HALF; ++I)
+	{
+		const float A = UE_HALF_PI + UE_PI * I / HALF;   // the left end, top to bottom
+		Pts.Add(L + FVector2D(FMath::Cos(A), -FMath::Sin(A)) * R);
+	}
+	for (int32 I = 0; I <= HALF; ++I)
+	{
+		const float A = -UE_HALF_PI + UE_PI * I / HALF;   // the right end, bottom to top
+		Pts.Add(Rc + FVector2D(FMath::Cos(A), -FMath::Sin(A)) * R);
+	}
+	TArray<FCanvasUVTri> Tris;
+	for (int32 I = 0; I < Pts.Num(); ++I)
+	{
+		FCanvasUVTri T;
+		T.V0_Pos = Mid * Ui;
+		T.V1_Pos = Pts[I] * Ui;
+		T.V2_Pos = Pts[(I + 1) % Pts.Num()] * Ui;
+		T.V0_Color = T.V1_Color = T.V2_Color = Col;
+		Tris.Add(T);
+	}
+	FCanvasTriangleItem Item(Tris, GWhiteTexture);
+	Item.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Item);
+}
+
+float ABakunawaHUD::TextW(const FString& S, float Size) const
+{
+	if (Font && FSlateApplication::IsInitialized() && Ui > 0.0f)
+	{
+		const FSlateFontInfo FontInfo(Font, FMath::Max(1, FMath::RoundToInt(Size * PX_TO_PT * Ui)));
+		return float(FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(S, FontInfo).X) / Ui;
+	}
+	return Dialogue::RoughWidth(S, Size);
 }
 
 // ------------------------------------------------------------------ frame
@@ -241,10 +297,17 @@ void ABakunawaHUD::DrawLane(float W, float H, float Dt)
 	const float X0 = W * 0.5f - LANE_W * 0.5f, Yc = H - Dialogue::LANE_UP;
 	const float HitX = X0 + 46.0f;                 // the hit point, at the left end
 	const float EndX = X0 + LANE_W - 150.0f;       // circles enter here; the label sits right of it
-	const FLinearColor Gold(1.0f, 0.82f, 0.35f), Grey(0.45f, 0.45f, 0.48f);
-	Rect(X0, Yc - LANE_H * 0.5f, LANE_W, LANE_H, FLinearColor(0.02f, 0.03f, 0.05f, 0.6f * A));
-	Frame(X0, Yc - LANE_H * 0.5f, LANE_W, LANE_H, FLinearColor(1, 1, 1, 0.25f * A), 2);
-	Rect(HitX, Yc - 1.5f, EndX - HitX, 3.0f, FLinearColor(1, 1, 1, 0.15f * A));
+	const FLinearColor Gold(1.0f, 0.82f, 0.35f), Grey(0.5f, 0.45f, 0.4f);
+	// the storybook lane (2026-12-15 fix list: "improve the UI"): a dark wooden bar with a brown rim and a soft shadow,
+	// a cream groove the beads roll along, a drum head at the hit point
+	const FLinearColor Wood(0.045f, 0.027f, 0.015f), Rim(0.3f, 0.19f, 0.1f);   // linear: a dark wood, a brown rim
+	Pill(X0 + 3.0f, Yc - LANE_H * 0.5f + 5.0f, LANE_W, LANE_H, FLinearColor(0, 0, 0, 0.25f * A));
+	Pill(X0 - 3.0f, Yc - LANE_H * 0.5f - 3.0f, LANE_W + 6.0f, LANE_H + 6.0f, WithA(Rim, 0.95f * A));
+	Pill(X0, Yc - LANE_H * 0.5f, LANE_W, LANE_H, WithA(Wood, 0.9f * A));
+	Rect(HitX, Yc - 2.0f, EndX - HitX, 4.0f, WithA(CREAM, 0.22f * A));
+	Disc(FVector2D(HitX, Yc), 24.0f, WithA(BROWN, 0.95f * A));
+	Disc(FVector2D(HitX, Yc), 21.0f, WithA(CREAM, 0.9f * A));
+	Disc(FVector2D(HitX, Yc), 14.0f, FLinearColor(0.93f, 0.85f, 0.7f, 0.9f * A));
 
 	static const TCHAR* Words[4] = { TEXT("I-BA-"), TEXT("LIK"), TEXT("ANG BU-"), TEXT("WAN!") };
 	float Pulse = 0.0f;   // the hit point swells as each circle reaches it
@@ -260,7 +323,12 @@ void ABakunawaHUD::DrawLane(float W, float H, float Dt)
 		{
 			Pulse = FMath::Max(Pulse, 1.0f - Since / 0.25f);
 		}
-		const FLaneHit* Hit = LaneHits.FindByPredicate([N](const FLaneHit& L) { return L.Beat == N; });
+		// a good hit wins over an earlier miss on the same beat (the circle bursts, it does not stay grey)
+		const FLaneHit* Hit = LaneHits.FindByPredicate([N](const FLaneHit& L) { return L.Beat == N && L.Quality > 0.0f; });
+		if (!Hit)
+		{
+			Hit = LaneHits.FindByPredicate([N](const FLaneHit& L) { return L.Beat == N; });
+		}
 		const bool bCall = LaneCallFirst >= 0 && N >= LaneCallFirst && N < LaneCallFirst + 4;
 		const bool bBig = bCall || N % 4 == 0;
 		const float R = bBig ? 17.0f : 12.0f;
@@ -288,14 +356,19 @@ void ABakunawaHUD::DrawLane(float W, float H, float Dt)
 		{
 			continue;
 		}
+		Disc(FVector2D(X, Yc), R + 2.5f, WithA(BROWN, Ca));
 		Disc(FVector2D(X, Yc), R, Col * FLinearColor(1, 1, 1, Ca));
+		Disc(FVector2D(X - R * 0.3f, Yc - R * 0.3f), R * 0.3f, FLinearColor(1, 1, 1, 0.45f * Ca));   // a bead's shine
 		if (bCall)
 		{
 			Text(Words[N - LaneCallFirst], X - 60.0f, Yc - LANE_H * 0.5f - 30.0f, 120.0f, 20, Gold, EAlign::Center, Ca);
 		}
 	}
-	Ring(FVector2D(HitX, Yc), 22.0f + 5.0f * Pulse, FLinearColor(1, 1, 1, (0.75f + 0.25f * Pulse) * A), 4);
-	Text(LaneLabel, EndX + 26.0f, Yc - 15.0f, X0 + LANE_W - EndX - 32.0f, 24, Gold, EAlign::Left, A);
+	Ring(FVector2D(HitX, Yc), 23.0f + 5.0f * Pulse, WithA(Gold, (0.7f + 0.3f * Pulse) * A), 3.5f);
+	if (bLane)   // the label goes with the lane at once (a stale "Gising 4/5" stayed while it faded)
+	{
+		Text(LaneLabel, EndX + 26.0f, Yc - 15.0f, X0 + LANE_W - EndX - 32.0f, 24, CREAM, EAlign::Left, A);
+	}
 }
 
 void ABakunawaHUD::DrawLabels()
@@ -314,8 +387,10 @@ void ABakunawaHUD::DrawLabels()
 	const FVector Fwd = PlayerOwner->PlayerCameraManager->GetCameraRotation().Vector();
 	const float HalfFov = FMath::DegreesToRadians(PlayerOwner->PlayerCameraManager->GetFOVAngle() * 0.5f);
 	const float ProjScale = (Canvas->ClipX * 0.5f) / FMath::Tan(HalfFov);   // screen px per (cm / cm-depth)
-	for (const FWorldLabel& L : Game->Labels)
+	const float Now = float(GetWorld()->GetRealTimeSeconds());
+	for (int32 Li = 0; Li < Game->Labels.Num(); ++Li)
 	{
+		const FWorldLabel& L = Game->Labels[Li];
 		if (!L.bVisible || L.Text.IsEmpty())
 		{
 			continue;
@@ -327,14 +402,101 @@ void ABakunawaHUD::DrawLabels()
 			continue;
 		}
 		const FVector S = Project(U, false);
-		const float EmPx = float(L.Size * ProjScale / Depth);   // Size cm tall in the world
-		if (EmPx < 7.0f)
+		if (L.Style == ELabelStyle::Plain)
+		{
+			const float EmPx = float(L.Size * ProjScale / Depth);   // Size cm tall in the world
+			if (EmPx < 7.0f)
+			{
+				continue;
+			}
+			const float Px = FMath::Min(EmPx, 96.0f);
+			// Text() works in design units: convert the screen point back
+			Text(L.Text, S.X / Ui - 300.0f, S.Y / Ui - Px / Ui * 0.6f, 600.0f, Px / Ui, L.Color, EAlign::Center);
+			continue;
+		}
+		// storybook tags: a fixed size on screen, a little smaller far away, fading out past their range
+		const float Dm = float(Depth) / 100.0f;
+		const float Range = L.Style == ELabelStyle::Name ? 26.0f : L.Style == ELabelStyle::Alert ? 200.0f : 60.0f;
+		const float A = FMath::Clamp((Range - Dm) / (Range * 0.25f), 0.0f, 1.0f);
+		if (A <= 0.0f)
 		{
 			continue;
 		}
-		const float Px = FMath::Min(EmPx, 96.0f);
-		// Text() works in design units: convert the screen point back
-		Text(L.Text, S.X / Ui - 300.0f, S.Y / Ui - Px / Ui * 0.6f, 600.0f, Px / Ui, L.Color, EAlign::Center);
+		const float K = FMath::Clamp(14.0f / FMath::Max(Dm, 1.0f), 0.62f, 1.0f);
+		const FVector2D P(S.X / Ui, S.Y / Ui);   // the anchor, design units
+		switch (L.Style)
+		{
+		case ELabelStyle::Place:
+		{
+			// a cream tag with a brown rim on a pointer whose tip is the anchor
+			const float Ts = 17.0f * K, Th = 30.0f * K, Tw = TextW(L.Text, Ts) + 28.0f * K, Ptr = 9.0f * K;
+			const float X = float(P.X) - Tw * 0.5f, Y = float(P.Y) - Ptr - Th;
+			Tri(FVector2D(P.X - Ptr - 2.0f, Y + Th - 2.0f), FVector2D(P.X + Ptr + 2.0f, Y + Th - 2.0f), FVector2D(P.X, P.Y + 2.5f), WithA(BROWN, 0.95f * A));
+			Pill(X - 2.5f, Y - 2.5f, Tw + 5.0f, Th + 5.0f, WithA(BROWN, 0.95f * A));
+			Pill(X, Y, Tw, Th, WithA(CREAM, 0.96f * A));
+			Tri(FVector2D(P.X - Ptr, Y + Th - 1.0f), FVector2D(P.X + Ptr, Y + Th - 1.0f), FVector2D(P.X, P.Y), WithA(CREAM, 0.96f * A));
+			Text(L.Text, X + 14.0f * K, Y + (Th - Ts * 1.2f) * 0.5f, Tw, Ts, INK, EAlign::Left, A, false);
+			break;
+		}
+		case ELabelStyle::Sleep:
+		{
+			// a sleepy thought: a night-blue bubble that bobs, two small puffs under it, pips for the bangs so far
+			const bool bStir = L.Color.R > L.Color.B;   // HouseLabel: orange once banged on
+			const FLinearColor Fill = bStir ? FLinearColor(0.35f, 0.16f, 0.06f, 0.85f) : FLinearColor(0.09f, 0.12f, 0.26f, 0.82f);
+			const FLinearColor Ink = bStir ? FLinearColor(1.0f, 0.78f, 0.5f) : FLinearColor(0.82f, 0.9f, 1.0f);
+			const float Bob = 3.0f * FMath::Sin(Now * 1.6f + Li * 1.7f);
+			const float Ts = 16.0f * K, Th = 26.0f * K, Tw = TextW(L.Text, Ts) + 22.0f * K;
+			const float X = float(P.X) - Tw * 0.5f, Y = float(P.Y) - Th - 14.0f * K + Bob;
+			Disc(FVector2D(P.X - 3.0f * K, P.Y - 4.0f * K + Bob * 0.4f), 3.0f * K, WithA(Fill, A));
+			Disc(FVector2D(P.X - 7.0f * K, P.Y - 10.0f * K + Bob * 0.7f), 4.5f * K, WithA(Fill, A));
+			Pill(X, Y, Tw, Th, WithA(Fill, A));
+			Text(L.Text, X + 11.0f * K, Y + (Th - Ts * 1.2f) * 0.5f, Tw, Ts, Ink, EAlign::Left, A, false);
+			if (L.PipsOf > 0)
+			{
+				const float Pr = 4.0f * K, Gap = 11.0f * K;
+				const float X0 = float(P.X) - (L.PipsOf - 1) * Gap * 0.5f, Yp = Y - 9.0f * K;
+				for (int32 I = 0; I < L.PipsOf; ++I)
+				{
+					const FVector2D C(X0 + I * Gap, Yp);
+					Disc(C, Pr + 1.5f, WithA(Fill, A));
+					if (I < L.Pips)
+					{
+						Disc(C, Pr, FLinearColor(1.0f, 0.8f, 0.35f, A));
+					}
+					else
+					{
+						Ring(C, Pr - 0.5f, WithA(Ink, 0.7f * A), 1.5f);
+					}
+				}
+			}
+			break;
+		}
+		case ELabelStyle::Name:
+		{
+			// a small dark pill: the kid's colour as a dot, the name in cream
+			const float Ts = 13.0f * K, Th = 20.0f * K, Dot = 4.5f * K;
+			const float Tw = TextW(L.Text, Ts) + 26.0f * K;
+			const float X = float(P.X) - Tw * 0.5f, Y = float(P.Y) - Th;
+			Pill(X, Y, Tw, Th, FLinearColor(0.08f, 0.05f, 0.03f, 0.55f * A));
+			Disc(FVector2D(X + 10.0f * K, Y + Th * 0.5f), Dot, FLinearColor(L.Color.R, L.Color.G, L.Color.B, A));
+			Text(L.Text, X + 18.0f * K, Y + (Th - Ts * 1.2f) * 0.5f, Tw, Ts, CREAM, EAlign::Left, A, false);
+			break;
+		}
+		case ELabelStyle::Alert:
+		default:
+		{
+			// a red tag that pulses, on a pointer
+			const float Pulse = 1.0f + 0.06f * FMath::Sin(Now * 8.0f + Li);
+			const float Ts = 17.0f * K * Pulse, Th = 30.0f * K * Pulse, Tw = TextW(L.Text, Ts) + 26.0f * K, Ptr = 8.0f * K;
+			const float X = float(P.X) - Tw * 0.5f, Y = float(P.Y) - Ptr - Th;
+			const FLinearColor Red(0.72f, 0.14f, 0.09f, 0.94f * A);
+			Pill(X - 2.0f, Y - 2.0f, Tw + 4.0f, Th + 4.0f, WithA(CREAM, 0.9f * A));
+			Pill(X, Y, Tw, Th, Red);
+			Tri(FVector2D(P.X - Ptr, Y + Th - 1.0f), FVector2D(P.X + Ptr, Y + Th - 1.0f), FVector2D(P.X, P.Y), Red);
+			Text(L.Text, X + 13.0f * K, Y + (Th - Ts * 1.2f) * 0.5f, Tw, Ts, CREAM, EAlign::Left, A, false);
+			break;
+		}
+		}
 	}
 }
 
@@ -517,18 +679,6 @@ void ABakunawaHUD::DrawStory(float W, float H, float Dt)
 
 // ------------------------------------------------------------------ the storybook dialogue (Dialogue.h)
 
-namespace
-{
-	// starting colours (plan Task 8 tunes them on screenshots)
-	const FLinearColor CREAM(0.96f, 0.91f, 0.80f), BROWN(0.30f, 0.18f, 0.10f), INK(0.20f, 0.12f, 0.06f),
-		INK_EN(0.40f, 0.28f, 0.18f), RIBBON(0.55f, 0.10f, 0.08f), NIGHT(0.015f, 0.015f, 0.025f);
-	FLinearColor WithA(FLinearColor C, float A)
-	{
-		C.A *= A;
-		return C;
-	}
-}
-
 void ABakunawaHUD::Gradient(float X, float Y, float W, float H, const FLinearColor& C0, const FLinearColor& C1, bool bVertical)
 {
 	// two vertex-coloured triangles: a smooth ramp (stacked rects left seams where they overlapped)
@@ -618,10 +768,11 @@ void ABakunawaHUD::DrawPage(float W, float H)
 	}
 	// the words, wrapped to the text column; the box grows to fit them
 	const bool bNarrator = Ln.Face == ELolaFace::None;
-	const float Tw = float(Dialogue::PageLayout(W, H, 0.0f, bNarrator).Text.GetSize().X);
+	const Dialogue::EPageLook Look = Dialogue::PageLook(Ln);
+	const float Tw = Dialogue::PageWrapWidth(W, H, Look, Ln.Face);
 	const TArray<FString> Tl = WrapText(Ln.Tl, Tw, Dialogue::PAGE_TL);
 	const TArray<FString> En = WrapText(Ln.En, Tw, Dialogue::PAGE_EN);
-	const Dialogue::FPageLayout L = Dialogue::PageLayout(W, H, Dialogue::LinesHeight(Tl.Num(), Dialogue::PAGE_TL, En.Num(), Dialogue::PAGE_EN), bNarrator);
+	const Dialogue::FPageLayout L = Dialogue::PageLayout(W, H, Dialogue::LinesHeight(Tl.Num(), Dialogue::PAGE_TL, En.Num(), Dialogue::PAGE_EN), Look, Ln.Face);
 	// a soft dark band behind the box keeps the picture from fighting the words
 	{
 		const float Y0 = float(L.Box.Min.Y) - 140.0f;

@@ -321,7 +321,7 @@ void ABakunawaGame::BuildWorld()
 		D.Hold = EAnimHold::Drum;
 		A->SetDrive(D);
 	}
-	AddLabel(TEXT("LOLO'S DRUM"), FVector(0, 3.0, 9.5), FLinearColor(1, 0.85f, 0.6f), 56);
+	AddLabel(TEXT("LOLO'S DRUM"), FVector(0, 2.15, 9.5), FLinearColor(1, 0.85f, 0.6f), 56, false, ELabelStyle::Place);
 	// a warm lamp by the drum that pulses on every beat
 	DrumLight = AddComp<UPointLightComponent>(this, G2U(FVector(0, 3.2, 10.2)));
 	DrumLight->SetIntensityUnits(ELightUnits::Candelas);   // runtime-made lights default to unitless
@@ -699,13 +699,41 @@ void ABakunawaGame::BuildBell()
 	{
 		Shapes::AddMesh(this, Bell.Swing, BellMesh, FVector(0, 0, -Look::BELL_TALL * 100.0f), FVector(Look::BELL_TALL), FRotator::ZeroRotator, nullptr);
 	}
-	Shapes::Disc(this, Bell.Root, 2.6f, FVector(0, 0.03, 0), Shapes::Flat(this, FLinearColor(0.85f, 0.7f, 0.3f, 0.18f)));
-	AddLabel(TEXT("BELL"), Tune::BELL_POS + FVector(0, 4.3, 0), FLinearColor(1, 0.85f, 0.5f), 44);
+	// the bell's reach: a thin gold ring with a faint glow inside
+	{
+		Shapes::FRing R;
+		R.Color = FLinearColor(1.0f, 0.8f, 0.4f);
+		R.Radius = 2.6f;
+		R.Width = 0.07f;
+		R.Alpha = 0.7f;
+		R.Halo = 0.1f;
+		UMaterialInstanceDynamic* M = Shapes::RingMat(this, R);
+		GroundRings.Add(M);
+		Shapes::RingDisc(this, Bell.Root, FVector(0, 0.03, 0), R.Radius, M);
+	}
+	AddLabel(TEXT("BELL"), Tune::BELL_POS + FVector(0, Look::BELL_FRAME_TALL + 0.35f, 0), FLinearColor(1, 0.85f, 0.5f), 44, false, ELabelStyle::Place);
 }
 
-int32 ABakunawaGame::AddLabel(const FString& Text, const FVector& PosG, const FLinearColor& Col, float Size, bool bThrough)
+Shapes::FRing ABakunawaGame::DoorRing(bool bStirring) const
+{
+	Shapes::FRing R;
+	// a ring of small warm-gold dots turning slowly, a faint glow inside it (the area a bang reaches)
+	R.Color = bStirring ? FLinearColor(1.0f, 0.5f, 0.18f) : FLinearColor(1.0f, 0.78f, 0.38f);
+	R.Radius = Tune::WAKE_R;
+	R.Width = 0.13f;
+	R.Dashes = 30.0f;
+	R.DashFill = 0.0f;   // round dots
+	R.Spin = 0.012f;
+	R.Halo = bStirring ? 0.2f : 0.12f;
+	R.Alpha = 0.9f;
+	R.Glow = GroundGlow;
+	return R;
+}
+
+int32 ABakunawaGame::AddLabel(const FString& Text, const FVector& PosG, const FLinearColor& Col, float Size, bool bThrough, ELabelStyle Style)
 {
 	FWorldLabel L;
+	L.Style = Style;
 	L.Text = Text;
 	L.PosG = PosG;
 	L.Color = Col;
@@ -737,7 +765,7 @@ void ABakunawaGame::BuildHouses()
 		// door lantern: a pack lamppost with a glass ball that lights up when the house wakes
 		FHouse H;
 		H.Id = Houses.Num();
-		const FVector Lantern = P.Centre + M.LanternG;
+		const FVector Lantern = HouseKit::LanternAt(Si);
 		if (PostMesh)
 		{
 			Shapes::AddMesh(this, nullptr, PostMesh, G2U(Lantern), FVector(LANTERN_H / 5.12f), FRotator(0, M.YawDeg, 0), nullptr);
@@ -755,23 +783,12 @@ void ABakunawaGame::BuildHouses()
 		H.Pos = FVector(Tune::HOUSE_SPOTS[Si].X, 0, Tune::HOUSE_SPOTS[Si].Y);   // gameplay spot (bell reach)
 		H.Door = P.Door;
 		H.Need = Tune::WAKE_NEED;
-		// where to bang: a dashed chalk ring on the ground (a filled disc read as a dark hole in daylight)
-		{
-			UInstancedStaticMeshComponent* Ring = AddInstanced(Shapes::CubeMesh());
-			Ring->SetMaterial(0, Shapes::Unlit(this, FLinearColor(1.0f, 0.93f, 0.78f), 0.4f));   // M_Unlit: instancing on
-			Ring->SetCastShadow(false);
-			constexpr int32 DASHES = 24;
-			for (int32 I = 0; I < DASHES; ++I)
-			{
-				const float A = 2.0f * PI * I / DASHES;
-				const FVector At = H.Door + FVector(FMath::Cos(A), 0.03, FMath::Sin(A)) * FVector(Tune::WAKE_R, 1.0, Tune::WAKE_R);
-				const FVector U = G2U(At);
-				const float Yaw = FMath::RadiansToDegrees(A);   // the radius points along Unreal yaw A + 90: a dash along the circle
-				Ring->AddInstance(FTransform(FRotator(0, Yaw, 0), U, FVector(0.55, 0.08, 0.01)), true);
-			}
-			H.Mark = Ring;
-		}
-		H.Zzz = AddLabel(TEXT("Zzz"), FVector(P.Centre.X, M.Height + 0.8f, P.Centre.Z), FLinearColor(0.75f, 0.85f, 1.0f), 110, true);
+		// where to bang: a ring of soft warm dashes on the ground, turning slowly (M_GroundRing; the grey chalk dashes
+		// were "2d lines" to the user, and a filled disc read as a dark hole in daylight)
+		H.MarkMat = Shapes::RingMat(this, DoorRing(false));
+		GroundRings.Add(H.MarkMat);
+		H.Mark = Shapes::RingDisc(this, nullptr, FVector(H.Door.X, 0.03, H.Door.Z), Tune::WAKE_R, H.MarkMat);
+		H.Zzz = AddLabel(TEXT("Zzz"), FVector(P.Centre.X, M.Height + 0.5f, P.Centre.Z), FLinearColor(0.75f, 0.85f, 1.0f), 110, true, ELabelStyle::Sleep);
 		const int32 Hi = Houses.Add(H);
 		for (int32 I = 0; I < 2; ++I)
 		{
@@ -804,7 +821,7 @@ void ABakunawaGame::MakeVillager(int32 HouseIdx, int32 I)
 	V.Pos = H.Door;
 	V.Node->SetWorldLocation(G2U(V.Pos));
 	V.Node->SetVisibility(false, true);
-	V.Mark = AddLabel(TEXT("!"), FVector(0, V.Tall + 0.6f, 0), FLinearColor(1.0f, 0.45f, 0.3f), 96);
+	V.Mark = AddLabel(TEXT("!"), FVector(0, V.Tall + 0.6f, 0), FLinearColor(1.0f, 0.45f, 0.3f), 96, false, ELabelStyle::Alert);
 	Labels[V.Mark].Follow = V.Node;
 	Labels[V.Mark].bVisible = false;
 	const int32 Vi = Villagers.Add(V);
@@ -837,7 +854,7 @@ void ABakunawaGame::BuildTorches()
 		T.Light->SetCastShadows(true);
 		T.Light->SetVolumetricScatteringIntensity(4.0f);   // a warm halo in the fog
 		T.Light->bCastVolumetricShadow = false;            // (cheap halos: no shadowed fog per torch)
-		T.Mark = AddLabel(TEXT("TORCH OUT"), Tp + FVector(0, 3.3, 0), FLinearColor(1.0f, 0.4f, 0.3f), 54, true);
+		T.Mark = AddLabel(TEXT("TORCH OUT"), Tp + FVector(0, 3.3, 0), FLinearColor(1.0f, 0.4f, 0.3f), 54, true, ELabelStyle::Alert);
 		Labels[T.Mark].bVisible = false;
 		Torches.Add(T);
 	}
@@ -920,7 +937,7 @@ void ABakunawaGame::SpawnKids()
 		B->SetGPos(FVector(-4.0 + I * 4.0, 0.2, 6.0));
 		Kids.Add(B);
 		const FLinearColor Tag = Bots[I].Color + (FLinearColor::White - Bots[I].Color) * 0.35f;
-		const int32 Li = AddLabel(Bots[I].Name, FVector(0, 1.35, 0), FLinearColor(Tag.R, Tag.G, Tag.B, 1.0f), 16);
+		const int32 Li = AddLabel(Bots[I].Name, FVector(0, 1.35, 0), FLinearColor(Tag.R, Tag.G, Tag.B, 1.0f), 16, false, ELabelStyle::Name);
 		Labels[Li].Follow = B->GetRootComponent();
 	}
 }

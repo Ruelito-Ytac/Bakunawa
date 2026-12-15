@@ -45,6 +45,22 @@ namespace Shapes
 	UStaticMeshComponent* Disc(AActor* Owner, USceneComponent* Parent, float R, const FVector& PosG,
 		UMaterialInterface* Mat);
 
+	/** A ring painted on the ground (M_GroundRing; metres, turns per second): a soft line, dashed when Dashes > 0, a
+	 *  disc filling out to Fill * Radius, a faint glow inside the line (Halo). Glow: its brightness (unlit). */
+	struct FRing
+	{
+		FLinearColor Color = FLinearColor(1.0f, 0.85f, 0.5f);
+		float Alpha = 1.0f, Glow = 1.0f;
+		float Radius = 1.0f, Width = 0.1f, Soft = 0.02f;
+		float Dashes = 0.0f, DashFill = 0.5f, Spin = 0.0f;
+		float Fill = 0.0f, FillAlpha = 0.0f, Halo = 0.0f;
+	};
+	UMaterialInstanceDynamic* RingMat(UObject* Outer, const FRing& R);
+	void SetRing(UMaterialInstanceDynamic* M, const FRing& R);
+	/** A flat disc carrying a ring material, centred on the ring, a little wider than it. */
+	UStaticMeshComponent* RingDisc(AActor* Owner, USceneComponent* Parent, const FVector& PosG, float Radius,
+		UMaterialInterface* Mat);
+
 	/** Box scale for a Godot-space size (cube mesh is 1 m). */
 	inline FVector BoxScale(const FVector& SizeG) { return FVector(SizeG.Z, SizeG.X, SizeG.Y); }
 

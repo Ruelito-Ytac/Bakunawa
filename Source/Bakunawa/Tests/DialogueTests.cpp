@@ -150,44 +150,87 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaDialogueLayout, "Bakunawa.Dialogue.Lay
 bool FBakunawaDialogueLayout::RunTest(const FString&)
 {
 	const TArray<FLine> All = EveryLine();
+	const ELolaFace Faces[] = { ELolaFace::Smile, ELolaFace::Legend, ELolaFace::Determined, ELolaFace::Alarmed, ELolaFace::Joy, ELolaFace::Sad };
+	// which page look a line gets: a card is the narrator's; Lola's portrait only when the picture does not show her
+	// already (the user: "its weird to have 2 lolas" on the bangka page)
+	TestTrue(TEXT("a card page: the narrator"), Dialogue::PageLook({ TEXT(""), TEXT(""), 0.0f, ELineKind::Page, ELolaFace::None, EStoryPic::Card_Hapon }) == Dialogue::EPageLook::Narrator);
+	TestTrue(TEXT("Lola pulls the bangka in the picture: no portrait"), Dialogue::PageLook({ TEXT(""), TEXT(""), 0.0f, ELineKind::Page, ELolaFace::Smile, EStoryPic::Beat_PullBangka }) == Dialogue::EPageLook::Ribbon);
+	TestTrue(TEXT("seven moons: Lola's portrait"), Dialogue::PageLook({ TEXT(""), TEXT(""), 0.0f, ELineKind::Page, ELolaFace::Legend, EStoryPic::Legend_1_SevenMoons }) == Dialogue::EPageLook::Portrait);
+	for (EStoryPic P : { EStoryPic::Beat_PullBangka, EStoryPic::Legend_4_Noise, EStoryPic::Legend_6_SpatOut, EStoryPic::Night_Eclipse, EStoryPic::Night_Win, EStoryPic::Night_Lose })
+	{
+		TestTrue(FString::Printf(TEXT("%s shows Lola"), Story::PicName(P)), Story::PicShowsLola(P));
+	}
+	for (EStoryPic P : { EStoryPic::Beat_Caloy, EStoryPic::Beat_Shadow, EStoryPic::Legend_1_SevenMoons, EStoryPic::Legend_5_Together })
+	{
+		TestFalse(FString::Printf(TEXT("%s does not show Lola"), Story::PicName(P)), Story::PicShowsLola(P));
+	}
+	TestTrue(TEXT("Smile's body reaches past her middle"), Dialogue::FaceReach(ELolaFace::Smile, 0.5f, 0.7f) > 0.6f && Dialogue::FaceReach(ELolaFace::Smile, 0.5f, 0.7f) < 0.8f);
+
 	for (float W : WIDTHS)
 	{
 		const FString Name = FString::Printf(TEXT("W %.0f"), W);
-		for (bool bNarrator : { false, true })
+		struct FCase { Dialogue::EPageLook Look; ELolaFace Face; };
+		TArray<FCase> Cases = { { Dialogue::EPageLook::Narrator, ELolaFace::None }, { Dialogue::EPageLook::Ribbon, ELolaFace::Smile } };
+		for (ELolaFace F : Faces)
 		{
-			const FString N = Name + (bNarrator ? TEXT(" narrator") : TEXT(" Lola"));
-			const Dialogue::FPageLayout L = Dialogue::PageLayout(W, DH, 0.0f, bNarrator);
-			TestTrue(N + TEXT(": box on screen"), Inside(L.Box, W, DH));
-			TestTrue(N + TEXT(": text on screen"), Inside(L.Text, W, DH));
-			TestTrue(N + TEXT(": arrow on screen"), Inside(L.Arrow, W, DH));
-			TestTrue(N + TEXT(": arrow in the box"), L.Box.IsInside(L.Arrow));
-			TestTrue(N + TEXT(": text in the box"), L.Box.IsInside(L.Text.Min) && L.Box.IsInside(L.Text.Max));
-			TestFalse(N + TEXT(": text clear of the arrow"), Overlaps(L.Text, L.Arrow));
-			// the legend's "n / 6" sits in the arrow's column, over it: never on a long last line of text
-			TestTrue(N + TEXT(": page counter in the box"), L.Box.IsInside(L.Counter));
-			TestFalse(N + TEXT(": text clear of the page counter"), Overlaps(L.Text, L.Counter));
-			TestFalse(N + TEXT(": page counter clear of the arrow"), Overlaps(L.Counter, L.Arrow));
-			if (bNarrator)
+			Cases.Add({ Dialogue::EPageLook::Portrait, F });
+		}
+		for (const FCase& K : Cases)
+		{
+			const FString N = FString::Printf(TEXT("%s look %d face %d"), *Name, int32(K.Look), int32(K.Face));
+			for (float Th : { 0.0f, 90.0f, 160.0f, Dialogue::PAGE_TALL_TEXT })
 			{
-				TestFalse(N + TEXT(": no portrait"), L.Portrait.bIsValid);
-				TestFalse(N + TEXT(": no ribbon"), L.Ribbon.bIsValid);
-				TestTrue(N + TEXT(": wide text"), L.Text.GetSize().X >= 380.0f);
-				continue;
+				const FString NT = FString::Printf(TEXT("%s text %.0f"), *N, Th);
+				const Dialogue::FPageLayout L = Dialogue::PageLayout(W, DH, Th, K.Look, K.Face);
+				TestTrue(NT + TEXT(": box on screen"), Inside(L.Box, W, DH));
+				TestTrue(NT + TEXT(": text on screen"), Inside(L.Text, W, DH));
+				TestTrue(NT + TEXT(": arrow on screen"), Inside(L.Arrow, W, DH));
+				TestTrue(NT + TEXT(": arrow in the box"), L.Box.IsInside(L.Arrow));
+				TestTrue(NT + TEXT(": text in the box"), L.Box.IsInside(L.Text.Min) && L.Box.IsInside(L.Text.Max));
+				TestFalse(NT + TEXT(": text clear of the arrow"), Overlaps(L.Text, L.Arrow));
+				// the legend's "n / 6" sits in the arrow's column, over it: never on a long last line of text
+				TestTrue(NT + TEXT(": page counter in the box"), L.Box.IsInside(L.Counter));
+				TestFalse(NT + TEXT(": text clear of the page counter"), Overlaps(L.Text, L.Counter));
+				TestFalse(NT + TEXT(": page counter clear of the arrow"), Overlaps(L.Counter, L.Arrow));
+				// the words are wrapped once, to the tallest page's column: every shorter page's column is as wide
+				TestTrue(NT + TEXT(": the wrap width fits the column"), L.Text.GetSize().X >= Dialogue::PageWrapWidth(W, DH, K.Look, K.Face) - 0.01f);
+				if (K.Look != Dialogue::EPageLook::Portrait)
+				{
+					TestFalse(NT + TEXT(": no portrait"), L.Portrait.bIsValid);
+					TestEqual(NT + TEXT(": a ribbon only when Lola speaks"), L.Ribbon.bIsValid, K.Look == Dialogue::EPageLook::Ribbon);
+					TestTrue(NT + TEXT(": wide text"), L.Text.GetSize().X >= 380.0f);
+				}
+				else
+				{
+					TestTrue(NT + TEXT(": ribbon on screen"), Inside(L.Ribbon, W, DH));
+					TestTrue(NT + TEXT(": portrait's top and left on screen"), L.Portrait.bIsValid && L.Portrait.Min.X >= 0.0f && L.Portrait.Min.Y >= 0.0f);
+					TestTrue(NT + TEXT(": portrait reaches the bottom"), L.Portrait.Max.Y >= DH - 0.01f);
+					const float Ph = float(L.Portrait.GetSize().Y), Pw = float(L.Portrait.GetSize().X);
+					TestTrue(NT + TEXT(": portrait never below 300"), Ph >= 300.0f - 0.01f);
+					if (W >= 1200.0f)
+					{
+						TestTrue(NT + TEXT(": portrait 600 high"), FMath::IsNearlyEqual(Ph, 600.0f, 0.01f));
+					}
+					// the text starts just past her body on the box's rows: no empty cream strip beside her (the user:
+					// "too much spacing"), and the box's left end is behind her
+					auto V = [&](double Y) { return float((Y - L.Portrait.Min.Y) / Ph) * Dialogue::PORTRAIT_V; };
+					const float Body = float(L.Portrait.Min.X) + Pw * Dialogue::FaceReach(K.Face, V(L.Box.Min.Y), V(L.Box.Max.Y));
+					TestTrue(FString::Printf(TEXT("%s: text %.0f clear of her body %.0f"), *NT, L.Text.Min.X, Body), L.Text.Min.X >= Body + 16.0f - 0.01f);
+					TestTrue(FString::Printf(TEXT("%s: text %.0f close to her body %.0f"), *NT, L.Text.Min.X, Body), L.Text.Min.X <= Body + 40.0f);
+					TestTrue(NT + TEXT(": the box starts behind her"), L.Box.Min.X <= Body && L.Box.Min.X >= L.Portrait.Min.X);
+					TestTrue(NT + TEXT(": ribbon on the box's top edge"), L.Ribbon.Min.Y < L.Box.Min.Y && L.Box.Min.Y < L.Ribbon.Max.Y);
+					const float Tw = float(L.Text.GetSize().X);
+					const float WantTw = W >= 1600.0f ? 820.0f : W >= 1200.0f ? 500.0f : 380.0f;
+					TestTrue(FString::Printf(TEXT("%s: text %.0f wide >= %.0f"), *NT, Tw, WantTw), Tw >= WantTw);
+				}
+				if (K.Look == Dialogue::EPageLook::Ribbon)
+				{
+					TestTrue(NT + TEXT(": ribbon on the box's top edge"), L.Ribbon.Min.Y < L.Box.Min.Y && L.Box.Min.Y < L.Ribbon.Max.Y);
+				}
 			}
-			TestTrue(N + TEXT(": ribbon on screen"), Inside(L.Ribbon, W, DH));
-			TestTrue(N + TEXT(": ribbon on the box's top edge"), L.Ribbon.Min.Y < L.Box.Min.Y && L.Box.Min.Y < L.Ribbon.Max.Y);
-			TestTrue(N + TEXT(": portrait's top and left on screen"), L.Portrait.bIsValid && L.Portrait.Min.X >= 0.0f && L.Portrait.Min.Y >= 0.0f);
-			TestTrue(N + TEXT(": portrait reaches the bottom"), L.Portrait.Max.Y >= DH - 0.01f);
-			const float Ph = float(L.Portrait.GetSize().Y);
-			TestTrue(N + TEXT(": portrait never below 300"), Ph >= 300.0f - 0.01f);
-			if (W >= 1200.0f)
-			{
-				TestTrue(N + TEXT(": portrait 600 high"), FMath::IsNearlyEqual(Ph, 600.0f, 0.01f));
-			}
-			TestFalse(N + TEXT(": text clear of the portrait"), Overlaps(L.Text, L.Portrait));
-			const float Tw = float(L.Text.GetSize().X);
-			const float WantTw = W >= 1600.0f ? 820.0f : W >= 1200.0f ? 500.0f : 380.0f;
-			TestTrue(FString::Printf(TEXT("%s: text %.0f wide >= %.0f"), *N, Tw, WantTw), Tw >= WantTw);
+			// one Tagalog line and one English line: a snug box (it was 180 high, half of it empty)
+			const Dialogue::FPageLayout Two = Dialogue::PageLayout(W, DH, Dialogue::LinesHeight(1, Dialogue::PAGE_TL, 1, Dialogue::PAGE_EN), K.Look, K.Face);
+			TestTrue(FString::Printf(TEXT("%s: a two-line box is %.0f <= 140 high"), *N, Two.Box.GetSize().Y), Two.Box.GetSize().Y <= 140.0f);
 		}
 		const Dialogue::FCornerLayout C = Dialogue::CornerLayout(W, DH, 0.0f);
 		TestTrue(Name + TEXT(": corner box on screen"), Inside(C.Box, W, DH));
@@ -218,10 +261,10 @@ bool FBakunawaDialogueLayout::RunTest(const FString&)
 			}
 			else
 			{
-				const bool bNarrator = Ln.Face == ELolaFace::None;
-				const Dialogue::FPageLayout P0 = Dialogue::PageLayout(W, DH, 0.0f, bNarrator);
-				const float Th = RoughHeight(Ln, float(P0.Text.GetSize().X), Dialogue::PAGE_TL, Dialogue::PAGE_EN);
-				const Dialogue::FPageLayout G = Dialogue::PageLayout(W, DH, Th, bNarrator);
+				const Dialogue::EPageLook Look = Dialogue::PageLook(Ln);
+				const float Th = RoughHeight(Ln, Dialogue::PageWrapWidth(W, DH, Look, Ln.Face), Dialogue::PAGE_TL, Dialogue::PAGE_EN);
+				TestTrue(LName + TEXT(": no taller than the tallest page"), Th <= Dialogue::PAGE_TALL_TEXT);
+				const Dialogue::FPageLayout G = Dialogue::PageLayout(W, DH, Th, Look, Ln.Face);
 				TestTrue(LName + TEXT(": the text fits its page box"), G.Text.GetSize().Y >= Th - 0.01f && G.Box.IsInside(G.Text.Min) && G.Box.IsInside(G.Text.Max));
 				TestTrue(LName + TEXT(": the page box stays in the lower half"), Inside(G.Box, W, DH) && G.Box.Min.Y >= DH * 0.5f);
 			}

@@ -146,7 +146,7 @@ bool FBakunawaStoryDirector::RunTest(const FString&)
 	{
 		FStoryIn I;
 		I.PlayerG = Story::LolaAt(S) + FVector(1.0, 0.0, 1.0);
-		I.Pulls = I.GoodHits = I.BellHits = 99;
+		I.Pulls = I.GoodHits = I.BellHits = I.Lamps = 99;
 		I.bWoke = I.bRelit = I.bPulled = true;
 		I.bPagesRead = true;
 		return I;
@@ -182,11 +182,21 @@ bool FBakunawaStoryDirector::RunTest(const FString&)
 			case EStep::Wake: Short.bWoke = false; break;
 			case EStep::Torch: Short.bRelit = false; break;
 			case EStep::PullCaloy: Short.bPulled = false; break;
+			case EStep::Lamps: Short.Lamps = Story::LAMPS_NEEDED - 1; break;
 			default: break;
 			}
 			const float Wait = S == EStep::Shadow ? Story::SHADOW_SECS - 0.2f : 100.0f;
 			TestFalse(Name + TEXT(" waits while its own condition is short"), St.Tick(Wait, Short));
-			TestTrue(Name + TEXT(" moves on once met"), St.Tick(0.3f, All(S)));
+			if (S == EStep::Lamps)
+			{
+				// the last lamp lit: the village glows in the sunset a moment before night falls
+				TestFalse(Name + TEXT(" holds on the lit village"), St.Tick(Story::LAMPS_HOLD - 0.2f, All(S)));
+				TestTrue(Name + TEXT(" then night falls"), St.Tick(0.3f, All(S)));
+			}
+			else
+			{
+				TestTrue(Name + TEXT(" moves on once met"), St.Tick(0.3f, All(S)));
+			}
 		}
 		TestEqual(Name + TEXT(" goes to the next step"), int32(St.Step), I + 1);
 		TestEqual(Name + TEXT(" restarts the step clock"), St.StepT, 0.0f);
@@ -195,6 +205,16 @@ bool FBakunawaStoryDirector::RunTest(const FString&)
 			TestFalse(TEXT("done stays done"), St.Tick(100.0f, All(Next)));
 			TestEqual(TEXT("still done"), int32(St.Step), int32(EStep::Done));
 		}
+	}
+	{
+		// a lamp short again (cannot happen in the game, but the hold must not carry over): the hold starts again
+		FStory St;
+		St.Step = EStep::Lamps;
+		FStoryIn Short = All(EStep::Lamps);
+		Short.Lamps = Story::LAMPS_NEEDED - 1;
+		TestFalse(TEXT("lamps: held 2 s"), St.Tick(2.0f, All(EStep::Lamps)));
+		TestFalse(TEXT("lamps: one short resets the hold"), St.Tick(0.1f, Short));
+		TestFalse(TEXT("lamps: the hold starts over"), St.Tick(Story::LAMPS_HOLD - 0.2f, All(EStep::Lamps)));
 	}
 	// the fixed waits of a whole day for someone who reads every page and does every task at once: the shadow's
 	FStory St;
@@ -206,7 +226,8 @@ bool FBakunawaStoryDirector::RunTest(const FString&)
 		Moves += St.Tick(1.0f / 60.0f, All(St.Step)) ? 1 : 0;
 	}
 	TestEqual(TEXT("every step once"), Moves, int32(EStep::Done));
-	TestTrue(FString::Printf(TEXT("fixed waits %.1f s <= the shadow's + 1 s"), T), T <= Story::SHADOW_SECS + 1.0f);
+	TestTrue(FString::Printf(TEXT("fixed waits %.1f s <= the shadow's + the lamps' hold + 1 s"), T),
+		T <= Story::SHADOW_SECS + Story::LAMPS_HOLD + 1.0f);
 	return true;
 }
 
@@ -242,7 +263,7 @@ bool FBakunawaStoryLines::RunTest(const FString&)
 			CheckLine(Ls[J], FString::Printf(TEXT("%s line %d"), *Name, J));
 		}
 		const bool bTask = S == EStep::FindLola || S == EStep::PullBangka || S == EStep::TakePot || S == EStep::DrumAlong
-			|| S == EStep::Bell || S == EStep::Wake || S == EStep::Torch || S == EStep::PullCaloy;
+			|| S == EStep::Bell || S == EStep::Wake || S == EStep::Torch || S == EStep::PullCaloy || S == EStep::Lamps;
 		const FString Obj = Story::Objective(S);
 		TestEqual(Name + TEXT(" objective only for tasks"), !Obj.IsEmpty(), bTask);
 		if (bTask)
@@ -406,6 +427,73 @@ bool FBakunawaStoryAfternoon::RunTest(const FString&)
 	return true;
 }
 
+// The sunset task (2026-12-15 fix list: "the sunset i cant see that ... add time or something task or quest so that
+// we can play the sunset lights"): after the dusk card you light LAMPS_NEEDED door lanterns near the drum on the beat,
+// in the sunset light, which deepens a little with each lamp; then night falls.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaStoryLamps, "Bakunawa.Story.Lamps", StoryFlags)
+bool FBakunawaStoryLamps::RunTest(const FString&)
+{
+	TestEqual(TEXT("the lamps come after the dusk card"), int32(EStep::Lamps), int32(EStep::DuskCard) + 1);
+	TestEqual(TEXT("and are the day's last task"), int32(EStep::Done), int32(EStep::Lamps) + 1);
+	TestEqual(TEXT("in the sunset light"), int32(Story::Light(EStep::Lamps)), int32(DayLook::ETime::Dusk));
+	TestTrue(TEXT("Lola waits at the drum"), Story::LolaAt(EStep::Lamps).Equals(Story::LOLA_DRUM));
+
+	const TArray<int32> Lamps = Story::LampHouses();
+	TestEqual(TEXT("one house per lamp"), Lamps.Num(), Story::LAMPS_NEEDED);
+	const int32 Wh = Story::WakeHouse();
+	float Far = 0.0f;
+	for (int32 I = 0; I < Lamps.Num(); ++I)
+	{
+		const int32 H = Lamps[I];
+		const FString Tag = FString::Printf(TEXT("lamp %d (house %d)"), I, H);
+		TestTrue(Tag + TEXT(" is a real house"), H >= 0 && H < int32(UE_ARRAY_COUNT(Tune::HOUSE_SPOTS)));
+		TestNotEqual(Tag + TEXT(" is not the woken house (its lantern is lit already)"), H, Wh);
+		const FVector P = HouseKit::LanternAt(H);
+		Far = FMath::Max(Far, FlatDist(P, Story::DRUM));
+		TestTrue(Tag + TEXT(" a short walk from the drum"), FlatDist(P, Story::DRUM) < 24.0f);
+		TestFalse(Tag + TEXT(" stands clear of its house"), HouseKit::InFootprint(P, 0.2f));
+		TestFalse(Tag + TEXT(" can be reached from the street side"), HouseKit::InFootprint(P + FVector(0, 0, -1.0), 0.3f));
+		TestTrue(Tag + TEXT(" out of the bell's reach"), FlatDist(P, Tune::BELL_POS) > Story::LAMP_R + Tune::BELL_REACH);
+		for (int32 J = 0; J < I; ++J)
+		{
+			TestNotEqual(Tag + TEXT(" not twice"), H, Lamps[J]);
+			TestTrue(Tag + TEXT(" its reach apart from the others"), FlatDist(P, HouseKit::LanternAt(Lamps[J])) > 2.0f * Story::LAMP_R);
+		}
+	}
+	for (int32 H = 0; H < int32(UE_ARRAY_COUNT(Tune::HOUSE_SPOTS)); ++H)
+	{
+		if (H != Wh && !Lamps.Contains(H))
+		{
+			TestTrue(FString::Printf(TEXT("house %d's lantern is no nearer the drum"), H), FlatDist(HouseKit::LanternAt(H), Story::DRUM) >= Far - 1e-3f);
+		}
+	}
+	// the lantern is the one BuildHouses puts by the door: beside it, in front of the house
+	for (int32 H = 0; H < int32(UE_ARRAY_COUNT(Tune::HOUSE_SPOTS)); ++H)
+	{
+		const HouseKit::FPlaced P = HouseKit::Place(H);
+		const FVector L = HouseKit::LanternAt(H);
+		TestTrue(FString::Printf(TEXT("house %d's lantern by its door"), H), FlatDist(L, P.Door) < 2.5f);
+		TestTrue(FString::Printf(TEXT("house %d's lantern in front"), H), L.Z < P.Centre.Z - P.Half.Y);
+	}
+
+	// the sunset deepens with each lamp, but stays a sunset
+	TestEqual(TEXT("no lamp: the dusk as it is"), Story::SunsetK(0), 0.0f);
+	for (int32 N = 1; N <= Story::LAMPS_NEEDED; ++N)
+	{
+		TestTrue(FString::Printf(TEXT("lamp %d deepens it"), N), Story::SunsetK(N) > Story::SunsetK(N - 1));
+	}
+	TestTrue(TEXT("all lit: still a sunset"), Story::SunsetK(Story::LAMPS_NEEDED) > 0.3f && Story::SunsetK(Story::LAMPS_NEEDED) <= 0.5f);
+	TestEqual(TEXT("past the last lamp: no further"), Story::SunsetK(Story::LAMPS_NEEDED + 3), Story::SunsetK(Story::LAMPS_NEEDED));
+
+	// Lola's cheer when the last lamp lights shows through the hold
+	const FLine Lit = Story::LampsLitLine();
+	TestTrue(TEXT("the cheer in both languages"), Lit.Tl && Lit.En && FCString::Strlen(Lit.Tl) > 0 && FCString::Strlen(Lit.En) > 0);
+	TestEqual(TEXT("the cheer is a corner line"), int32(Lit.Kind), int32(ELineKind::Corner));
+	TestEqual(TEXT("Lola is glad"), int32(Lit.Face), int32(ELolaFace::Joy));
+	TestTrue(TEXT("the cheer fits the hold"), Lit.Secs >= 2.5f && Lit.Secs <= Story::LAMPS_HOLD);
+	return true;
+}
+
 // The night: each tip once; the win's tilt and spots run 0 -> 1 in order; a sim never writes the player's save;
 // the moon material has the spots, off by default (the match looks the same).
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaStoryNight, "Bakunawa.Story.Night", StoryFlags)
@@ -520,6 +608,8 @@ bool FBakunawaStoryLineKinds::RunTest(const FString&)
 		{ EStep::Shadow, 1, K::Page, F::Alarmed, P::Beat_Shadow, Story::SHADOW_SECS },
 		{ EStep::Shadow, 2, K::Page, F::Determined, P::Beat_Shadow, Story::SHADOW_SECS },
 		{ EStep::DuskCard, 0, K::Page, F::None, P::Card_Takipsilim, 0.0f },
+		{ EStep::Lamps, 0, K::Corner, F::Determined, P::None, 0.0f },
+		{ EStep::Lamps, 1, K::Corner, F::Smile, P::None, 0.0f },
 	};
 	auto Same = [this](const FLine& L, K Kind, F Face, P Pic, float NotBefore, const FString& Name)
 	{

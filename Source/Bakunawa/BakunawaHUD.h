@@ -109,6 +109,10 @@ private:
 	void Frame(float X, float Y, float W, float H, const FLinearColor& Col, float Thick);
 	void Ring(const FVector2D& C, float R, const FLinearColor& Col, float Thick);
 	void Disc(const FVector2D& C, float R, const FLinearColor& Col);
+	/** A rounded bar (both ends half circles), design units. */
+	void Pill(float X, float Y, float W, float H, const FLinearColor& Col);
+	/** The width of S at Size in design units, measured like Text draws it. */
+	float TextW(const FString& S, float Size) const;
 	void DrawLabels();
 	void DrawLane(float W, float H, float Dt);
 	struct FLaneHit { int32 Beat = 0; float Quality = 0.0f; double At = 0.0; };

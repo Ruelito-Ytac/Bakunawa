@@ -176,6 +176,10 @@ void ABakunawaGame::UpdateBeat()
 	if (S == Rhythm::ESpot::Lesson)
 	{
 		H->LaneLabel.Reset();
+		if (Mode == EPlayMode::Day && Day.Step == EStep::Lamps)
+		{
+			H->LaneLabel = FString::Printf(TEXT("Ilaw %d/%d"), DayIn.Lamps, Story::LAMPS_NEEDED);
+		}
 	}
 	else if (S == Rhythm::ESpot::Call)
 	{
@@ -249,7 +253,7 @@ void ABakunawaGame::KidAction(AKid* Kid, double T)
 	{
 		return;
 	}
-	if (StoryPull(Kid, T))
+	if (StoryPull(Kid, T) || StoryLamp(Kid, T))
 	{
 		return;
 	}
@@ -285,7 +289,8 @@ Rhythm::ESpot ABakunawaGame::SpotOf(const AKid* Kid) const
 	In.bDry = Kid->SwimT < 0.0f;
 	In.bCall = Mode != EPlayMode::Day && State == EMatchState::Call;
 	In.bLesson = Mode == EPlayMode::Day && (Day.Step == EStep::DrumAlong
-		|| (Day.Step == EStep::PullBangka && FlatDist(In.KidG, BangkaG()) <= Story::PULL_R));
+		|| (Day.Step == EStep::PullBangka && FlatDist(In.KidG, BangkaG()) <= Story::PULL_R)
+		|| (Day.Step == EStep::Lamps && LampNear(In.KidG) >= 0));
 	for (const FHouse& H : Houses)
 	{
 		if (H.State != EHouseState::Awake && WakeAllowed(H))
@@ -387,13 +392,7 @@ void ABakunawaGame::Wake(FHouse& H, AKid* Kid)
 	H.State = EHouseState::Awake;
 	H.Progress = 0.0f;
 	Fx(Look::FxLevelUp, H.Door);
-	const FLinearColor Warm(1.0f, 0.75f, 0.35f);
-	Shapes::SetColor(H.Win, Warm);
-	Shapes::SetEmissive(H.Win, Warm, 1.0f);   // warm, not blown to white
-	if (H.WinLight)
-	{
-		H.WinLight->SetVisibility(true);
-	}
+	LanternOn(H);
 	for (int32 Vi : H.Fam)
 	{
 		FVillager& V = Villagers[Vi];
@@ -413,6 +412,17 @@ void ABakunawaGame::Wake(FHouse& H, AKid* Kid)
 	}
 }
 
+void ABakunawaGame::LanternOn(FHouse& H)
+{
+	const FLinearColor Warm(1.0f, 0.75f, 0.35f);
+	Shapes::SetColor(H.Win, Warm);
+	Shapes::SetEmissive(H.Win, Warm, 1.0f);   // warm, not blown to white
+	if (H.WinLight)
+	{
+		H.WinLight->SetVisibility(true);
+	}
+}
+
 void ABakunawaGame::HouseLabel(FHouse& H)
 {
 	FWorldLabel& Z = Labels[H.Zzz];
@@ -423,9 +433,14 @@ void ABakunawaGame::HouseLabel(FHouse& H)
 		return;
 	}
 	Z.bVisible = true;
-	H.Mark->SetVisibility(true);
-	Z.Color = H.State == EHouseState::Sleep ? FLinearColor(0.75f, 0.85f, 1.0f) : FLinearColor(1.0f, 0.65f, 0.35f);
-	Z.Text = H.Progress > 0.0f ? FString::Printf(TEXT("Zzz  %d/%d"), int32(H.Progress), int32(H.Need)) : FString(TEXT("Zzz"));
+	// the ring says "bang here": in the day only where a bang wakes the house (the Wake step's house)
+	H.Mark->SetVisibility(Mode != EPlayMode::Day || WakeAllowed(H));
+	const bool bStirring = H.State != EHouseState::Sleep;
+	Z.Color = bStirring ? FLinearColor(1.0f, 0.65f, 0.35f) : FLinearColor(0.75f, 0.85f, 1.0f);
+	Z.Text = TEXT("Zzz");
+	Z.Pips = int32(H.Progress);   // the bangs so far, as pips under the Zzz
+	Z.PipsOf = H.Progress > 0.0f ? int32(H.Need) : 0;
+	Shapes::SetRing(H.MarkMat, DoorRing(bStirring || H.Progress > 0.0f));
 }
 
 int32 ABakunawaGame::FreeSpot(const FVector& From)
@@ -512,7 +527,7 @@ void ABakunawaGame::UpdateSwimmerCalls()
 		for (AKid* K : Kids)
 		{
 			// over the story's gold marker (2.4 m), which marks Caloy in the day
-			const int32 Li = AddLabel(TEXT("Tulong! · Help!"), FVector(0, 3.1, 0), FLinearColor::White, 40, true);
+			const int32 Li = AddLabel(TEXT("Tulong! · Help!"), FVector(0, 3.1, 0), FLinearColor::White, 40, true, ELabelStyle::Alert);
 			Labels[Li].Follow = K->GetRootComponent();
 			Labels[Li].bVisible = false;
 			HelpLabels.Add(Li);
@@ -728,7 +743,8 @@ bool ABakunawaGame::BotsShouldHit(AKid* Kid) const
 		if (Kid == Player)   // the story sim: hit where the step needs it
 		{
 			return bLesson || (Day.Step == EStep::Bell && AtBell(Kid)) || (Day.Step == EStep::PullBangka && FlatDist(Kid->GPos(), BangkaG()) <= Story::PULL_R)
-				|| (Day.Step == EStep::Wake && Houses.IsValidIndex(WakeHouse) && FlatDist(Kid->GPos(), Houses[WakeHouse].Door) < Tune::WAKE_R);
+				|| (Day.Step == EStep::Wake && Houses.IsValidIndex(WakeHouse) && FlatDist(Kid->GPos(), Houses[WakeHouse].Door) < Tune::WAKE_R)
+				|| (Day.Step == EStep::Lamps && LampNear(Kid->GPos()) >= 0);
 		}
 		return bLesson && (Kids.IndexOfByKey(Kid) == 1 || Kids.IndexOfByKey(Kid) == 2);
 	}
@@ -1343,7 +1359,9 @@ void ABakunawaGame::Automation()
 	{
 		const double T = Shots[0];
 		Shots.RemoveAt(0);
-		Capture(bOver ? FString(TEXT("shot_end.png")) : FString::Printf(TEXT("shot_%03d.png"), int32(T)));
+		// a story run reloads for the night and takes the same shot times again: its night shots get their own names
+		const TCHAR* Pre = Sim == TEXT("story") && Mode == EPlayMode::Night ? TEXT("night_") : TEXT("");
+		Capture(bOver ? FString(TEXT("shot_end.png")) : FString::Printf(TEXT("%sshot_%03d.png"), Pre, int32(T)));
 		if (Shots.Num() == 0 && !Sim.IsEmpty() && QuitAt < 0.0)
 		{
 			QuitAt = Clock + 0.5;

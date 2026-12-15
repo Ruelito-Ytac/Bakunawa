@@ -9,13 +9,15 @@ namespace
 
 	// starting values, tuned on screenshots (plan Task 8)
 	constexpr float PAGE_BOTTOM = 30.0f;     // the page box ends this far above the screen's bottom
-	constexpr float PAGE_MIN_H = 180.0f;
+	constexpr float PAGE_MIN_H = 130.0f;     // snug around one Tagalog and one English line (it was 180: half empty)
 	constexpr float PAGE_PAD = 24.0f;        // text inset from the box's top and bottom
 	constexpr float PAGE_RIGHT = 40.0f;      // the box ends this far from the screen's right edge
 	constexpr float ARROW_ROOM = 70.0f;      // the text stops this far from the box's right edge (the arrow)
 	constexpr float PORTRAIT_X = 20.0f;
 	constexpr float PORTRAIT_H = 600.0f, PORTRAIT_MIN_H = 300.0f;
 	constexpr float TEXT_WANT = 400.0f;      // a narrow window shrinks the portrait to keep the text this wide
+	constexpr float TEXT_GAP = 22.0f;        // the text starts this far right of Lola's body
+	constexpr float BOX_UNDER = 40.0f;       // the box's left end sits this far behind her body
 	constexpr float NARRATOR_X = 120.0f;
 	constexpr float CORNER_X = 20.0f, CORNER_W = 640.0f, CORNER_BOTTOM = 700.0f, CORNER_MIN_H = 120.0f, CORNER_PAD = 16.0f;
 	constexpr float FACE = 104.0f;
@@ -102,27 +104,77 @@ namespace Dialogue
 		}
 	}
 
-	FPageLayout PageLayout(float W, float H, float TextH, bool bNarrator)
+	EPageLook PageLook(const FLine& L)
+	{
+		if (L.Face == ELolaFace::None)
+		{
+			return EPageLook::Narrator;
+		}
+		return Story::PicShowsLola(L.Pic) ? EPageLook::Ribbon : EPageLook::Portrait;
+	}
+
+	float FaceReach(ELolaFace F, float V0, float V1)
+	{
+		// the right edge of the opaque pixels (alpha > 40) in each 0.02 band of rows, v 0 .. 0.76, rounded up: made
+		// from StoryArt/Lola_<Face>.png by a PIL script (redo it if a portrait changes)
+		constexpr int32 BANDS = 38;
+		constexpr float STEP = 0.02f;
+		static const float Reach[int32(ELolaFace::Count) - 1][BANDS] = {
+			{ 0.53f, 0.60f, 0.62f, 0.65f, 0.66f, 0.66f, 0.90f, 0.91f, 0.92f, 0.92f, 0.90f, 0.88f, 0.87f, 0.84f, 0.84f, 0.83f, 0.82f, 0.82f, 0.82f, 0.82f, 0.82f, 0.80f, 0.80f, 0.78f, 0.75f, 0.70f, 0.71f, 0.72f, 0.73f, 0.74f, 0.74f, 0.72f, 0.72f, 0.70f, 0.71f, 0.71f, 0.71f, 0.70f },   // Smile
+			{ 0.33f, 0.51f, 0.59f, 0.62f, 0.94f, 0.98f, 0.98f, 0.98f, 0.98f, 0.98f, 0.86f, 0.84f, 0.83f, 0.82f, 0.81f, 0.81f, 0.82f, 0.81f, 0.81f, 0.79f, 0.78f, 0.76f, 0.73f, 0.71f, 0.53f, 0.53f, 0.54f, 0.55f, 0.57f, 0.58f, 0.58f, 0.57f, 0.56f, 0.56f, 0.57f, 0.57f, 0.58f, 0.57f },   // Legend
+			{ 0.83f, 0.85f, 0.86f, 0.86f, 0.85f, 0.84f, 0.88f, 0.90f, 0.91f, 0.91f, 0.91f, 0.90f, 0.92f, 0.92f, 0.91f, 0.84f, 0.84f, 0.83f, 0.83f, 0.83f, 0.82f, 0.80f, 0.78f, 0.70f, 0.71f, 0.72f, 0.72f, 0.74f, 0.75f, 0.75f, 0.75f, 0.74f, 0.73f, 0.73f, 0.74f, 0.74f, 0.74f, 0.73f },   // Determined
+			{ 0.31f, 0.34f, 0.57f, 0.61f, 0.62f, 0.67f, 0.67f, 0.65f, 0.99f, 0.99f, 0.97f, 0.95f, 0.95f, 0.94f, 0.92f, 0.80f, 0.78f, 0.78f, 0.78f, 0.76f, 0.76f, 0.73f, 0.72f, 0.69f, 0.59f, 0.60f, 0.61f, 0.63f, 0.65f, 0.65f, 0.65f, 0.66f, 0.67f, 0.66f, 0.67f, 0.67f, 0.67f, 0.67f },   // Alarmed
+			{ 0.23f, 0.27f, 0.28f, 0.56f, 0.89f, 0.92f, 0.93f, 0.93f, 0.92f, 0.89f, 0.87f, 0.86f, 0.84f, 0.84f, 0.84f, 0.84f, 0.85f, 0.85f, 0.85f, 0.82f, 0.81f, 0.75f, 0.74f, 0.75f, 0.75f, 0.75f, 0.75f, 0.75f, 0.77f, 0.78f, 0.79f, 0.80f, 0.78f, 0.76f, 0.76f, 0.73f, 0.73f, 0.73f },   // Joy
+			{ 0.42f, 0.44f, 0.59f, 0.62f, 0.66f, 0.67f, 0.68f, 0.68f, 0.67f, 0.69f, 0.69f, 0.69f, 0.67f, 0.66f, 0.90f, 0.92f, 0.92f, 0.98f, 0.98f, 0.98f, 0.93f, 0.77f, 0.75f, 0.73f, 0.72f, 0.69f, 0.68f, 0.57f, 0.58f, 0.59f, 0.60f, 0.59f, 0.59f, 0.59f, 0.58f, 0.58f, 0.58f, 0.57f },   // Sad
+		};
+		const int32 Fi = int32(F) - 1;
+		if (Fi < 0 || Fi >= int32(ELolaFace::Count) - 1)
+		{
+			return 0.0f;
+		}
+		const int32 B0 = FMath::Clamp(FMath::FloorToInt(FMath::Min(V0, V1) / STEP), 0, BANDS - 1);
+		const int32 B1 = FMath::Clamp(FMath::CeilToInt(FMath::Max(V0, V1) / STEP) - 1, B0, BANDS - 1);
+		float R = 0.0f;
+		for (int32 B = B0; B <= B1; ++B)
+		{
+			R = FMath::Max(R, Reach[Fi][B]);
+		}
+		return R;
+	}
+
+	float PageWrapWidth(float W, float H, EPageLook Look, ELolaFace Face)
+	{
+		return float(PageLayout(W, H, PAGE_TALL_TEXT, Look, Face).Text.GetSize().X);
+	}
+
+	FPageLayout PageLayout(float W, float H, float TextH, EPageLook Look, ELolaFace Face)
 	{
 		FPageLayout L;
+		const bool bPortrait = Look == EPageLook::Portrait;
 		const float BoxH = FMath::Max(PAGE_MIN_H, TextH + 2.0f * PAGE_PAD);
 		const float Y1 = H - PAGE_BOTTOM, Y0 = Y1 - BoxH;
-		const float X1 = W - (bNarrator ? NARRATOR_X : PAGE_RIGHT);
+		const float X1 = W - (bPortrait ? PAGE_RIGHT : NARRATOR_X);
 		float TextX;
-		if (bNarrator)
+		if (!bPortrait)
 		{
 			L.Box = FBox2D(FVector2D(NARRATOR_X, Y0), FVector2D(X1, Y1));
 			TextX = NARRATOR_X + 32.0f;
 		}
 		else
 		{
-			// the portrait shrinks in a narrow window so the text keeps TEXT_WANT
-			const float Room = W - PAGE_RIGHT - ARROW_ROOM - 16.0f - PORTRAIT_X - TEXT_WANT;
+			// the portrait shrinks in a narrow window so the text keeps TEXT_WANT (sized as if her body filled it)
+			const float Room = W - PAGE_RIGHT - ARROW_ROOM - TEXT_GAP - PORTRAIT_X - TEXT_WANT;
 			const float Ph = FMath::Clamp(Room / PORTRAIT_ASPECT, PORTRAIT_MIN_H, PORTRAIT_H);
 			const float Pw = Ph * PORTRAIT_ASPECT;
 			L.Portrait = Box(PORTRAIT_X, H - Ph, Pw, Ph);
-			L.Box = FBox2D(FVector2D(PORTRAIT_X + Pw * 0.55f, Y0), FVector2D(X1, Y1));
-			TextX = PORTRAIT_X + Pw + 16.0f;
+			// the text starts just past her body on the rows the box covers (a taller box covers more of her)
+			auto V = [&](float Y) { return FMath::Clamp((Y - (H - Ph)) / Ph, 0.0f, 1.0f) * PORTRAIT_V; };
+			const float Body = PORTRAIT_X + Pw * FaceReach(Face, V(Y0), V(Y1));
+			L.Box = FBox2D(FVector2D(FMath::Max(PORTRAIT_X, Body - BOX_UNDER), Y0), FVector2D(X1, Y1));
+			TextX = Body + TEXT_GAP;
+		}
+		if (Look != EPageLook::Narrator)
+		{
 			L.Ribbon = Box(TextX, Y0 - 20.0f, 140.0f, 40.0f);
 		}
 		L.Text = FBox2D(FVector2D(TextX, Y0 + PAGE_PAD), FVector2D(X1 - ARROW_ROOM, Y1 - PAGE_PAD));

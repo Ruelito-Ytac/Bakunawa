@@ -10,7 +10,7 @@ enum class EStep : uint8
 {
 	MorningCard, FindLola, PullBangka, Legend,
 	AfternoonCard, TakePot, DrumAlong, Bell, Wake, Torch, PullCaloy, Shadow,
-	DuskCard, Done
+	DuskCard, Lamps, Done
 };
 
 /** What happened, counted from the start of the current step (the game resets its counters when a step ends). */
@@ -23,6 +23,7 @@ struct FStoryIn
 	bool bWoke = false;       // the step's house woke
 	bool bRelit = false;      // the doused torch is lit again
 	bool bPulled = false;     // Caloy is out of the sea
+	int32 Lamps = 0;          // door lanterns lit (a good / perfect hit beside a dark one)
 	bool bPagesRead = false;  // no story page of this step is up or still to come (Dialogue::FLinePlayer::PagesLeft)
 };
 
@@ -31,6 +32,8 @@ class FStory
 public:
 	EStep Step = EStep::MorningCard;
 	float StepT = 0.0f;
+	/** Seconds the step's task has been met (the lamps hold on the lit village before night falls). */
+	float MetT = 0.0f;
 	/** Advances at most one step; true when it did (StepT restarts at 0). */
 	bool Tick(float Dt, const FStoryIn& In);
 };
@@ -108,6 +111,9 @@ namespace Story
 	FString FacePath(ELolaFace F);
 	/** Legend_k -> k (1..LEGEND_PAGES); any other picture -> 0. */
 	int32 LegendPage(EStoryPic P);
+	/** Lola is painted in this picture (the bangka pull, the noise and spat-out legend pages, the night pages): her page
+	 *  shows no portrait beside her, only her name ribbon. */
+	bool PicShowsLola(EStoryPic P);
 	/** A card's picture -> its step (whose CardTl / CardEn head the page); any other picture -> EStep::Done. */
 	EStep CardStep(EStoryPic P);
 
@@ -121,6 +127,21 @@ namespace Story
 	constexpr int32 SHADOW_SEGS = 30;
 	constexpr float SHADOW_DEPTH = 2.4f;   // below the calm sea
 	FVector ShadowSeg(float T, int32 I);
+
+	// ---- the sunset (2026-12-15) ----
+	/** After the dusk card you light this many door lanterns, each with a good hit on the beat beside it. */
+	constexpr int32 LAMPS_NEEDED = 4;
+	/** A lantern's reach: stand this close to its post (Godot metres, flat). */
+	constexpr float LAMP_R = 2.2f;
+	/** The last lamp lit, the village glows in the sunset this long before night falls. */
+	constexpr float LAMPS_HOLD = 3.0f;
+	/** The houses whose lanterns are lit (indices into Tune::HOUSE_SPOTS): the LAMPS_NEEDED nearest the drum, not the
+	 *  woken house's (lit already). */
+	TArray<int32> LampHouses();
+	/** How far the dusk has gone toward night (0..1, DayLook::Blend) with Lit lamps lit. */
+	float SunsetK(int32 Lit);
+	/** Lola, when the last lamp lights. */
+	FLine LampsLitLine();
 
 	// ---- the night ----
 	/** Which of Lola's night tips were said (each once per night). */

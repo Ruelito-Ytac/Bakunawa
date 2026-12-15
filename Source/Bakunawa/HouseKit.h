@@ -31,6 +31,8 @@ namespace HouseKit
 	};
 	/** Spot = index into Tune::HOUSE_SPOTS; the front wall sits at spot.z - 1.8, Door = (centre.x + DoorX, 0, spot.z - 3.0). */
 	FPlaced Place(int32 Spot);
+	/** The door lantern post's foot (Godot, on the ground): beside the door, in front of the house. */
+	FVector LanternAt(int32 Spot);
 	/** Inside any placed house's footprint grown by Margin (ground plane, Y ignored). */
 	bool InFootprint(const FVector& P, float Margin);
 	/** Where to head next to get from From to To without walking through a house. To itself when the segment misses

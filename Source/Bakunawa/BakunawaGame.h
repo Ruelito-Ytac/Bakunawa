@@ -4,6 +4,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Shapes.h"
 #include "GameFramework/Actor.h"
 #include "BeatClock.h"
 #include "DayLook.h"
@@ -44,9 +45,17 @@ enum class EHazardKind : uint8 { Slam, Roar, Tongue };
 enum class EPlanType : uint8 { None, Pull, Torch, House, Idle };
 
 /** A billboard text in the world, drawn by the HUD (Godot Label3D). */
+/** How the HUD draws a world label (2026-12-15 fix list: "improve the UI tagging"): Place = a cream storybook tag on a
+ *  pointer, just above its thing (BELL, LOLO'S DRUM); Sleep = a night-blue Zzz bubble that bobs, with pips for the bangs
+ *  so far; Name = a small pill with the kid's colour; Alert = a red tag (!, TORCH OUT, Tulong!); Plain = text sized by
+ *  its world height (the galleries). */
+enum class ELabelStyle : uint8 { Place, Sleep, Name, Alert, Plain };
+
 struct FWorldLabel
 {
+	ELabelStyle Style = ELabelStyle::Place;
 	FString Text;
+	int32 Pips = 0, PipsOf = 0;   // Sleep: bangs so far / needed (no pips when PipsOf is 0)
 	FVector PosG = FVector::ZeroVector;
 	FLinearColor Color = FLinearColor::White;
 	float Size = 96.0f;        // Godot font_size at pixel_size 0.01: world height = Size / 100 m
@@ -66,8 +75,19 @@ struct FHouse
 	UMaterialInstanceDynamic* Win = nullptr;
 	UPointLightComponent* WinLight = nullptr;
 	int32 Zzz = -1;            // label index
-	UStaticMeshComponent* Mark = nullptr;
+	UStaticMeshComponent* Mark = nullptr;          // the ring at the door (M_GroundRing)
+	UMaterialInstanceDynamic* MarkMat = nullptr;
 	TArray<int32> Fam;         // villager indices
+	bool bLamp = false;        // its lantern was lit at sunset (the story's lamps), though the house sleeps
+};
+
+/** One of the sunset's lamps (the story's last task): a house's door lantern, lit by a good hit beside it. */
+struct FDayLamp
+{
+	int32 House = -1;
+	FVector Pos = FVector::ZeroVector;   // the lantern post's foot (Godot)
+	int32 Label = -1;                    // "LAMP" over it while dark
+	bool bLit = false;
 };
 
 struct FVillager
@@ -108,7 +128,7 @@ struct FHazard
 	FVector C = FVector::ZeroVector;
 	UStaticMeshComponent* Disc = nullptr;
 	UMaterialInstanceDynamic* Mat = nullptr;
-	FLinearColor Color = FLinearColor::White;
+	Shapes::FRing Ring;        // its circle on the ground (M_GroundRing), updated as the attack comes
 	bool bDone = false;
 	UStaticMeshComponent* Tail = nullptr;
 	AKid* Kid = nullptr;
@@ -273,7 +293,8 @@ private:
 	void BuildSpots();
 	void LoadSounds();
 	void SpawnKids();
-	int32 AddLabel(const FString& Text, const FVector& PosG, const FLinearColor& Col, float Size = 96.0f, bool bThrough = false);
+	int32 AddLabel(const FString& Text, const FVector& PosG, const FLinearColor& Col, float Size = 96.0f, bool bThrough = false,
+		ELabelStyle Style = ELabelStyle::Place);
 	UProceduralMeshComponent* MakeSea();
 
 	// ---- BakunawaGame.cpp
@@ -350,6 +371,15 @@ private:
 	void DayHud();
 	FVector BangkaG() const;
 	bool StoryPull(AKid* Kid, double T);   // the bangka step's hit; true when it took the hit
+	bool StoryLamp(AKid* Kid, double T);   // the sunset's hit beside a dark lamp; true when it took the hit
+	/** The dark lamp (index into DayLamps) whose reach P is in, nearest first; -1 when none. */
+	int32 LampNear(const FVector& P) const;
+	/** The dark lamp nearest P (any distance); -1 when all are lit. */
+	int32 NextLamp(const FVector& P) const;
+	void LanternOn(FHouse& H);
+	TArray<FDayLamp> DayLamps;
+	/** How far the sunset has deepened toward night (eases to Story::SunsetK of the lamps lit). */
+	float SunsetShown = 0.0f;
 	FString PlayerPrompt() const;
 public:
 	/** What the match's bottom prompt is about (pure, so the tests can pin the words). */
@@ -391,7 +421,7 @@ private:
 	void Grab(AKid* K);
 	void RemoveHazard(int32 Index);
 	void ClearHazards();
-	UStaticMeshComponent* HazardDisc(float R, const FVector& PosG, UMaterialInstanceDynamic* Mat);
+	UStaticMeshComponent* HazardDisc(const FVector& PosG, FHazard& H);
 
 	// ---- BakunawaGame_Look.cpp
 	void UpdateLook(float Dt);
@@ -444,6 +474,12 @@ private:
 
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> MatWood;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> GroundMat;
+	/** The rings painted on the ground (door rings, the bell's reach): their glow follows the light (UpdateLook). */
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> GroundRings;
+	/** How bright an unlit ground ring is under the current light (1 by day .. dimmer at night; manual exposure). */
+	float GroundGlow = 1.0f;
+	/** A sleeping house's door ring (bStirring: banged on, not awake yet), at the current light. */
+	Shapes::FRing DoorRing(bool bStirring) const;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> PlankMat;
 
 	struct FBell

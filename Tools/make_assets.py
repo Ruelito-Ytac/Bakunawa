@@ -154,6 +154,67 @@ def make_unlit():
     finish(m)
 
 
+# ---------------------------------------------------------------- M_GroundRing
+# Rings painted on the ground (2026-12-15 fix list: "improve the 2d lines", "the red circles yellow circles"): the door
+# rings, the bell's reach and the serpent's attack circles. One disc per ring (a flat cylinder, ObjectPosition = its
+# centre), the ring drawn from the distance to that centre: soft edges at any size, rounded dashes that can turn, and
+# a disc that fills outward (an attack's countdown). Units: cm.
+RING_CODE = r"""
+float2 d = WP.xy - OP.xy;
+float r = length(d);
+float hw = Width * 0.5;
+float ring;
+if (Dashes > 0.5)
+{
+    float a = atan2(d.y, d.x) / 6.2831853 + 0.5 + T * Spin;
+    float per = 6.2831853 * Radius / Dashes;
+    float u = (frac(a * Dashes) - 0.5) * per;
+    float hl = max(DashFill * per * 0.5 - hw, 0.0);
+    float dd = length(float2(max(abs(u) - hl, 0.0), r - Radius));
+    ring = 1.0 - smoothstep(hw - Soft, hw + Soft, dd);
+}
+else
+{
+    ring = 1.0 - smoothstep(hw - Soft, hw + Soft, abs(r - Radius));
+}
+float fr = Fill * Radius;
+float inner = (1.0 - smoothstep(fr - Soft * 3.0, fr + Soft, r)) * FillAlpha * step(0.001, Fill);
+// the filling disc's rim: a bright line where it grows
+inner = max(inner, (1.0 - smoothstep(Soft, Soft * 3.0, abs(r - fr))) * FillAlpha * 1.8 * step(0.001, Fill) * step(fr, Radius - hw));
+float halo = smoothstep(Radius * 0.45, Radius - hw, r) * (1.0 - smoothstep(Radius - hw, Radius + hw, r)) * Halo;
+return saturate(max(max(ring, inner), halo));
+"""
+
+
+def make_ground_ring():
+    m = new_material("M_GroundRing")
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    wp = world_pos(m, -1000, 0)
+    op = node(m, unreal.MaterialExpressionObjectPositionWS, -1000, 120)
+    t = node(m, unreal.MaterialExpressionTime, -1000, 220)
+    names = [("Radius", 100.0), ("Width", 10.0), ("Soft", 2.0), ("Dashes", 0.0), ("DashFill", 0.5), ("Spin", 0.0),
+             ("Fill", 0.0), ("FillAlpha", 0.0), ("Halo", 0.0)]
+    c = custom(m, -650, 0, RING_CODE, ["WP", "OP", "T"] + [n for n, _ in names],
+               unreal.CustomMaterialOutputType.CMOT_FLOAT1, "GroundRing")
+    link(wp, "", c, "WP")
+    link(op, "", c, "OP")
+    link(t, "", c, "T")
+    for i, (n, v) in enumerate(names):
+        link(sparam(m, n, v, x=-1000, y=320 + 90 * i), "", c, n)
+    col = vparam(m, "Color", (1.0, 0.85, 0.5, 1), x=-650, y=400)
+    glow = sparam(m, "Glow", 1.0, x=-650, y=550)
+    e = node(m, unreal.MaterialExpressionMultiply, -400, 450)
+    link(col, "", e, "A")
+    link(glow, "", e, "B")
+    to_prop(e, "", MP.MP_EMISSIVE_COLOR)
+    a = node(m, unreal.MaterialExpressionMultiply, -400, 100)
+    link(c, "", a, "A")
+    link(sparam(m, "Alpha", 1.0, x=-650, y=650), "", a, "B")
+    to_prop(a, "", MP.MP_OPACITY)
+    finish(m)
+
+
 # ---------------------------------------------------------------- M_Moon
 MOON_CODE = r"""
 // Port of moon.gdshader: the bite circle slides in from the viewer's right as Bite goes 0 -> 1.
@@ -200,26 +261,33 @@ def make_moon():
 
 # ---------------------------------------------------------------- M_Sea
 SEA_H = r"""
-// sea.gdshader height in Godot space: gx = UE Y / 100, gz = -UE X / 100.
+// The swell rolls in toward the beach (2026-12-15 fix list: "the waves flow doesnt make sense" - the old sea.gdshader
+// port ran its big waves along the shore and its ripples crossed into a grid of dots). s = metres out to sea (UE X),
+// gx = metres along the shore (UE Y). Three swells a little off the shore's normal, deep-water speeds (w = sqrt(g k)),
+// their crests moving shoreward as T grows.
 float gx = WP.y / 100.0;
-float gz = -WP.x / 100.0;
-return sin(gx * 0.09 + T * 0.8) + cos(gz * 0.07 + T * 0.6) + 0.5 * sin((gx + gz) * 0.21 + T * 1.7);
+float s = WP.x / 100.0;
+return sin(0.11 * (s * 0.97 + gx * 0.24) + T * 0.95)
+     + 0.55 * sin(0.17 * (s * 0.94 - gx * 0.34) + T * 1.25)
+     + 0.30 * sin(0.29 * (s * 0.99 + gx * 0.12) + T * 1.65 + 1.3);
 """
 SEA_N = r"""
-// World-space normal from the analytic slope of the big waves plus small ripples for moon glitter.
+// World-space normal: the swells' analytic slope plus small ripples from the water normal map, two layers drifting
+// shoreward at different scales and angles (no fixed-direction cosines: they interfered into a grid).
 float gx = WP.y / 100.0;
-float gz = -WP.x / 100.0;
-float k = 0.5 * 0.21 * cos((gx + gz) * 0.21 + T * 1.7);
-float dgx = Amp * (0.09 * cos(gx * 0.09 + T * 0.8) + k);
-float dgz = Amp * (-0.07 * sin(gz * 0.07 + T * 0.6) + k);
-// ripples
-float r1 = cos(gx * 1.7 + gz * 0.9 + T * 2.3);
-float r2 = cos(-gx * 1.1 + gz * 2.3 + T * 2.9);
-float r3 = cos(gx * 3.1 - gz * 1.9 + T * 3.7);
-dgx += Ripple * (1.7 * r1 - 1.1 * r2 + 0.6 * r3);
-dgz += Ripple * (0.9 * r1 + 2.3 * r2 - 0.4 * r3);
-// UE: dH/dY = dgx, dH/dX = -dgz
-return normalize(float3(dgz, -dgx, 1.0));
+float s = WP.x / 100.0;
+float c1 = cos(0.11 * (s * 0.97 + gx * 0.24) + T * 0.95) * 0.11;
+float c2 = cos(0.17 * (s * 0.94 - gx * 0.34) + T * 1.25) * 0.17 * 0.55;
+float c3 = cos(0.29 * (s * 0.99 + gx * 0.12) + T * 1.65 + 1.3) * 0.29 * 0.30;
+float dS = Amp * (c1 * 0.97 + c2 * 0.94 + c3 * 0.99);
+float dG = Amp * (c1 * 0.24 - c2 * 0.34 + c3 * 0.12);
+float2 uv1 = WP.xy / 540.0 + float2(-0.020, 0.005) * T;
+float2 uv2 = float2(-0.6 * WP.x + 0.8 * WP.y, 0.8 * WP.x + 0.6 * WP.y) / 230.0 + float2(0.007, -0.031) * T;
+float2 n1 = Texture2DSample(TWaterN, TWaterNSampler, uv1).rg * 2.0 - 1.0;
+float2 n2 = Texture2DSample(TWaterN, TWaterNSampler, uv2).rg * 2.0 - 1.0;
+n2 = float2(-0.6 * n2.x + 0.8 * n2.y, 0.8 * n2.x + 0.6 * n2.y);
+float2 rip = (n1 + 0.7 * n2) * Ripple;
+return normalize(float3(-dS + rip.x, -dG + rip.y, 1.0));
 """
 
 SEA_FOAM = r"""
@@ -251,7 +319,7 @@ def make_sea():
     wp = world_pos(m, -1000, 0, exclude_offsets=True)
     t = node(m, unreal.MaterialExpressionTime, -1000, 150)
     amp = sparam(m, "Amp", 0.16, y=250)
-    rip = sparam(m, "Ripple", 0.035, y=350)
+    rip = sparam(m, "Ripple", 0.16, y=350)
     h = custom(m, -700, 0, SEA_H, ["WP", "T"], unreal.CustomMaterialOutputType.CMOT_FLOAT1, "SeaHeight")
     link(wp, "", h, "WP")
     link(t, "", h, "T")
@@ -316,7 +384,8 @@ def make_sea():
     link(glow, "", glow_c, "A")
     link(fcol, "", glow_c, "B")
     to_prop(glow_c, "", MP.MP_EMISSIVE_COLOR)
-    n = custom(m, -500, 700, SEA_N, ["WP", "T", "Amp", "Ripple"], desc="SeaNormal")
+    n = custom(m, -500, 700, SEA_N, ["WP", "T", "Amp", "Ripple", "TWaterN"], desc="SeaNormal")
+    link(tex_objects(m, ["TWaterN"])["TWaterN"], "", n, "TWaterN")
     link(wp, "", n, "WP")
     link(t, "", n, "T")
     link(amp, "", n, "Amp")
@@ -512,6 +581,7 @@ FAB_TEX = {
     "TMacro": "/Game/StyleHex_Studio/Shared_Resources/Free_Packs/Shared_Textures/Nosies/T_Macro_Variation",
     "TPlank": "/Game/Fantastic_Village_Pack/textures/T_wood_planks_02_BC",
     "TPlankN": "/Game/Fantastic_Village_Pack/textures/T_wood_planks_02_N",
+    "TWaterN": "/Game/Fantastic_Village_Pack/textures/T_FX_water_N",   # the sea's ripples (M_Sea)
 }
 
 GROUND_MASKS = r"""
@@ -527,7 +597,14 @@ float2 uvS = w / 3.0, uvD = w / DirtTile, uvG = w / 3.0, uvP = w / PaveTile;
 float3 cS = Texture2DSample(TSand, TSandSampler, uvS).rgb;
 float3 cD = Texture2DSample(TDirt, TDirtSampler, uvD).rgb;
 float3 cG = Texture2DSample(TGrass, TGrassSampler, uvG).rgb;
-float3 cP = Texture2DSample(TPave, TPaveSampler, uvP).rgb;
+// the paving twice, at another scale and offset (no common period: the user saw the stones repeat), in patches a few
+// metres across; where the patches meet the brighter stone tops win, so whole stones come from one copy (no ghosts)
+float2 uvP2 = (w + float2(3.7, 1.9)) / (PaveTile * 0.83);
+float3 cP1 = Texture2DSample(TPave, TPaveSampler, uvP).rgb;
+float3 cP2 = Texture2DSample(TPave, TPaveSampler, uvP2).rgb;
+float pv = Texture2DSample(TNoise, TNoiseSampler, w / 6.5 + 0.13).r;
+float pk = saturate(((pv - 0.5) * 2.0 + (dot(cP2, 0.333) - dot(cP1, 0.333)) * 6.0) * 4.0 + 0.5);
+float3 cP = lerp(cP1, cP2, pk);
 float lS = dot(cS, 0.333), lD = dot(cD, 0.333), lG = dot(cG, 0.333), lP = dot(cP, 0.333);
 // each texture's "height": its brightness as a z-score (measured means and spreads), so blade tips, pebbles and stone
 // tops stand up and an edge between two layers follows them
@@ -564,6 +641,10 @@ float paved = saturate((pin + 0.05 + (n4 - 0.5) * 0.12) * 7.0 + (lP - PaveMid) *
 float n5 = Texture2DSample(TNoise, TNoiseSampler, w / 0.43 + 0.53).r;
 paved *= 1.0 - (1.0 - smoothstep(0.15, 0.55, pin)) * smoothstep(0.6, 0.66, n5);   // a few outer stones gone
 float stone = smoothstep(PaveMid - 0.025, PaveMid + 0.02, lP);
+// where the paving meets the beach the sand drifts over its edge: the joints fill first, then the stones sink under it
+// (the user circled a dark scalloped band there)
+float bury = sandK * (1.0 - smoothstep(0.0, 0.75, pin + (n3 - 0.5) * 0.5));
+paved *= 1.0 - bury * lerp(1.0, 0.55, stone);
 // the bank: the beach's sand curving down into the sea (Shore.h), damp toward the water, lit by its own curve
 float slope = saturate((0.97 - VN.z) * 8.0);
 float wet = 1.0 - smoothstep(-1.15, -0.45, WP.z / 100.0 + (n2 - 0.5) * 0.2);
@@ -600,7 +681,7 @@ cS *= (1.0 + hS * SandGrain) * lerp(0.92, 1.05, n2) * lerp(float3(1.02, 1.0, 0.9
 float rip = sin(d * 5.2 + gx * 0.35 + (n3 - 0.5) * 4.0 + (n1 - 0.5) * 6.0);
 cS *= 1.0 - SandRipple * smoothstep(0.55, 1.0, rip) * smoothstep(0.3, 0.7, n2);
 cS *= 1.0 - SandNightDim * SandNight;
-float dirty = smoothstep(-1.4, -0.05, ds + rag);
+float dirty = smoothstep(-1.4, -0.05, ds + rag) * smoothstep(0.2, 1.4, dP);   // clean sand along the paving
 cS = lerp(cS, lerp(cS, cD, 0.35) * 0.82, dirty * DirtySand);
 col = lerp(col, cS, sandK);
 // the paving: softer grout, stone not gold; the outer stones sit lower in the soil, and their grout fills with what
@@ -610,7 +691,7 @@ cP = lerp(cP, dot(cP, 0.333).xxx, PaveGrey) * PaveTint.rgb;
 cP *= lerp(0.94, 1.0, smoothstep(0.0, 0.45, pin)) * lerp(0.9, 1.08, n4) * lerp(float3(1.03, 1.0, 0.95), float3(0.96, 1.0, 1.04), n3);
 float fillK = (1.0 - stone) * (1.0 - smoothstep(0.05, 0.6, pin + (n3 - 0.5) * 0.4));
 float3 fill = lerp(lerp(cD, cO, 0.6), cG, smoothstep(-0.9, -0.2, dA));
-cP = lerp(cP, lerp(fill, cS * 0.72, sandK), fillK);   // sand in the joints sits in their shade
+cP = lerp(cP, lerp(fill, cS * 0.9, sandK), fillK);   // sand in the joints, a little in their shade
 col = lerp(col, cP, paved);
 // bare earth between grass patches lies in the blades' shade: holes in the turf read as dips (not on the sand)
 col *= 1.0 - LipDark * smoothstep(0.15, 0.75, tg) * (1.0 - grassIn) * (1.0 - sandK) * (1.0 - paved * stone);
@@ -627,7 +708,7 @@ if (!top || slope > 0.99) { return VN; }   // the bank is lit as the curve it is
 float2 nD = Texture2DSample(TDirtN, TDirtNSampler, uvD).rg * 2.0 - 1.0;
 float2 nS = Texture2DSample(TDirtN, TDirtNSampler, uvS * 1.7).rg * 2.0 - 1.0;   // sand: the dirt's ripples, faint
 float2 nG = Texture2DSample(TGrassN, TGrassNSampler, uvG).rg * 2.0 - 1.0;
-float2 nP = Texture2DSample(TPaveN, TPaveNSampler, uvP).rg * 2.0 - 1.0;
+float2 nP = lerp(Texture2DSample(TPaveN, TPaveNSampler, uvP).rg, Texture2DSample(TPaveN, TPaveNSampler, uvP2).rg, pk) * 2.0 - 1.0;
 float2 n = lerp(nD * DirtNormalK, nG * GrassNormalK, grass);
 n = lerp(n, nS * SandNormalK, sandK);
 n = lerp(n, nP * PaveNormalK * lerp(0.5, 1.0, stone), paved) * NormalK * (1.0 - wet * 0.7);
@@ -913,11 +994,24 @@ def make_tripo_material(name="M_Tripo", fade=False):
     m.set_editor_property("used_with_instanced_static_meshes", True)
     m.set_editor_property("two_sided", True)
     tex = node(m, unreal.MaterialExpressionTextureSampleParameter2D, -600, 0, parameter_name="BaseColor")
-    tint = vparam(m, "Tint", (1, 1, 1, 1), y=250)
-    mul = node(m, unreal.MaterialExpressionMultiply, -300, 100)
-    link(tex, "RGB", mul, "A")
-    link(tint, "", mul, "B")
-    to_prop(mul, "", MP.MP_BASE_COLOR)
+    # the colour grade (2026-12-15 fix list: the houses, bell frame and drum were too saturated for the scene's light):
+    # tint, then toward grey by 1 - Saturation, then Brightness
+    grade = custom(m, -300, 100, TRIPO_GRADE_CODE, ["C", "Tint", "Saturation", "Brightness"], desc="TripoGrade")
+    link(tex, "RGB", grade, "C")
+    link(vparam(m, "Tint", (1, 1, 1, 1), y=250), "", grade, "Tint")
+    link(sparam(m, "Saturation", 1.0, y=650), "", grade, "Saturation")
+    link(sparam(m, "Brightness", 1.0, y=700), "", grade, "Brightness")
+    to_prop(grade, "", MP.MP_BASE_COLOR)
+    # the wind (fix list: "i want the tripo tree leaves to moving"): the crown sways, the leaves flutter; 0 for the
+    # houses, bell and drum
+    wind = custom(m, -300, 900, TRIPO_WIND_CODE, ["P", "WP", "T", "Rand", "WindAmp", "Flutter"], desc="TripoWind")
+    link(node(m, unreal.MaterialExpressionPreSkinnedPosition, -650, 900), "", wind, "P")
+    link(world_pos(m, -650, 980, exclude_offsets=True), "", wind, "WP")
+    link(node(m, unreal.MaterialExpressionTime, -650, 1060), "", wind, "T")
+    link(node(m, unreal.MaterialExpressionPerInstanceRandom, -650, 1140), "", wind, "Rand")
+    link(sparam(m, "WindAmp", 0.0, x=-650, y=1220), "", wind, "WindAmp")
+    link(sparam(m, "Flutter", 0.0, x=-650, y=1300), "", wind, "Flutter")
+    to_prop(wind, "", MP.MP_WORLD_POSITION_OFFSET)
     to_prop(sparam(m, "Roughness", 0.8, y=350), "", MP.MP_ROUGHNESS)
     to_prop(sparam(m, "Specular", 0.35, y=450), "", MP.MP_SPECULAR)
     to_prop(sparam(m, "Metallic", 0.0, y=550), "", MP.MP_METALLIC)
@@ -949,11 +1043,78 @@ def make_tripo_material(name="M_Tripo", fade=False):
     return m
 
 
+TRIPO_GRADE_CODE = r"""
+float3 c = C * Tint;
+float l = dot(c, float3(0.3, 0.59, 0.11));
+return lerp(l.xxx, c, Saturation) * Brightness;
+"""
+
+TRIPO_WIND_CODE = r"""
+// P: the vertex in the mesh's own space (cm; every Tripo mesh is 100 cm at most, its base at the origin). The offset
+// grows with height squared (the trunk's foot stays put), the leaves flutter more the further out they reach.
+float h = saturate(P.z / 100.0);
+float r = saturate(length(P.xy) / 50.0);
+float ph = Rand * 6.2831853;
+float gust = 0.65 + 0.35 * sin(T * 0.37 + ph * 0.5);
+float sway = (0.7 * sin(T * 1.05 + ph) + 0.3 * sin(T * 1.83 + ph * 1.7)) * gust;
+float3 dir = normalize(float3(-0.85, 0.5, 0.0));   // the sea breeze, blowing inland
+float3 o = dir * sway * WindAmp * h * h;
+float f = sin(T * 4.1 + dot(WP, float3(0.031, 0.023, 0.017)) + ph) + 0.5 * sin(T * 6.7 + dot(WP, float3(-0.019, 0.037, 0.011)));
+o += float3(0.35, 0.45, 1.0) * f * Flutter * r * h;
+return o;
+"""
+
 # models whose leaves fade near the camera (M_TripoFoliage; Dressing's bCameraFade kinds)
 TRIPO_FADE = {"SM_BananaPlant"}
 
 # per model: Metallic, Roughness (the bronze bell shines a little; the rest is wood, thatch, leaves, paint)
 TRIPO_SURFACE = {"SM_Bell": (0.6, 0.45)}
+
+# per model: Saturation, Brightness, Tint - the Tripo bakes are bright and saturated; graded to sit in the scene's light
+TRIPO_KUBO = (0.62, 0.8, (1.0, 0.95, 0.88))
+TRIPO_GRADE = {
+    "SM_BahayKubo_A": TRIPO_KUBO, "SM_BahayKubo_B": TRIPO_KUBO, "SM_BahayKubo_C": TRIPO_KUBO, "SM_BahayKubo_D": TRIPO_KUBO,
+    "SM_BellFrame": (0.5, 0.74, (0.95, 0.9, 0.86)),
+    "SM_Drum": (0.55, 0.78, (0.97, 0.92, 0.88)),
+    "SM_Bell": (0.85, 0.95, (1.0, 1.0, 1.0)),
+    "SM_Bangka": (0.8, 0.9, (1.0, 1.0, 1.0)),
+    "SM_CoconutPalm_A": (0.8, 0.86, (1.0, 1.0, 0.95)), "SM_CoconutPalm_B": (0.8, 0.86, (1.0, 1.0, 0.95)),
+    "SM_BananaPlant": (0.8, 0.86, (1.0, 1.0, 0.95)),
+}
+
+# per model: WindAmp (cm the crown sways), Flutter (cm the leaf tips flutter)
+TRIPO_WIND = {"SM_CoconutPalm_A": (22.0, 7.0), "SM_CoconutPalm_B": (22.0, 7.0), "SM_BananaPlant": (7.0, 6.0)}
+
+
+def tripo_mi_params(mi, name):
+    """Sets a Tripo model's material instance: its surface, its grade and its wind."""
+    metal, rough = TRIPO_SURFACE.get(name, (0.0, 0.8))
+    mel.set_material_instance_scalar_parameter_value(mi, "Metallic", metal)
+    mel.set_material_instance_scalar_parameter_value(mi, "Roughness", rough)
+    sat, bright, tint = TRIPO_GRADE.get(name, (1.0, 1.0, (1.0, 1.0, 1.0)))
+    mel.set_material_instance_scalar_parameter_value(mi, "Saturation", sat)
+    mel.set_material_instance_scalar_parameter_value(mi, "Brightness", bright)
+    mel.set_material_instance_vector_parameter_value(mi, "Tint", unreal.LinearColor(tint[0], tint[1], tint[2], 1.0))
+    amp, flutter = TRIPO_WIND.get(name, (0.0, 0.0))
+    mel.set_material_instance_scalar_parameter_value(mi, "WindAmp", amp)
+    mel.set_material_instance_scalar_parameter_value(mi, "Flutter", flutter)
+    mel.update_material_instance(mi)
+
+
+def tripo_look():
+    """Remakes M_Tripo / M_TripoFoliage and re-points the imported models' instances at them with their grade and
+    wind, without importing the FBX files again."""
+    parent = make_tripo_material()
+    parent_fade = make_tripo_material("M_TripoFoliage", fade=True)
+    for name in sorted(set(TRIPO.values())):
+        mi = unreal.load_asset(MODELS_DIR + "/MI_" + name[3:])
+        if not mi:
+            log("tripolook: no MI for " + name)
+            continue
+        mi.set_editor_property("parent", parent_fade if name in TRIPO_FADE else parent)
+        tripo_mi_params(mi, name)
+        eal.save_loaded_asset(mi)
+        log("tripolook: " + name)
 
 
 def import_tripo():
@@ -1007,10 +1168,7 @@ def import_tripo():
                                 unreal.MaterialInstanceConstantFactoryNew())
         mi.set_editor_property("parent", parent_fade if name in TRIPO_FADE else parent)
         mel.set_material_instance_texture_parameter_value(mi, "BaseColor", unreal.load_asset(tex_path))
-        metal, rough = TRIPO_SURFACE.get(name, (0.0, 0.8))
-        mel.set_material_instance_scalar_parameter_value(mi, "Metallic", metal)
-        mel.set_material_instance_scalar_parameter_value(mi, "Roughness", rough)
-        mel.update_material_instance(mi)
+        tripo_mi_params(mi, name)
         eal.save_loaded_asset(mi)
         mesh.set_material(0, mi)
         eal.save_loaded_asset(mesh)
@@ -1032,11 +1190,12 @@ def import_tripo():
 
 
 STEPS = [("lit", lambda: make_lit()), ("translucent", lambda: make_translucent()), ("unlit", lambda: make_unlit()),
+         ("groundring", lambda: make_ground_ring()),
          ("moon", lambda: make_moon()), ("sea", lambda: make_sea()), ("sky", lambda: make_sky()),
          ("painterly", lambda: make_painterly()), ("ground", lambda: make_ground()), ("planks", lambda: make_planks()),
          ("foliage", lambda: make_foliage()), ("sounds", lambda: import_sounds()), ("logo", lambda: import_logo()),
          ("storyart", lambda: import_storyart()),
-         ("tripo", lambda: import_tripo()), ("map", lambda: make_map())]
+         ("tripo", lambda: import_tripo()), ("tripolook", lambda: tripo_look()), ("map", lambda: make_map())]
 
 
 def main():

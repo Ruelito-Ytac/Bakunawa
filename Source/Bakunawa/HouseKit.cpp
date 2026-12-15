@@ -86,6 +86,12 @@ namespace HouseKit
 		return H;
 	}
 
+	FVector LanternAt(int32 Spot)
+	{
+		const FPlaced P = Place(Spot);
+		return P.Centre + Model(P.Model).LanternG;
+	}
+
 	namespace
 	{
 		constexpr float CORNER_OUT = 0.15f;   // corners sit this far beyond the grown footprint

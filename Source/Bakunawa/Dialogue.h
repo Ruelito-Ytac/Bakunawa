@@ -57,13 +57,25 @@ namespace Dialogue
 	 *  bottom edge), the name ribbon on the box's top edge, the continue arrow inside its bottom right. TextH: the
 	 *  wrapped text's height; the box grows upward to fit it. A narrator page has no portrait and no ribbon
 	 *  (their boxes are invalid). The text column's width does not depend on TextH. */
+	/** How a page looks: Lola's portrait beside the box; only her name ribbon (she is in the picture already); or a
+	 *  card's narrator box (no portrait, no ribbon). */
+	enum class EPageLook : uint8 { Portrait, Ribbon, Narrator };
+	EPageLook PageLook(const FLine& L);
+	/** How far right Lola's body reaches in her portrait, as a part of its width, between the image rows V0 and V1 (v
+	 *  of the whole 1024x1536 picture; a page shows v 0 .. PORTRAIT_V). Measured from StoryArt/Lola_<Face>.png. */
+	float FaceReach(ELolaFace F, float V0, float V1);
+	/** The tallest page text: the HUD wraps the words once, to the column of a box this tall (a taller box covers more
+	 *  of Lola, so its column is never wider than a shorter one's). */
+	constexpr float PAGE_TALL_TEXT = 240.0f;
+	float PageWrapWidth(float W, float H, EPageLook Look, ELolaFace Face);
+
 	struct FPageLayout
 	{
 		FBox2D Box = FBox2D(ForceInit), Text = FBox2D(ForceInit), Portrait = FBox2D(ForceInit), Ribbon = FBox2D(ForceInit), Arrow = FBox2D(ForceInit);
 		FBox2D Counter = FBox2D(ForceInit);   // the legend's "n / 6", over the arrow
 		FVector2D PortraitUV1 = FVector2D(1.0f, PORTRAIT_V);
 	};
-	FPageLayout PageLayout(float W, float H, float TextH, bool bNarrator);
+	FPageLayout PageLayout(float W, float H, float TextH, EPageLook Look, ELolaFace Face);
 
 	/** A corner line: a small cream box at the bottom left, above the rhythm lane, with Lola's head and shoulders. */
 	struct FCornerLayout

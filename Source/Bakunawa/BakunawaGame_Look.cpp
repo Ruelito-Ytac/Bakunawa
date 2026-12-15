@@ -30,7 +30,11 @@ namespace Look
 void ABakunawaGame::UpdateLook(float Dt)
 {
 	const float E = FMath::Clamp(Eaten, 0.0f, 1.0f);
-	const DayLook::FLightSet L = DayLook::Preset(TimeOfDay, E);
+	DayLook::FLightSet L = DayLook::Preset(TimeOfDay, E);
+	if (Mode == EPlayMode::Day && SunsetShown > 0.001f)
+	{
+		L = DayLook::Blend(L, DayLook::Preset(DayLook::ETime::Night, 0.0f), SunsetShown);   // the sunset's lamps
+	}
 	const FLinearColor MoonCol = FMath::Lerp(FLinearColor(1.0f, 0.96f, 0.82f), FLinearColor(0.8f, 0.16f, 0.08f), E);
 	MoonMat->SetScalarParameterValue(TEXT("Bite"), E);
 	MoonMat->SetVectorParameterValue(TEXT("Col"), MoonCol);
@@ -94,6 +98,15 @@ void ABakunawaGame::UpdateLook(float Dt)
 	S.ColorGainShadows = FVector4(1.0 - 0.06 * Cool, 1.0, 1.0 + 0.1 * Cool, L.ShadowLift);
 	S.bOverride_ColorSaturationShadows = true;
 	S.ColorSaturationShadows = FVector4(1.0, 1.0, 1.0, L.ShadowSat);
+	// the unlit ground rings follow the light (manual exposure: day is 3-5x brighter than the night)
+	GroundGlow = FMath::Lerp(1.7f, 0.55f, L.NightK);
+	for (UMaterialInstanceDynamic* M : GroundRings)
+	{
+		if (M)
+		{
+			M->SetScalarParameterValue(TEXT("Glow"), GroundGlow);
+		}
+	}
 	// moonlit sand is the palest ground: dimmed at night so it does not outshine the village (M_VillageGround SandNight)
 	GroundMat->SetScalarParameterValue(TEXT("SandNight"), L.NightK);
 
@@ -110,9 +123,11 @@ void ABakunawaGame::UpdateLook(float Dt)
 	}
 	for (FHouse& H : Houses)
 	{
-		if (H.WinLight && H.State == EHouseState::Awake)
+		if (H.WinLight && (H.State == EHouseState::Awake || H.bLamp))
 		{
-			H.WinLight->SetIntensity(Look::WINDOW_CD * L.NightK);
+			// a lamp lit at sunset shines out against the low sun (the night's lanterns follow NightK)
+			const float K = Mode == EPlayMode::Day && H.bLamp ? 1.8f : L.NightK;
+			H.WinLight->SetIntensity(Look::WINDOW_CD * K);
 		}
 	}
 

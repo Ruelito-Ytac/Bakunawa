@@ -10,17 +10,59 @@
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
-UStaticMeshComponent* ABakunawaGame::HazardDisc(float R, const FVector& PosG, UMaterialInstanceDynamic* Mat)
+UStaticMeshComponent* ABakunawaGame::HazardDisc(const FVector& PosG, FHazard& H)
 {
-	UStaticMeshComponent* D = Shapes::Disc(this, nullptr, R, PosG, Mat);
+	// brighter than the door rings: these are the night's warnings
+	H.Ring.Glow = GroundGlow * 1.7f;
+	H.Mat = Shapes::RingMat(this, H.Ring);
+	UStaticMeshComponent* D = Shapes::RingDisc(this, nullptr, PosG, H.Ring.Radius, H.Mat);
 	D->SetTranslucentSortPriority(10);
 	return D;
 }
 
-static void SetAlpha(FHazard& H, float A)
+// The attack circles (2026-12-15 fix list: "the red circles yellow circles ... please improve that"): soft rings whose
+// inside fills toward the edge as the hit comes, pulsing faster at the end.
+static void SlamRing(Shapes::FRing& R)
 {
-	H.Color.A = A;
-	Shapes::SetColor(H.Mat, H.Color);
+	R.Color = FLinearColor(1.0f, 0.1f, 0.06f);   // Lola says "the red circle"
+	R.Radius = Tune::SLAM_R;
+	R.Width = 0.24f;
+	R.Soft = 0.05f;
+	R.FillAlpha = 0.3f;
+	R.Halo = 0.18f;
+}
+
+static void RoarRing(Shapes::FRing& R)
+{
+	R.Color = FLinearColor(0.72f, 0.38f, 1.0f);
+	R.Radius = Tune::ROAR_DARK_R;
+	R.Width = 0.3f;
+	R.Soft = 0.06f;
+	R.Dashes = 40.0f;
+	R.DashFill = 0.6f;
+	R.Spin = -0.05f;
+	R.FillAlpha = 0.1f;
+	R.Halo = 0.1f;
+}
+
+static void TongueRing(Shapes::FRing& R, bool bLocked)
+{
+	R.Color = bLocked ? FLinearColor(1.0f, 0.22f, 0.1f) : FLinearColor(1.0f, 0.85f, 0.25f);
+	R.Radius = Tune::TONGUE_R;
+	R.Width = 0.16f;
+	R.Soft = 0.035f;
+	R.Dashes = bLocked ? 0.0f : 8.0f;   // a turning sight while it aims, a solid ring once it has you
+	R.DashFill = 0.6f;
+	R.Spin = 0.5f;
+	R.FillAlpha = bLocked ? 0.4f : 0.0f;
+	R.Halo = 0.2f;
+}
+
+static void UpdateRing(FHazard& H, float Alpha, float Fill)
+{
+	H.Ring.Alpha = Alpha;
+	H.Ring.Fill = Fill;
+	Shapes::SetRing(H.Mat, H.Ring);
 }
 
 void ABakunawaGame::Slam()
@@ -52,9 +94,8 @@ void ABakunawaGame::Slam()
 	FHazard H;
 	H.Kind = EHazardKind::Slam;
 	H.C = C;
-	H.Color = FLinearColor(1.0f, 0.15f, 0.1f, 0.35f);
-	H.Mat = Shapes::Flat(this, H.Color);
-	H.Disc = HazardDisc(Tune::SLAM_R, C + FVector(0, 0.06, 0), H.Mat);
+	SlamRing(H.Ring);
+	H.Disc = HazardDisc(C + FVector(0, 0.06, 0), H);
 	H.Tail = Shapes::Box(this, nullptr, FVector(3.0, 3.0, 12.0), C + FVector(0, 30.0, 0), Serpent->BodyMat);
 	H.Tail->SetWorldRotation(FRotator(0, FMath::FRandRange(-180.0f, 180.0f), 0));
 	H.Tail->SetVisibility(false);
@@ -98,9 +139,8 @@ void ABakunawaGame::Roar()
 	FHazard H;
 	H.Kind = EHazardKind::Roar;
 	H.C = Torches[Target].Pos;
-	H.Color = FLinearColor(0.7f, 0.2f, 1.0f, 0.18f);
-	H.Mat = Shapes::Flat(this, H.Color);
-	H.Disc = HazardDisc(Tune::ROAR_DARK_R, H.C + FVector(0, 0.05, 0), H.Mat);
+	RoarRing(H.Ring);
+	H.Disc = HazardDisc(H.C + FVector(0, 0.05, 0), H);
 	Hazards.Add(H);
 	Serpent->RoarT = float(Tune::ROAR_TELE + 1.0);
 	Dbg.Roars += 1;
@@ -133,9 +173,8 @@ void ABakunawaGame::Tongue()
 	H.Kind = EHazardKind::Tongue;
 	H.Kid = Target;
 	H.C = Target->GPos();
-	H.Color = FLinearColor(1.0f, 0.85f, 0.2f, 0.45f);
-	H.Mat = Shapes::Flat(this, H.Color);
-	H.Disc = HazardDisc(Tune::TONGUE_R, H.C + FVector(0, 0.07, 0), H.Mat);
+	TongueRing(H.Ring, false);
+	H.Disc = HazardDisc(H.C + FVector(0, 0.07, 0), H);
 	H.Run = FVector(FMath::Sin(Ang), 0, FMath::Cos(Ang));
 	Hazards.Add(H);
 	Dbg.Tongues += 1;
@@ -160,7 +199,8 @@ void ABakunawaGame::UpdateHazards(float Dt)
 		case EHazardKind::Slam:
 			if (H.T < Tune::SLAM_TELE)
 			{
-				SetAlpha(H, 0.25f + 0.2f * FMath::Sin(H.T * 18.0));
+				const float U = float(H.T / Tune::SLAM_TELE);
+				UpdateRing(H, 0.8f + 0.2f * FMath::Sin(float(H.T) * (10.0f + 16.0f * U)), U);
 				const double Fall = (H.T - (Tune::SLAM_TELE - 0.3)) / 0.3;
 				if (Fall > 0.0)
 				{
@@ -184,13 +224,14 @@ void ABakunawaGame::UpdateHazards(float Dt)
 			}
 			else
 			{
-				SetAlpha(H, FMath::Max(0.0f, 0.45f - float(H.T - Tune::SLAM_TELE)));
+				UpdateRing(H, FMath::Max(0.0f, 1.0f - float(H.T - Tune::SLAM_TELE) / 0.7f), 1.0f);
 			}
 			break;
 		case EHazardKind::Roar:
 			if (H.T < Tune::ROAR_TELE)
 			{
-				SetAlpha(H, 0.12f + 0.1f * FMath::Sin(H.T * 14.0));
+				const float U = float(H.T / Tune::ROAR_TELE);
+				UpdateRing(H, 0.75f + 0.25f * FMath::Sin(float(H.T) * (8.0f + 10.0f * U)), U);
 			}
 			else if (!H.bDone)
 			{
@@ -209,6 +250,10 @@ void ABakunawaGame::UpdateHazards(float Dt)
 			{
 				RemoveHazard(I);
 			}
+			else
+			{
+				UpdateRing(H, FMath::Max(0.0f, 1.0f - float(H.T - Tune::ROAR_TELE) / 0.5f), 1.0f);
+			}
 			break;
 		case EHazardKind::Tongue:
 			if (H.T < Tune::TONGUE_TRACK)
@@ -219,8 +264,8 @@ void ABakunawaGame::UpdateHazards(float Dt)
 			}
 			else if (H.T < Tune::TONGUE_TRACK + Tune::TONGUE_LOCK)
 			{
-				H.Color = FLinearColor(1.0f, 0.2f, 0.1f, 0.45f + 0.25f * FMath::Sin(H.T * 30.0));
-				Shapes::SetColor(H.Mat, H.Color);
+				TongueRing(H.Ring, true);
+				UpdateRing(H, 0.8f + 0.2f * FMath::Sin(float(H.T) * 30.0f), float((H.T - Tune::TONGUE_TRACK) / Tune::TONGUE_LOCK));
 			}
 			else if (!H.bDone)
 			{
