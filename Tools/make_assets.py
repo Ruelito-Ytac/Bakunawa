@@ -851,11 +851,38 @@ def ladder_foot(pts):
         "+" if sign > 0 else "-", axis, margin, cx, cy)
 
 
-def make_tripo_material():
+def expr_class(name):
+    """A material expression class, also one Python does not expose by name; None if the engine has none."""
+    cls = getattr(unreal, name, None)
+    if not cls:
+        try:
+            cls = unreal.load_class(None, "/Script/Engine." + name)
+        except Exception:   # noqa: BLE001 - not there: the caller does without
+            cls = None
+    return cls
+
+
+DITHER_FN = "/Engine/Functions/Engine_MaterialFunctions02/Utility/DitherTemporalAA.DitherTemporalAA"
+
+
+def link_any(a, a_out, b, names):
+    """link() to the first of b's input names that takes it (an input's script name and display name can differ)."""
+    for n in names:
+        if mel.connect_material_expressions(a, a_out, b, n):
+            return
+    raise RuntimeError("link failed: %s.%s -> %s.%s" % (a.get_name(), a_out, b.get_name(), "/".join(names)))
+
+
+def make_tripo_material(name="M_Tripo", fade=False):
     """M_Tripo: the Tripo models' one material - their baked colour texture, matte, instancing on (palms, bananas and
-    bangkas are instanced). The importer's own material instances sit on an engine plugin material we cannot flag."""
-    m = new_material("M_Tripo")
+    bangkas are instanced), both sides drawn: the models are hollow shells whose faces point outward only, so one-sided
+    a roof slope seen from below and the far wall seen through a window vanish (user report, 2026-12-15). The
+    importer's own material instances sit on an engine plugin material we cannot flag.
+    fade (M_TripoFoliage, the bananas): masked, the leaves dither out between FadeNear and FadeNear + FadeRange cm from
+    the camera, so a plant taller than the follow camera may stand where it goes; its shadow stays whole."""
+    m = new_material(name)
     m.set_editor_property("used_with_instanced_static_meshes", True)
+    m.set_editor_property("two_sided", True)
     tex = node(m, unreal.MaterialExpressionTextureSampleParameter2D, -600, 0, parameter_name="BaseColor")
     tint = vparam(m, "Tint", (1, 1, 1, 1), y=250)
     mul = node(m, unreal.MaterialExpressionMultiply, -300, 100)
@@ -865,9 +892,36 @@ def make_tripo_material():
     to_prop(sparam(m, "Roughness", 0.8, y=350), "", MP.MP_ROUGHNESS)
     to_prop(sparam(m, "Specular", 0.35, y=450), "", MP.MP_SPECULAR)
     to_prop(sparam(m, "Metallic", 0.0, y=550), "", MP.MP_METALLIC)
+    if fade:
+        m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+        depth = node(m, unreal.MaterialExpressionPixelDepth, -1000, 700)
+        sub = node(m, unreal.MaterialExpressionSubtract, -800, 700)
+        link(depth, "", sub, "A")
+        link(sparam(m, "FadeNear", 80.0, x=-1000, y=800), "", sub, "B")
+        div = node(m, unreal.MaterialExpressionDivide, -650, 700)
+        link(sub, "", div, "A")
+        link(sparam(m, "FadeRange", 170.0, x=-800, y=850), "", div, "B")
+        sat = node(m, unreal.MaterialExpressionSaturate, -500, 700)
+        link(div, "", sat, "")
+        # DitherTemporalAA is an engine material function in UE5, not an expression
+        dither = node(m, unreal.MaterialExpressionMaterialFunctionCall, -350, 700)
+        dither.set_editor_property("material_function", unreal.load_asset(DITHER_FN))
+        link_any(sat, "", dither, ("Alpha Threshold", "AlphaThreshold", ""))
+        sw_cls = expr_class("MaterialExpressionShadowReplace")   # the "Shadow Pass Switch" node
+        if sw_cls:   # the shadow stays whole (without it the light's depth is far past FadeRange anyway)
+            sw = node(m, sw_cls, -150, 750)
+            link_any(dither, "", sw, ("Default",))
+            link_any(node(m, unreal.MaterialExpressionConstant, -350, 850, r=1.0), "", sw, ("Shadow",))
+            to_prop(sw, "", MP.MP_OPACITY_MASK)
+        else:
+            log("M_TripoFoliage: no Shadow Pass Switch, the dither drives the shadow pass too")
+            to_prop(dither, "", MP.MP_OPACITY_MASK)
     finish(m)
     return m
 
+
+# models whose leaves fade near the camera (M_TripoFoliage; Dressing's bCameraFade kinds)
+TRIPO_FADE = {"SM_BananaPlant"}
 
 # per model: Metallic, Roughness (the bronze bell shines a little; the rest is wood, thatch, leaves, paint)
 TRIPO_SURFACE = {"SM_Bell": (0.6, 0.45)}
@@ -876,6 +930,7 @@ TRIPO_SURFACE = {"SM_Bell": (0.6, 0.45)}
 def import_tripo():
     eal.make_directory(MODELS_DIR)
     parent = make_tripo_material()
+    parent_fade = make_tripo_material("M_TripoFoliage", fade=True)
     for f in sorted(os.listdir(TRIPO_DIR)):
         if not f.endswith(".fbx"):
             continue
@@ -921,7 +976,7 @@ def import_tripo():
         mi_name = "MI_" + short
         mi = tools.create_asset(mi_name, MODELS_DIR, unreal.MaterialInstanceConstant,
                                 unreal.MaterialInstanceConstantFactoryNew())
-        mi.set_editor_property("parent", parent)
+        mi.set_editor_property("parent", parent_fade if name in TRIPO_FADE else parent)
         mel.set_material_instance_texture_parameter_value(mi, "BaseColor", unreal.load_asset(tex_path))
         metal, rough = TRIPO_SURFACE.get(name, (0.0, 0.8))
         mel.set_material_instance_scalar_parameter_value(mi, "Metallic", metal)

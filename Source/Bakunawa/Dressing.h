@@ -31,6 +31,8 @@ namespace Dressing
 		float Radius = 0.3f;           // keep-out radius at Scale 1 (metres)
 		bool bShadow = true;
 		bool bDense = false;           // the carpet: hierarchical instances, no shadow, culled at 45-65 m, sits on its pivot
+		bool bCameraFade = false;      // its leaves dither out near the camera (masked M_TripoFoliage), so it may stand
+		                               // tall where the follow camera goes
 	};
 
 	struct FDressItem

@@ -11,6 +11,8 @@
 #include "HouseKit.h"
 #include "Ground.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 
 #if WITH_AUTOMATION_TESTS
 
@@ -18,6 +20,39 @@ static constexpr EAutomationTestFlags LookTestFlags =
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter;
 
 // Every pack asset the game loads by path must exist (a typo or a moved asset shows up here, not as a grey hole).
+// The user's Tripo models are hollow shells whose faces point outward only: their material draws both sides, or a
+// roof slope seen from below and the far wall seen through a window vanish (user report, 2026-12-15). A plant that
+// may stand tall where the follow camera goes (bCameraFade: the bananas) wears the masked material whose leaves
+// dither out near the camera.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLookTripoMaterials, "Bakunawa.Look.TripoMaterials", LookTestFlags)
+bool FBakunawaLookTripoMaterials::RunTest(const FString&)
+{
+	const TCHAR* Tripo[] = { Look::KuboA, Look::KuboB, Look::KuboC, Look::KuboD, Look::Drum, Look::Bell, Look::BellFrame,
+		Look::Bangka, Look::PalmA, Look::PalmB, Look::Banana };
+	for (const TCHAR* Path : Tripo)
+	{
+		const UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, Path);
+		const UMaterialInterface* Mat = Mesh ? Mesh->GetMaterial(0) : nullptr;
+		if (TestNotNull(FString::Printf(TEXT("%s has a material"), Path), Mat))
+		{
+			TestTrue(FString::Printf(TEXT("%s draws both sides"), Path), Mat->IsTwoSided());
+		}
+	}
+	TestTrue(TEXT("bananas fade near the camera"), Dressing::Info(Dressing::Banana).bCameraFade);
+	for (int32 Kind = 0; Kind < Dressing::Count; ++Kind)
+	{
+		const Dressing::FKindInfo& K = Dressing::Info(Kind);
+		if (!K.bCameraFade)
+		{
+			continue;
+		}
+		const UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, K.Path);
+		const UMaterialInterface* Mat = Mesh ? Mesh->GetMaterial(0) : nullptr;
+		TestTrue(FString::Printf(TEXT("%s: a masked material (the camera fade)"), K.Path), Mat && Mat->GetBlendMode() == BLEND_Masked);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLookAssetsLoad, "Bakunawa.Look.AssetsLoad", LookTestFlags)
 bool FBakunawaLookAssetsLoad::RunTest(const FString&)
 {
@@ -109,7 +144,7 @@ bool FBakunawaLookTreesOutOfCamera::RunTest(const FString&)
 	{
 		const Dressing::FKindInfo& K = Dressing::Info(It.Kind);
 		const float Tall = K.SizeM * It.Scale;
-		if (!K.bByHeight || Tall < 3.0f)
+		if (!K.bByHeight || Tall < 3.0f || K.bCameraFade)   // leaves that fade near the camera may stand anywhere (TripoMaterials)
 		{
 			continue;
 		}
@@ -367,7 +402,8 @@ bool FBakunawaLogicSwimEntry::RunTest(const FString&)
 }
 
 // The user's Tripo palms stand around the village (option A, 2026-12-15): on the sand at both ends of the beach and
-// past the camera's reach; bananas at the houses stay under the follow camera; neither takes a grove tint.
+// past the camera's reach; bananas stand 3.4-4.4 m tall at the houses (the user: "the banana tree is so small",
+// 2026-12-15), their leaves fading near the camera (TripoMaterials); neither takes a grove tint.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaLookPalms, "Bakunawa.Look.Palms", LookTestFlags)
 bool FBakunawaLookPalms::RunTest(const FString&)
 {
@@ -382,7 +418,6 @@ bool FBakunawaLookPalms::RunTest(const FString&)
 		TestEqual(TEXT("palms and bananas keep their own colours"), It.Tint, 0);
 		TestTrue(TEXT("palms and bananas are plants"), Dressing::IsPlant(It.Kind) && !Dressing::IsTree(It.Kind));
 		const float Tall = Dressing::Info(It.Kind).SizeM * It.Scale;
-		const bool bInPlay = FMath::Abs(It.PosG.X) <= 42.5f && It.PosG.Z <= 36.5f;
 		if (bPalm)
 		{
 			++Palms;
@@ -395,10 +430,7 @@ bool FBakunawaLookPalms::RunTest(const FString&)
 		else
 		{
 			++Bananas;
-			if (bInPlay)
-			{
-				TestTrue(FString::Printf(TEXT("banana at (%.1f, %.1f) under 3 m in the play area"), It.PosG.X, It.PosG.Z), Tall < 3.0f);
-			}
+			TestTrue(FString::Printf(TEXT("banana at (%.1f, %.1f) is 3.4-5 m tall (%.2f)"), It.PosG.X, It.PosG.Z, Tall), Tall >= 3.4f && Tall <= 5.0f);
 			for (int32 I = 0; I < UE_ARRAY_COUNT(Tune::HOUSE_SPOTS); ++I)
 			{
 				const HouseKit::FPlaced H = HouseKit::Place(I);
@@ -406,6 +438,7 @@ bool FBakunawaLookPalms::RunTest(const FString&)
 				if (FMath::Max(Dx, Dz) < 2.5f)
 				{
 					++BananasAtHouses;
+					TestTrue(FString::Printf(TEXT("house banana at (%.1f, %.1f) is 3.4-4.4 m tall (%.2f)"), It.PosG.X, It.PosG.Z, Tall), Tall <= 4.4f);
 					break;
 				}
 			}

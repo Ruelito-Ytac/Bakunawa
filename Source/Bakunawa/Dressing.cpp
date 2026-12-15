@@ -30,7 +30,7 @@ namespace Dressing
 			/* Birch2     */ { Look::Birch2,     10.0f, true,  1.2f,  true },
 			/* PalmA      */ { Look::PalmA,      9.0f,  true,  1.0f,  true },    // the user's Tripo palms and banana
 			/* PalmB      */ { Look::PalmB,      8.5f,  true,  1.0f,  true },
-			/* Banana     */ { Look::Banana,     2.6f,  true,  0.9f,  true },
+			/* Banana     */ { Look::Banana,     2.6f,  true,  0.9f,  true,  false, true },
 			/* Bangka     */ { Look::Bangka,     3.06f, false, 1.7f,  true },    // the outrigger span; the hull is 3 m
 			/* Paddle     */ { Look::Paddle,     1.8f,  false, 0.4f,  true },
 			/* Basket1    */ { Look::Basket1,    0.45f, true,  0.35f, true },
@@ -155,9 +155,10 @@ namespace Dressing
 				{
 					return false;   // nothing stands on a footpath (Paths.h)
 				}
-				// trees (no collision) stay where the follow camera can never be, or leaves fill the screen
+				// trees (no collision) stay where the follow camera can never be, or leaves fill the screen; a plant
+				// whose leaves fade near the camera may stand anywhere
 				const float Tall = Info(Kind).SizeM * Scale;
-				if (Info(Kind).bByHeight && Tall >= 3.0f)
+				if (Info(Kind).bByHeight && Tall >= 3.0f && !Info(Kind).bCameraFade)
 				{
 					const float Canopy = 0.45f * Tall;
 					if (FMath::Abs(P.X) < CAMERA_SIDE_X + Canopy && P.Z < CAMERA_BACK_Z + Canopy)
@@ -208,19 +209,20 @@ namespace Dressing
 		for (int32 I = 0; I < 16; ++I)
 		{
 			const FVector P = I % 2 ? B.In(-62, 62, 47, 58) : FVector((I % 4 ? -1.0f : 1.0f) * B.R.FRandRange(52.0f, 64.0f), 0, B.R.FRandRange(10.0f, 50.0f));
-			B.Try(Banana, P, B.R.FRandRange(0.9f, 1.2f));
+			B.Try(Banana, P, B.R.FRandRange(1.5f, 1.9f));   // 3.9-4.9 m
 		}
-		// bananas at the houses' back corners, 2-2.5 m: under the follow camera (~2.9 m up at its usual pitch), placed
-		// before the family's things
+		// bananas at the houses' back corners, 3.5-4.2 m (the user found 2-2.5 m too small, 2026-12-15): taller than the
+		// follow camera (~2.9 m up), so their leaves fade near it (bCameraFade); 1.4-1.8 m off the side wall, clear of the
+		// footprint with their bigger keep-out; placed before the family's things
 		for (int32 Hi = 0; Hi < UE_ARRAY_COUNT(Tune::HOUSE_SPOTS); ++Hi)
 		{
 			const HouseKit::FPlaced H = HouseKit::Place(Hi);
 			for (float Side : { -1.0f, 1.0f })
 			{
-				const FVector P(H.Centre.X + Side * (H.Half.X + B.R.FRandRange(0.9f, 1.3f)), 0, H.Centre.Z + H.Half.Y - B.R.FRandRange(0.6f, 2.4f));
+				const FVector P(H.Centre.X + Side * (H.Half.X + B.R.FRandRange(1.4f, 1.8f)), 0, H.Centre.Z + H.Half.Y - B.R.FRandRange(0.6f, 2.4f));
 				if (B.R.FRand() < 0.75f)
 				{
-					B.Try(Banana, P, B.R.FRandRange(0.77f, 0.96f));
+					B.Try(Banana, P, B.R.FRandRange(1.35f, 1.6f));
 				}
 			}
 		}

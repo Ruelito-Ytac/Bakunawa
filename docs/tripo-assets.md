@@ -28,6 +28,9 @@ and the village flavour props (section 4).
 3. Put the FBX (with its `.fbm` texture folder) in `Tripo/`, add its id and the exact file name below to `TRIPO` in
    `Tools/make_assets.py`, then `Tools/run.ps1 -MakeAssets -Only tripo`: it imports every model into
    `/Game/Bakunawa/Models/` (an `M_Tripo` instance per model) and logs its bounds in `Saved/Logs/BakunawaAssets.log`.
+   `M_Tripo` draws both sides: Tripo models are hollow shells, so one-sided a roof slope seen from below and the far
+   wall seen through a window vanish. A plant that stands taller than the follow camera where it goes (the banana)
+   goes in `TRIPO_FADE`: its instance sits on `M_TripoFoliage`, whose leaves dither out within ~2.5 m of the camera.
 4. Tell Claude which files are in. Each one is a path swap in `Source/Bakunawa/Look.h`, plus
    `Tools/run.ps1 -FabAssets` so it ships in the package. The game does **not** pick models up by name by itself.
 5. Exact size does not matter: the game scales every model to the target size below. Base at the origin, +Z up.

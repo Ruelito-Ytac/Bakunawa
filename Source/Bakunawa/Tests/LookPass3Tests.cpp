@@ -383,7 +383,7 @@ bool FBakunawaLookDenseFoliage::RunTest(const FString&)
 				const HouseKit::FPlaced H = HouseKit::Place(I);
 				bByHouse |= FMath::Max(FMath::Abs(It.PosG.X - H.Centre.X) - H.Half.X, FMath::Abs(It.PosG.Z - H.Centre.Z) - H.Half.Y) < 2.5f;
 			}
-			const bool bHouseBanana = It.Kind == Dressing::Banana && bByHouse && K.SizeM * It.Scale < 2.6f;
+			const bool bHouseBanana = It.Kind == Dressing::Banana && bByHouse && K.bCameraFade;   // fades near the camera
 			TallInside += K.SizeM * It.Scale <= 0.6f || bHouseBanana ? 0 : 1;
 			OnSpot += Dressing::IsClear(It.PosG, FMath::Max(0.3f, K.Radius * It.Scale)) ? 0 : 1;
 			Inside.Add(It.PosG);
