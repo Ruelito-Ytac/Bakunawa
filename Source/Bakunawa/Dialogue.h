@@ -49,6 +49,9 @@ namespace Dialogue
 	 *  on a screen wider than 16:9 it is the band at full height, centred, with dark strips beside it. */
 	struct FFit { FBox2D Dest = FBox2D(ForceInit); FVector2D UV0 = FVector2D::ZeroVector, UV1 = FVector2D::UnitVector; };
 	FFit FitPicture(float W, float H);
+	/** The HUD's timed words under a story page: the judge word and the pop keep counting down (else they flash, stale,
+	 *  when the page closes); the banner waits (the night's Rise banner shows after its page). Never below 0. */
+	void CountDownTimers(float& JudgeT, float& BannerT, float& PopT, float Dt, bool bPageUp);
 
 	/** A story page: the cream box along the bottom, Lola's portrait at the bottom left (cut off by the screen's
 	 *  bottom edge), the name ribbon on the box's top edge, the continue arrow inside its bottom right. TextH: the

@@ -119,7 +119,14 @@ bool FBakunawaDialogueFit::RunTest(const FString&)
 		const FVector2D Size = F.Dest.GetSize();
 		const float UvAspect = float((F.UV1.X - F.UV0.X) * Dialogue::PIC_ASPECT / (F.UV1.Y - F.UV0.Y));
 		TestTrue(Name + TEXT(": not stretched"), FMath::IsNearlyEqual(UvAspect, float(Size.X / Size.Y), 1e-3f));
-		if (W / DH <= 16.0f / 9.0f + 1e-4f)
+		// final review: the sides are never cropped past 4:3 (a half-screen 8:9 browser lost Legend 1's seventh moon)
+		TestTrue(Name + TEXT(": at least the middle 4:3 of the width"), F.UV1.X - F.UV0.X >= (4.0f / 3.0f) / Dialogue::PIC_ASPECT - 1e-4f);
+		if (W / DH < 4.0f / 3.0f - 1e-4f)
+		{
+			TestTrue(Name + TEXT(": narrower than 4:3: the full width, at the top"), F.Dest.Min.Equals(FVector2D::ZeroVector, 0.01)
+				&& FMath::IsNearlyEqual(float(Size.X), W, 0.01f));
+		}
+		else if (W / DH <= 16.0f / 9.0f + 1e-4f)
 		{
 			TestTrue(Name + TEXT(": covers the screen"), F.Dest.Min.Equals(FVector2D::ZeroVector, 0.01) && F.Dest.Max.Equals(FVector2D(W, DH), 0.01));
 		}
@@ -250,6 +257,25 @@ bool FBakunawaDialogueWrap::RunTest(const FString&)
 	TestEqual(TEXT("no word lost"), FString::Join(C, TEXT(" ")), Long);
 	TestTrue(TEXT("rough width grows with size"), Dialogue::RoughWidth(TEXT("abc"), 20.0f) > Dialogue::RoughWidth(TEXT("abc"), 10.0f));
 	TestEqual(TEXT("lines height"), Dialogue::LinesHeight(2, 10.0f, 1, 20.0f), 2 * 10.0f * Dialogue::LINE_H + 6.0f + 20.0f * Dialogue::LINE_H);
+	return true;
+}
+
+// Final review: under a story page the judge word and the pop count down (they flashed, stale, after the legend); the
+// banner waits for the page (the Rise banner shows after it).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaDialogueTimers, "Bakunawa.Dialogue.Timers", DialogueFlags)
+bool FBakunawaDialogueTimers::RunTest(const FString&)
+{
+	float Judge = 1.2f, Banner = 4.0f, Pop = 1.4f;
+	Dialogue::CountDownTimers(Judge, Banner, Pop, 2.0f, true);
+	TestEqual(TEXT("the judge word runs out under a page"), Judge, 0.0f);
+	TestEqual(TEXT("the pop runs out under a page"), Pop, 0.0f);
+	TestEqual(TEXT("the banner waits for the page"), Banner, 4.0f);
+	Judge = 1.2f;
+	Pop = 1.4f;
+	Dialogue::CountDownTimers(Judge, Banner, Pop, 0.5f, false);
+	TestTrue(TEXT("no page: all count down"), FMath::IsNearlyEqual(Judge, 0.7f, 1e-4f) && FMath::IsNearlyEqual(Banner, 3.5f, 1e-4f) && FMath::IsNearlyEqual(Pop, 0.9f, 1e-4f));
+	Dialogue::CountDownTimers(Judge, Banner, Pop, 10.0f, false);
+	TestTrue(TEXT("never below zero"), Judge == 0.0f && Banner == 0.0f && Pop == 0.0f);
 	return true;
 }
 

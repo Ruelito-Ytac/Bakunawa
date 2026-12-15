@@ -66,6 +66,16 @@ namespace Dialogue
 			F.UV1 = FVector2D(1.0f, 1.0f - BAND_V0);
 			return F;
 		}
+		if (S < 4.0f / 3.0f)
+		{
+			// narrower than 4:3 (a half-screen browser): the sides are cropped no further than 4:3; the picture spans the
+			// width at the top, dark below (the box covers the bottom anyway)
+			const float U = (4.0f / 3.0f) / PIC_ASPECT;
+			F.Dest = Box(0.0f, 0.0f, W, W * 0.75f);
+			F.UV0 = FVector2D((1.0f - U) * 0.5f, 0.0f);
+			F.UV1 = FVector2D(1.0f - (1.0f - U) * 0.5f, 1.0f);
+			return F;
+		}
 		F.Dest = Box(0.0f, 0.0f, W, H);
 		if (S >= PIC_ASPECT)
 		{
@@ -80,6 +90,16 @@ namespace Dialogue
 			F.UV1 = FVector2D(1.0f - (1.0f - U) * 0.5f, 1.0f);
 		}
 		return F;
+	}
+
+	void CountDownTimers(float& JudgeT, float& BannerT, float& PopT, float Dt, bool bPageUp)
+	{
+		JudgeT = FMath::Max(0.0f, JudgeT - Dt);
+		PopT = FMath::Max(0.0f, PopT - Dt);
+		if (!bPageUp)
+		{
+			BannerT = FMath::Max(0.0f, BannerT - Dt);
+		}
 	}
 
 	FPageLayout PageLayout(float W, float H, float TextH, bool bNarrator)

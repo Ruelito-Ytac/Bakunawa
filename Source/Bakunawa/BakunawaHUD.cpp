@@ -135,16 +135,14 @@ void ABakunawaHUD::DrawHUD()
 		DrawMenu(W, H);
 		return;
 	}
+	// under a story page the judge word and the pop run out; the banner waits (the Rise banner shows after its page)
+	Dialogue::CountDownTimers(JudgeT.T, BannerT.T, PopT.T, Dt, Shown.bPage);
 	if (Shown.bPage)
 	{
-		// a story page covers everything; the judge / banner / pop timers wait behind it (the Rise banner shows after)
+		// a story page covers everything
 		DrawPage(W, H);
 		return;
 	}
-
-	JudgeT.T = FMath::Max(0.0f, JudgeT.T - Dt);
-	BannerT.T = FMath::Max(0.0f, BannerT.T - Dt);
-	PopT.T = FMath::Max(0.0f, PopT.T - Dt);
 
 	DrawLabels();
 
@@ -604,6 +602,13 @@ void ABakunawaHUD::DrawPage(float W, float H)
 	Rect(0, 0, W, H, WithA(NIGHT, PicA));
 	const Dialogue::FFit Fit = Dialogue::FitPicture(W, H);
 	Picture(StoryTexture(Story::PicPath(Ln.Pic)), Fit.Dest, Fit.UV0, Fit.UV1, PicA);
+	if (Fit.Dest.Max.Y < H - 0.5)
+	{
+		// narrower than 4:3: the picture spans the top; its bottom edge fades into the dark below
+		constexpr float FadeH = 120.0f;
+		const float B = float(Fit.Dest.Max.Y);
+		Gradient(0, B - FadeH, W, FadeH, WithA(NIGHT, 0.0f), WithA(NIGHT, PicA), true);
+	}
 	if (Fit.Dest.Min.X > 0.5)
 	{
 		constexpr float FadeW = 120.0f;
