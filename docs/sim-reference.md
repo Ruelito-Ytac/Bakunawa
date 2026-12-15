@@ -221,3 +221,29 @@ SIM RESULT sim=wakeall THE MOON IS SAVED! time=1:57 max_eaten=0.34 max_awake=18 
 SIM RESULT sim=wakeall THE MOON IS SAVED! time=1:58 max_eaten=0.35 max_awake=18 calls=1 style=guide waketarget=12 dbg={ "grabbed": 6, "sea": 6, "scared": 0, "doused": 13, "slams": 16, "roars": 8, "tongues": 9 } share={ "player": 5, "friends": 54, "villagers": 41, "bell": 54, "player_at_bell": 0 } life={ "injured": 9, "healed_player": 7, "healed_friends": 2, "self": 0, "dodged": 12, "caught": 9, "max_hurt": 9.2, "drift": 4.2 }
 SIM RESULT sim=wakeall THE MOON IS SAVED! time=2:15 max_eaten=0.75 max_awake=14 calls=1 style=guide waketarget=12 dbg={ "grabbed": 13, "sea": 13, "scared": 0, "doused": 16, "slams": 20, "roars": 9, "tongues": 11 } share={ "player": 4, "friends": 60, "villagers": 36, "bell": 60, "player_at_bell": 0 } life={ "injured": 9, "healed_player": 5, "healed_friends": 3, "self": 1, "dodged": 20, "caught": 9, "max_hurt": 25.0, "drift": 4.1 }
 ```
+
+### Final-review fix pass (2026-12-16)
+
+The final review found friends were almost never hurt (18 of 292 grill nights): bots escaped every red circle. Friends now
+react to a slam after `SlamReact` (0.7-1.35 s, set in SpawnKids); other hazards keep `React`. Other fixes: a shown guide
+whose target is gone gives way at once (no marker at the origin), moon urgency latches for the night, a tongue's throw ends
+an injury, injured bots do no pulls or torches, the bottom prompt is empty at night unless it helps (heal / door / torch /
+swimmer), Lola's "the village is awake" line only when it is.
+
+| round | friend slam reaction | style | saved | time | eaten | friend hurt (nights) |
+|---|---|---|---|---|---|---|
+| fix | 0.55-1.25 s | good | 5/5 | 1:39-1:53 | 0.23 | 1 of 5 |
+| fix | 0.55-1.25 s | wakeall | 5/5 | 1:44-2:06 | 0.39 | 1 of 5 |
+| fix | 0.55-1.25 s | ok | 4/5 | 2:10-3:24 | 0.79 | 0 of 5 |
+| fix | 0.55-1.25 s | none | 0/5 | 1:21-1:38 | 1.00 | 3 of 5 |
+| fix2 | 0.8-1.5 s | good | 5/5 | 1:42-2:09 | 0.35 | 3 of 5 |
+| fix2 | 0.8-1.5 s | wakeall | 5/5 | 1:51-2:09 | 0.48 | 3 of 5 |
+| fix3 | 0.8-1.5 s | ok | 0/4 | 2:03-3:29 | 1.00 | - |
+| fix4 (kept) | 0.7-1.35 s | good | 5/6 | 1:50-2:14 | 0.40 | 1 of 6 |
+| fix4 (kept) | 0.7-1.35 s | ok | 2/6 | 1:53-2:39 | 0.78 | 4 of 6 |
+
+The one lost `good` night in fix4 had no friend hurt: the player helped 7 villagers up, was at the bell 39 % of the time,
+and the CALL never came (calls=0): the same kind of loss as rounds r4/r5. Checks: `-hurtfriend=40 -flinghurt` (a hurt friend
+thrown in the sea: `hurt_in_sea=0`, was 1 before the fix), `-hurtatcall` (a friend hurt as THE CALL starts: need 2 of 3
+active, the moon saved).
+

@@ -73,6 +73,8 @@ bool FBakunawaGuideTextsTest::RunTest(const FString&)
 {
 	using Guide::EGuide;
 	Guide::FGuideIn In = Base();
+	In.bInjured = true;        // the targets are there (gone ones get no marker: Guide.GoneTarget)
+	In.bFrozenTorch = true;
 	In.InjuredName = TEXT("Ana");
 	In.InjuredG = FVector(3, 0, 6);
 	In.InjuredDist = 2.0f;
@@ -157,6 +159,44 @@ bool FBakunawaGuideMoonUrgencyTest::RunTest(const FString&)
 	In.InjuredDist = 3.0f;
 	TestTrue(TEXT("someone hurt close by still comes first"), Guide::Pick(In) == EGuide::Heal);
 	TestTrue(TEXT("the threshold is mid-night"), Tune::GUIDE_BELL_EATEN > 0.3f && Tune::GUIDE_BELL_EATEN < 0.7f);
+	// latched (final review): at the bell the lead pushes the moon back under the threshold; that must not send you
+	// back to the doors (it flapped bell / door every 1.5 s)
+	In.bInjured = false;
+	In.Eaten = Tune::GUIDE_BELL_EATEN - 0.1f;
+	In.bBellFirst = true;
+	TestTrue(TEXT("latched: the moon back under it still says the bell"), Guide::Pick(In) == EGuide::GoBell);
+	In.bBellFirst = false;
+	TestTrue(TEXT("not latched: waking"), Guide::Pick(In) == EGuide::Wake);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaGuideGoneTargetTest, "Bakunawa.Guide.GoneTarget", GuideTestFlags)
+bool FBakunawaGuideGoneTargetTest::RunTest(const FString&)
+{
+	// the shown target is gone (a friend healed them, relit the torch, the last door woke): switch at once, and never
+	// point a marker at the world's origin (final review: a "Kapitbahay ... CLICK!" diamond on the beach centre)
+	using Guide::EGuide;
+	Guide::FGuideIn In = Base();
+	In.bInjured = true;
+	In.InjuredDist = 5.0f;
+	In.InjuredG = FVector(12, 0, 6);
+	Guide::FHold H;
+	TestTrue(TEXT("shows Heal"), Guide::Hold(H, Guide::Pick(In), In, 10.0) == EGuide::Heal);
+	In.bInjured = true;
+	In.InjuredDist = 9.0f;
+	TestTrue(TEXT("while they are there, it holds"), Guide::Hold(H, Guide::Pick(In), In, 10.1) == EGuide::Heal);
+	In.bInjured = false;
+	In.InjuredDist = 0.0f;
+	In.InjuredG = FVector::ZeroVector;
+	TestTrue(TEXT("helped up: switches at once"), Guide::Hold(H, Guide::Pick(In), In, 10.2) == EGuide::Wake);
+	const Guide::FGuideOut Gone = Guide::Describe(EGuide::Heal, In);
+	TestFalse(TEXT("a gone person: no marker"), Gone.bMarker);
+	TestFalse(TEXT("a gone person: not in reach"), Gone.bReach);
+	TestFalse(TEXT("a relit torch: no marker"), Guide::Describe(EGuide::Torch, Base()).bMarker);
+	Guide::FGuideIn AllUp = Base();
+	AllUp.bWakeDoor = false;
+	TestFalse(TEXT("no door left: no wake marker"), Guide::Describe(EGuide::Wake, AllUp).bMarker);
+	TestTrue(TEXT("a door there: its marker"), Guide::Describe(EGuide::Wake, Base()).bMarker);
 	return true;
 }
 

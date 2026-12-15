@@ -370,11 +370,20 @@ private:
 	void UpdateInjuries(float Dt);
 	/** Positions of hurt people a kid could heal (not the kid itself). */
 	TArray<FVector> InjuredFor(const AKid* Kid) const;
+	/** The injury of the nearest hurt person within HEAL_R of P (not Except), or null (the day: always null). */
+	const Village::FInjury* InjuryNear(const FVector& P, const AKid* Except) const;
 	TArray<int32> KidHurtLabels;   // one world label per kid (Labels index)
 	// night guidance (2026-12-15): wake houses until WakeTarget are awake, then the bell; heal / torch when it matters
 	int32 WakeTarget = 6;          // Tune::WAKE_TARGET; the sims' -waketarget=N and styles override it
 	FString PlayerStyle = TEXT("guide");   // the auto-player: guide (follow the guidance) or none
 	Guide::FHold GuideHold;
+	bool bBellFirst = false;       // the moon passed GUIDE_BELL_EATEN this night: the guidance stays bell-first
+	// night-village checks (-hurtfriend=T, -flinghurt, -hurtatcall): CHECK lines in the log
+	double HurtFriendAt = -1.0;
+	bool bFlingHurt = false;
+	bool bHurtAtCall = false;
+	double CheckAt = -1.0;
+	AKid* CheckKid = nullptr;
 	Guide::FGuideOut GuideNow;     // what the guidance says now (fed to the HUD; the auto-player follows it)
 	int32 GuideHouse = -1, GuideTorch = -1, GuideVillager = -1;   // the guide's targets
 	AKid* GuideKid = nullptr;
@@ -490,6 +499,9 @@ public:
 		bool bBell = false;
 		bool bWarmup = false;
 		bool bAnyAsleep = false;
+		bool bHeal = false;          // beside someone hurt (night): a good beat helps them up
+		int32 HealPips = 0;
+		bool bGuided = false;        // the night tracker carries the objective: no generic "find houses" line
 	};
 	static FString PromptText(const FPromptIn& In);
 private:

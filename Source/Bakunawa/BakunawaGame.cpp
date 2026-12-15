@@ -1220,6 +1220,19 @@ void ABakunawaGame::RunState(float Dt)
 
 void ABakunawaGame::StartCall()
 {
+	if (bHurtAtCall)
+	{
+		for (AKid* K : Kids)
+		{
+			if (K != Player && K->SwimT < 0.0f && !K->Hurt.bOn)
+			{
+				Village::Hurt(K->Hurt);
+				UE_LOG(LogBakunawa, Display, TEXT("CHECK hurt %s as THE CALL starts: need %d of %d active"), *K->KidName,
+					FMath::Min(Tune::CALL_NEED_KIDS, ActiveKids()), ActiveKids());
+				break;
+			}
+		}
+	}
 	State = EMatchState::Call;
 	StateT = 0.0;
 	Stats.Calls += 1;
@@ -1423,6 +1436,12 @@ FString ABakunawaGame::PlayerPrompt() const
 	}
 	In.bBell = AtBell(Player);
 	In.bWarmup = State == EMatchState::Warmup;
+	if (const Village::FInjury* Hi = InjuryNear(Player->GPos(), Player))
+	{
+		In.bHeal = true;
+		In.HealPips = Hi->Pips;
+	}
+	In.bGuided = Mode != EPlayMode::Day && (State == EMatchState::Rise || State == EMatchState::Bite);
 	for (const FHouse& Hh : Houses)
 	{
 		if (Hh.State != EHouseState::Awake)
@@ -1452,6 +1471,10 @@ FString ABakunawaGame::PromptText(const FPromptIn& In)
 	{
 		return TEXT("CLICK: relight the torch");
 	}
+	if (In.bHeal)
+	{
+		return FString::Printf(TEXT("Bang ON the beat to help them up  (%d/%d)"), In.HealPips, Tune::HEAL_HITS);
+	}
 	if (In.bDoor)
 	{
 		return FString::Printf(TEXT("Bang ON the beat to wake this house  (%d/%d)"), In.Progress, In.Need);
@@ -1469,6 +1492,10 @@ FString ABakunawaGame::PromptText(const FPromptIn& In)
 	{
 		return TEXT("Get ready! Wake the houses with Zzz once the Bakunawa rises · the BELL rings now");
 	}
+	if (In.bGuided)
+	{
+		return FString();   // the night tracker's objective says what to do (it said "find houses" under "go to the bell")
+	}
 	if (In.bAnyAsleep)
 	{
 		return TEXT("Find houses with Zzz · bang your pot on the beat at the door");
@@ -1480,6 +1507,32 @@ FString ABakunawaGame::PromptText(const FPromptIn& In)
 
 void ABakunawaGame::Automation()
 {
+	if (HurtFriendAt >= 0.0 && Clock >= HurtFriendAt)
+	{
+		HurtFriendAt = -1.0;
+		for (AKid* K : Kids)
+		{
+			if (K != Player && K->SwimT < 0.0f)
+			{
+				CheckKid = K;
+				Village::Hurt(K->Hurt);
+				Stats.Injured += 1;
+				UE_LOG(LogBakunawa, Display, TEXT("CHECK hurt %s at %.1f"), *K->KidName, Clock);
+				if (bFlingHurt)
+				{
+					Grab(K);   // what a tongue does
+					CheckAt = Clock + 0.5;
+				}
+				break;
+			}
+		}
+	}
+	if (CheckAt >= 0.0 && Clock >= CheckAt && CheckKid)
+	{
+		CheckAt = -1.0;
+		UE_LOG(LogBakunawa, Display, TEXT("CHECK %s thrown: swimming=%d hurt_in_sea=%d"), *CheckKid->KidName,
+			CheckKid->SwimT >= 0.0f ? 1 : 0, CheckKid->Hurt.bOn ? 1 : 0);
+	}
 	if (SwimAt >= 0.0 && Clock >= SwimAt && Player)
 	{
 		SwimAt = -1.0;

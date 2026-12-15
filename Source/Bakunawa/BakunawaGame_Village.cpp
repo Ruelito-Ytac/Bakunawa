@@ -56,6 +56,35 @@ TArray<FVector> ABakunawaGame::InjuredFor(const AKid* Kid) const
 	return Out;
 }
 
+const Village::FInjury* ABakunawaGame::InjuryNear(const FVector& P, const AKid* Except) const
+{
+	if (Mode == EPlayMode::Day)
+	{
+		return nullptr;
+	}
+	const Village::FInjury* Best = nullptr;
+	float Bd = Tune::HEAL_R;
+	for (const FVillager& V : Villagers)
+	{
+		const float D = FlatDist(V.Pos, P);
+		if (V.State == EVillagerState::Injured && D <= Bd)
+		{
+			Bd = D;
+			Best = &V.Hurt;
+		}
+	}
+	for (const AKid* K : Kids)
+	{
+		const float D = FlatDist(K->GPos(), P);
+		if (K != Except && K->Hurt.bOn && D <= Bd)
+		{
+			Bd = D;
+			Best = &K->Hurt;
+		}
+	}
+	return Best;
+}
+
 void ABakunawaGame::HurtVillager(FVillager& V)
 {
 	if (V.Spot >= 0)
@@ -254,6 +283,9 @@ void ABakunawaGame::UpdateGuide()
 	In.Target = WakeTarget;
 	// the grill's wakeall player wakes every house whatever the moon does (a strategy, not Lola's advice)
 	In.Eaten = Sim == TEXT("wakeall") ? 0.0f : Eaten;
+	// latched: once the moon passed GUIDE_BELL_EATEN it stays bell-first (the lead pushes it back under: it flapped)
+	bBellFirst |= In.bBite && In.Eaten >= Tune::GUIDE_BELL_EATEN;
+	In.bBellFirst = bBellFirst;
 	In.PlayerG = Pg;
 	In.bAtBell = AtBell(Player);
 	// the nearest sleeping door
@@ -325,11 +357,11 @@ void ABakunawaGame::UpdateGuide()
 	In.TorchDist = In.bFrozenTorch ? Bd : 0.0f;
 	In.TorchG = In.bFrozenTorch ? Torches[GuideTorch].Pos : FVector::ZeroVector;
 
-	const Guide::EGuide Shown = Guide::Hold(GuideHold, Guide::Pick(In), Clock);
+	const Guide::EGuide Shown = Guide::Hold(GuideHold, Guide::Pick(In), In, Clock);
 	GuideNow = Guide::Describe(Shown, In);
-	if (Shown == Guide::EGuide::GoBell)
+	if (Shown == Guide::EGuide::GoBell && In.Awake >= FMath::Min(In.Target, In.Houses))
 	{
-		NightTip(ETip::GoBell);
+		NightTip(ETip::GoBell);   // "the village is awake": only when it is (not when the moon sent you early)
 	}
 	if (ABakunawaHUD* H = Hud())
 	{

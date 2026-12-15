@@ -142,9 +142,9 @@ void ABakunawaGame::BotQuickActions(float Dt)
 		{
 			continue;   // the day's pulls and torches are the player's tasks
 		}
-		if (K->SwimT >= 0.0f || K->KnockT > 0.0f)
+		if (K->SwimT >= 0.0f || K->KnockT > 0.0f || K->Hurt.bOn)
 		{
-			continue;
+			continue;   // down hurt: no pulls, no torches until someone helps them up
 		}
 		float& Cd = ActCd.FindOrAdd(K);
 		Cd -= Dt;
@@ -175,7 +175,7 @@ TOptional<FVector> ABakunawaGame::EscapePoint(const AKid* Kid) const
 		{
 			continue;
 		}
-		if (H.Kind == EHazardKind::Slam && H.T < Tune::SLAM_TELE)
+		if (H.Kind == EHazardKind::Slam && H.T < Tune::SLAM_TELE && H.T >= Kid->SlamReact)
 		{
 			const FVector V(P.X - H.C.X, 0, P.Z - H.C.Z);
 			if (V.Size() < Tune::SLAM_R + 0.8)

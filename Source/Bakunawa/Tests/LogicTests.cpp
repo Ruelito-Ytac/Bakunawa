@@ -181,6 +181,29 @@ bool FBakunawaPromptTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaPromptNightTest, "Bakunawa.Logic.PromptNight", BakunawaTestFlags)
+bool FBakunawaPromptNightTest::RunTest(const FString&)
+{
+	// the night village (final review): the bottom line never contradicts the tracker's objective, and says how to heal
+	ABakunawaGame::FPromptIn In;
+	In.bAnyAsleep = true;
+	TestTrue(TEXT("unguided (the day): find houses"), ABakunawaGame::PromptText(In).Contains(TEXT("Find houses")));
+	In.bGuided = true;
+	TestTrue(TEXT("guided night, nothing here: no line (the tracker says what to do)"), ABakunawaGame::PromptText(In).IsEmpty());
+	In.bHeal = true;
+	In.HealPips = 1;
+	const FString Heal = ABakunawaGame::PromptText(In);
+	TestTrue(TEXT("beside someone hurt: help them up"), Heal.Contains(TEXT("help them up")));
+	TestTrue(TEXT("with the beats so far"), Heal.Contains(FString::Printf(TEXT("(1/%d)"), Tune::HEAL_HITS)));
+	In.bDoor = true;
+	In.Progress = 2;
+	In.Need = 6;
+	TestTrue(TEXT("hurt beside a door: the heal first (a hit does both)"), ABakunawaGame::PromptText(In).Contains(TEXT("help them up")));
+	In.bSwimming = true;
+	TestTrue(TEXT("in the sea: the swim line first"), ABakunawaGame::PromptText(In).Contains(TEXT("water")));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaGeoTest, "Bakunawa.Logic.Geo", BakunawaTestFlags)
 bool FBakunawaGeoTest::RunTest(const FString&)
 {

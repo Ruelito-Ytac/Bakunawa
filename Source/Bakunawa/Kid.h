@@ -52,6 +52,7 @@ public:
 	float TimingSd = 0.07f;
 	FVector Slot = FVector::ZeroVector;   // idle spot offset on the shore
 	float React = 0.35f;                  // seconds before a bot notices a hazard
+	float SlamReact = 0.35f;              // ...and a red circle (friends: slower, so a slam sometimes catches one)
 	TArray<double> Planned;               // scheduled bot hit times
 
 	float SwimT = -1.0f;

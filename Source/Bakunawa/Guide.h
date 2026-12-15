@@ -18,6 +18,7 @@ namespace Guide
 		int32 Houses = 0;                 // houses in the village
 		int32 Target = 0;                 // houses to wake before the bell
 		float Eaten = 0.0f;               // how much of the moon is gone: from GUIDE_BELL_EATEN on, the bell before waking
+		bool bBellFirst = false;          // the game's latch: the moon passed GUIDE_BELL_EATEN this night (stays bell-first)
 		bool bInjured = false;            // the nearest injured person
 		float InjuredDist = 0.0f;
 		FVector InjuredG = FVector::ZeroVector;
@@ -58,4 +59,11 @@ namespace Guide
 	/** The guide to show: a new one replaces the shown one only after GUIDE_HOLD seconds, so it never flickers;
 	 *  the CALL and None (and anything after them) switch at once. */
 	EGuide Hold(FHold& H, EGuide Want, double Now);
+
+	/** The same, but a shown guide whose target is gone (the person is up, the torch lit, no door asleep) gives way at
+	 *  once. */
+	EGuide Hold(FHold& H, EGuide Want, const FGuideIn& In, double Now);
+
+	/** Whether G's target is there now (Heal: someone hurt; Torch: a torch to relight; Wake: a door asleep). */
+	bool Valid(EGuide G, const FGuideIn& In);
 }

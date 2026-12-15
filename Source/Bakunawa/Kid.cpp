@@ -198,6 +198,7 @@ void AKid::FlingTo(const FVector& P)
 	M->SetMovementMode(MOVE_Flying);
 	KnockT = 0.0f;
 	SwimT = 0.0f;
+	Hurt = Village::FInjury();   // the sea ends an injury, a tongue's throw too (final review: hurt while swimming)
 	Planned.Empty();
 	Game->SplashAt(GPos());
 }

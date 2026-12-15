@@ -21,7 +21,8 @@ namespace Guide
 			return EGuide::Torch;
 		}
 		// waking stops when the target is reached, or when half the moon is gone (the bell then, whatever is awake)
-		if (In.bWakeDoor && In.Awake < FMath::Min(In.Target, In.Houses) && In.Eaten < Tune::GUIDE_BELL_EATEN)
+		const bool bBellFirst = In.bBellFirst || In.Eaten >= Tune::GUIDE_BELL_EATEN;
+		if (In.bWakeDoor && In.Awake < FMath::Min(In.Target, In.Houses) && !bBellFirst)
 		{
 			return EGuide::Wake;
 		}
@@ -71,7 +72,34 @@ namespace Guide
 		default:
 			break;
 		}
+		if (!Valid(G, In))
+		{
+			O.bMarker = false;   // never a marker at a gone target's zero position
+			O.bReach = false;
+		}
 		return O;
+	}
+
+	bool Valid(EGuide G, const FGuideIn& In)
+	{
+		switch (G)
+		{
+		case EGuide::Heal: return In.bInjured;
+		case EGuide::Torch: return In.bFrozenTorch;
+		case EGuide::Wake: return In.bWakeDoor;
+		default: return true;
+		}
+	}
+
+	EGuide Hold(FHold& H, EGuide Want, const FGuideIn& In, double Now)
+	{
+		if (Want != H.Shown && !Valid(H.Shown, In))
+		{
+			H.Shown = Want;
+			H.Since = Now;
+			return Want;
+		}
+		return Hold(H, Want, Now);
 	}
 
 	EGuide Hold(FHold& H, EGuide Want, double Now)

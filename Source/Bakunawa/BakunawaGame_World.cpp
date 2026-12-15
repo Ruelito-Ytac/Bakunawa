@@ -80,6 +80,11 @@ void ABakunawaGame::ParseArgs()
 	bCamFollow = FParse::Param(Cmd, TEXT("camfollow"));
 	FParse::Value(Cmd, TEXT("swimat="), SwimAt);
 	bFxGallery = FParse::Param(Cmd, TEXT("fxgallery"));
+	// night-village checks: hurt a friend at T (-hurtfriend=T), then throw them in the sea (-flinghurt); hurt one as
+	// THE CALL starts (-hurtatcall)
+	FParse::Value(Cmd, TEXT("hurtfriend="), HurtFriendAt);
+	bFlingHurt = FParse::Param(Cmd, TEXT("flinghurt"));
+	bHurtAtCall = FParse::Param(Cmd, TEXT("hurtatcall"));
 	bAnimGallery = FParse::Param(Cmd, TEXT("animgallery"));
 	FParse::Value(Cmd, TEXT("meshgallery="), MeshGallery, false);   // false: keep the commas
 	FString Tod;
@@ -948,6 +953,9 @@ void ABakunawaGame::SpawnKids()
 		B->Setup(this, false, Bots[I].Name, Bots[I].Color);
 		B->Slot = FVector(Bots[I].SlotX, 0, 0);
 		B->React = FMath::FRandRange(0.3f, 0.7f);
+		// a red circle: a friend reacts in 0.7-1.35 s, so a slam sometimes catches one (final review: friends were
+		// almost never hurt, 18 of 292 grill nights; 0.55-1.25 s: 2 of 15 nights; 0.8-1.5 s: the ok style lost 0/4)
+		B->SlamReact = FMath::FRandRange(0.7f, 1.35f);
 		B->SwimLimit = Tune::SWIM_AUTO;
 		B->SetGPos(FVector(-4.0 + I * 4.0, 0.2, 6.0));
 		Kids.Add(B);
