@@ -193,9 +193,12 @@ body:has(#cover:not([hidden]):not(.lifting):not(.click)) canvas{visibility:hidde
 #steps li.warn::before{background:var(--paint);border-color:var(--paint)}
 #steps li.pending{color:#9aa3b5}
 #steps .detail{color:#b9c2d3;font-variant-numeric:tabular-nums}
-/* Bakunawa: the engine's template with this one change - no start-up step list on the cover (the user asked, 2026-12-15);
+/* Bakunawa: the engine's template with two changes - no start-up step list on the cover (the user asked, 2026-12-15);
    the loading bar and its line under the title stay */
 #steps{display:none!important}
+/* Bakunawa: the key hint and the browser note sit at the bottom left, the toast above the hint - the game's objective line
+   and its match HUD fill the top left (the user could not read them, 2026-12-15) */
+#corner{top:auto!important;bottom:calc(16px + env(safe-area-inset-bottom,0px));flex-direction:column-reverse}
 @keyframes spin{to{transform:translateY(1px) rotate(360deg)}}
 #loader{width:min(66cqh,74cqw,calc(100cqw - 32px));margin:min(3cqh,3.2cqw) auto 0}
 .bar{height:clamp(8px,1.8cqh,20px);background:#000a;border:2px solid #000;border-radius:99px;overflow:hidden}
