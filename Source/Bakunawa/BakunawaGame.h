@@ -170,7 +170,7 @@ public:
 	FBeatClock Beat;
 
 	// ---- called by kids / the controller
-	/** The one button: pull a friend out, relight a torch, or bang your pot. */
+	/** The one button: pull a friend out, relight a torch, or bang your pot (only at a rhythm spot: SpotOf). */
 	void KidAction(AKid* Kid, double T);
 	/** Time of the player's press (seconds on Clock) from a real-time timestamp. */
 	double PlayerHitTime(double PressSeconds) const;

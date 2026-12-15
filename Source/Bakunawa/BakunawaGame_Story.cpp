@@ -206,7 +206,8 @@ void ABakunawaGame::PlanStory()
 		{
 		case EStep::FindLola: case EStep::TakePot: Pos = Story::LolaAt(S) + FVector(1.4, 0, -0.6); break;
 		case EStep::PullBangka: Pos = BangkaG() + FVector(0.8, 0, Story::BANGKA_HALF_W + 0.55f); break;   // past the outrigger
-		case EStep::DrumAlong: case EStep::Sabay: Pos = FVector(0.0, 0, 7.0); break;
+		case EStep::DrumAlong: Pos = FVector(0.0, 0, 7.0); break;
+		case EStep::Bell: Pos = Tune::BELL_POS + FVector(0.0, 0, 1.6); break;   // in the bell's reach, village side
 		case EStep::Wake: if (Houses.IsValidIndex(WakeHouse)) Pos = Houses[WakeHouse].Door; break;
 		case EStep::Torch: if (Torches.IsValidIndex(DayTorch)) Pos = Torches[DayTorch].Pos + FVector(0, 0, 1.0); break;
 		case EStep::PullCaloy: Pos = FVector(Story::CALOY_SEA.X, 0, Shore::LipEdge(Story::CALOY_SEA.X) + 0.4f); break;
@@ -359,6 +360,7 @@ void ABakunawaGame::DayHud()
 	{
 	case EStep::FindLola: case EStep::TakePot: H->MarkerG = Story::LolaAt(S); H->MarkerLabel = TEXT("Lola"); break;
 	case EStep::PullBangka: H->MarkerG = BangkaG(); H->MarkerLabel = TEXT("Bangka"); break;
+	case EStep::Bell: H->MarkerG = Tune::BELL_POS; H->MarkerLabel = TEXT("Kampana"); break;
 	case EStep::Wake:
 		H->bMarker = Houses.IsValidIndex(WakeHouse);
 		H->MarkerG = H->bMarker ? Houses[WakeHouse].Door : FVector::ZeroVector;
@@ -398,6 +400,10 @@ void ABakunawaGame::DayHud()
 	else if (S == EStep::Wake && Houses.IsValidIndex(WakeHouse) && HouseNear(Player->GPos()) == &Houses[WakeHouse])
 	{
 		Prompt = FString::Printf(TEXT("Pumalo sa kumpas · Bang ON the beat  (%d/%d)"), int32(Houses[WakeHouse].Progress), int32(Houses[WakeHouse].Need));
+	}
+	else if (S == EStep::Bell && AtBell(Player))
+	{
+		Prompt = FString::Printf(TEXT("Patunugin sa kumpas · Ring ON the beat  (%d/%d)"), DayIn.BellHits, Story::BELL_HITS_NEEDED);
 	}
 	H->Prompt = Prompt;
 }

@@ -45,7 +45,7 @@ void ABakunawaGame::TickFx()
 
 void ABakunawaGame::PreloadFx()
 {
-	// loading a system on its first SABAY stalls a frame: load them with the village
+	// loading a system on its first use stalls a frame: load them with the village
 	for (const TCHAR* P : { Look::FxShockwave, Look::FxLevelUp })
 	{
 		Look::Get<UNiagaraSystem>(P);

@@ -34,9 +34,9 @@ namespace
 	const FLine DRUM_ALONG[] = {
 		{ TEXT("Pukpukin ang kaldero kasabay ng tambol."), TEXT("Bang your pot with the drum."), 3.5f },
 		{ TEXT("Huwag magmadali. Pakinggan si Lolo."), TEXT("Don't rush. Listen to Lolo."), 3.0f } };
-	const FLine SABAY[] = {
-		{ TEXT("Mag-isa, maliit ang ingay. Sabay-sabay, kulog!"), TEXT("Alone, the noise is small. Together, it's thunder!"), 4.0f },
-		{ TEXT("Sumabay kina Ana at Ben. SABAY!"), TEXT("Hit together with Ana and Ben. SABAY!"), 3.5f } };
+	const FLine BELL[] = {
+		{ TEXT("Ang kampana ang pinakamalakas. Naririnig ito ng buong baryo."), TEXT("The bell is the loudest. The whole village hears it."), 4.0f },
+		{ TEXT("Patunugin mo sa kumpas. Ginigising nito ang mga bahay sa paligid."), TEXT("Ring it on the beat. It wakes the houses around it."), 4.0f } };
 	const FLine WAKE[] = {
 		{ TEXT("Tulog pa ang mga kapitbahay. Siesta!"), TEXT("The neighbours are still asleep. Siesta!"), 3.5f },
 		{ TEXT("Pumalo sa pinto nila, sa kumpas, para magising sila."), TEXT("Bang at their door, on the beat, to wake them."), 4.0f } };
@@ -77,7 +77,7 @@ bool FStory::Tick(float Dt, const FStoryIn& In)
 	case EStep::PullBangka: bDone = In.Pulls >= Story::PULLS_NEEDED; break;
 	case EStep::Legend: bDone = In.bSkip || StepT >= Story::LEGEND_SECS; break;
 	case EStep::DrumAlong: bDone = In.GoodHits >= Story::HITS_NEEDED; break;
-	case EStep::Sabay: bDone = In.SabayWithYou >= Story::SABAY_NEEDED; break;
+	case EStep::Bell: bDone = In.BellHits >= Story::BELL_HITS_NEEDED; break;
 	case EStep::Wake: bDone = In.bWoke; break;
 	case EStep::Torch: bDone = In.bRelit; break;
 	case EStep::PullCaloy: bDone = In.bPulled; break;
@@ -106,7 +106,7 @@ namespace Story
 		case EStep::AfternoonCard: return AFTERNOON_CARD;
 		case EStep::TakePot: return TAKE_POT;
 		case EStep::DrumAlong: return DRUM_ALONG;
-		case EStep::Sabay: return SABAY;
+		case EStep::Bell: return BELL;
 		case EStep::Wake: return WAKE;
 		case EStep::Torch: return TORCH;
 		case EStep::PullCaloy: return PULL_CALOY;
@@ -124,7 +124,7 @@ namespace Story
 		case EStep::PullBangka: return TEXT("Hilahin ang bangka sa kumpas (J / click) · Pull the boat on the beat (J / click)");
 		case EStep::TakePot: return TEXT("Puntahan si Lola sa tambol · Go to Lola at the drum");
 		case EStep::DrumAlong: return TEXT("Pumalo sa kumpas: 4 na tama · Hit on the beat: 4 good hits");
-		case EStep::Sabay: return TEXT("Sumabay kina Ana at Ben: 2 SABAY · Hit with Ana and Ben: 2 SABAY");
+		case EStep::Bell: return TEXT("Patunugin ang kampana sa kumpas: 4 na tama · Ring the bell on the beat: 4 good hits");
 		case EStep::Wake: return TEXT("Gisingin ang bahay na may marka · Wake the marked house");
 		case EStep::Torch: return TEXT("Sindihan ang sulo · Relight the torch");
 		case EStep::PullCaloy: return TEXT("Hilahin si Caloy mula sa dagat · Pull Caloy out of the sea");

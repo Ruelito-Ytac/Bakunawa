@@ -105,7 +105,7 @@ void ABakunawaGame::BeginPlay()
 		BeginDay();
 		return;
 	}
-	Banner(TEXT("WASD move · Mouse look · Space jump · CLICK / J = bang your pot ON THE DRUM BEAT"), WHITE, 6.0f);
+	Banner(TEXT("WASD move · Mouse look · Space jump · at a door or the bell: CLICK / J ON THE DRUM BEAT"), WHITE, 6.0f);
 }
 
 void ABakunawaGame::EndPlay(const EEndPlayReason::Type Reason)
@@ -329,6 +329,7 @@ void ABakunawaGame::KidHit(AKid* Kid, double T)
 	if (Mode == EPlayMode::Day && Kid == Player)
 	{
 		DayIn.GoodHits += 1;
+		DayIn.BellHits += bAtBell ? 1 : 0;
 	}
 	TArray<FPendingHit>& Hits = Pending.FindOrAdd(N);
 	for (const FPendingHit& Ph : Hits)
@@ -651,11 +652,11 @@ bool ABakunawaGame::BotsShouldHit(AKid* Kid) const
 	}
 	if (Mode == EPlayMode::Day)
 	{
-		// Ana and Ben drum along with you in the afternoon lessons; nobody else bangs in the day
-		const bool bLesson = Day.Step == EStep::DrumAlong || Day.Step == EStep::Sabay;
+		// Ana and Ben drum along with you in the drum lesson; nobody else bangs in the day
+		const bool bLesson = Day.Step == EStep::DrumAlong;
 		if (Kid == Player)   // the story sim: hit where the step needs it
 		{
-			return bLesson || (Day.Step == EStep::PullBangka && FlatDist(Kid->GPos(), BangkaG()) <= Story::PULL_R)
+			return bLesson || (Day.Step == EStep::Bell && AtBell(Kid)) || (Day.Step == EStep::PullBangka && FlatDist(Kid->GPos(), BangkaG()) <= Story::PULL_R)
 				|| (Day.Step == EStep::Wake && Houses.IsValidIndex(WakeHouse) && FlatDist(Kid->GPos(), Houses[WakeHouse].Door) < Tune::WAKE_R);
 		}
 		return bLesson && (Kids.IndexOfByKey(Kid) == 1 || Kids.IndexOfByKey(Kid) == 2);
@@ -1183,7 +1184,7 @@ FString ABakunawaGame::PlayerPrompt() const
 			return TEXT("Find houses with Zzz · bang your pot on the beat at the door");
 		}
 	}
-	return TEXT("Everyone is awake! Bang with the village · keep the torches lit");
+	return TEXT("Everyone is awake! Ring the bell with the village · keep the torches lit");
 }
 
 // ------------------------------------------------------------------ debug automation

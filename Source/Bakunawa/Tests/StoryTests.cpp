@@ -145,7 +145,7 @@ bool FBakunawaStoryDirector::RunTest(const FString&)
 	{
 		FStoryIn I;
 		I.PlayerG = Story::LolaAt(S) + FVector(1.0, 0.0, 1.0);
-		I.Pulls = I.GoodHits = I.SabayWithYou = 99;
+		I.Pulls = I.GoodHits = I.BellHits = 99;
 		I.bWoke = I.bRelit = I.bPulled = I.bSkip = true;
 		return I;
 	};
@@ -170,7 +170,7 @@ bool FBakunawaStoryDirector::RunTest(const FString&)
 		case EStep::FindLola: case EStep::TakePot: Short.PlayerG = Story::LolaAt(S) + FVector(3.4, 0.0, 0.0); break;
 		case EStep::PullBangka: Short.Pulls = Story::PULLS_NEEDED - 1; break;
 		case EStep::DrumAlong: Short.GoodHits = Story::HITS_NEEDED - 1; break;
-		case EStep::Sabay: Short.SabayWithYou = Story::SABAY_NEEDED - 1; break;
+		case EStep::Bell: Short.BellHits = Story::BELL_HITS_NEEDED - 1; break;
 		case EStep::Wake: Short.bWoke = false; break;
 		case EStep::Torch: Short.bRelit = false; break;
 		case EStep::PullCaloy: Short.bPulled = false; break;
@@ -250,7 +250,7 @@ bool FBakunawaStoryLines::RunTest(const FString&)
 			CheckLine(Ls[J], FString::Printf(TEXT("%s line %d"), *Name, J));
 		}
 		const bool bTask = S == EStep::FindLola || S == EStep::PullBangka || S == EStep::TakePot || S == EStep::DrumAlong
-			|| S == EStep::Sabay || S == EStep::Wake || S == EStep::Torch || S == EStep::PullCaloy;
+			|| S == EStep::Bell || S == EStep::Wake || S == EStep::Torch || S == EStep::PullCaloy;
 		const FString Obj = Story::Objective(S);
 		TestEqual(Name + TEXT(" objective only for tasks"), !Obj.IsEmpty(), bTask);
 		if (bTask)
@@ -292,6 +292,37 @@ bool FBakunawaStoryLines::RunTest(const FString&)
 	const float Wl = Shore::Waterline(Story::CALOY_SEA.X), Lip = Shore::LipEdge(Story::CALOY_SEA.X);
 	TestTrue(TEXT("Caloy is in the sea"), Story::CALOY_SEA.Z < Wl - 0.8f);
 	TestTrue(TEXT("Caloy can be pulled from the shore"), FMath::Abs(Story::CALOY_SEA.Z - Lip) < Tune::PULL_R - 0.6f);
+	return true;
+}
+
+// The bell lesson replaced the SABAY lesson (2026-12-15): it sits between the drum lesson and waking a house, asks
+// for 4 good bell hits, and nothing Lola or the objectives say names SABAY any more.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaStoryBellLesson, "Bakunawa.Story.BellLesson", StoryFlags)
+bool FBakunawaStoryBellLesson::RunTest(const FString&)
+{
+	TestEqual(TEXT("after the drum lesson"), int32(EStep::Bell), int32(EStep::DrumAlong) + 1);
+	TestEqual(TEXT("before waking a house"), int32(EStep::Wake), int32(EStep::Bell) + 1);
+	TestEqual(TEXT("4 good bell hits"), Story::BELL_HITS_NEEDED, 4);
+	const FString Obj = Story::Objective(EStep::Bell);
+	TestTrue(TEXT("the objective names the bell"), Obj.Contains(TEXT("kampana")) && Obj.Contains(TEXT("bell")));
+	auto NoSabay = [this](const TCHAR* S, const FString& Name)
+	{
+		TestFalse(Name + TEXT(" does not say SABAY"), FString(S).Contains(TEXT("SABAY"), ESearchCase::CaseSensitive));
+	};
+	for (int32 I = 0; I < int32(EStep::Done); ++I)
+	{
+		for (const FLine& L : Story::Lines(EStep(I)))
+		{
+			NoSabay(L.Tl, FString::Printf(TEXT("step %d"), I));
+			NoSabay(L.En, FString::Printf(TEXT("step %d"), I));
+		}
+		NoSabay(Story::Objective(EStep(I)), FString::Printf(TEXT("objective %d"), I));
+	}
+	for (int32 T = 0; T < int32(ETip::Count); ++T)
+	{
+		NoSabay(Story::Tip(ETip(T)).Tl, TEXT("tip"));
+		NoSabay(Story::Tip(ETip(T)).En, TEXT("tip"));
+	}
 	return true;
 }
 

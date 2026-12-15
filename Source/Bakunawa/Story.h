@@ -9,7 +9,7 @@
 enum class EStep : uint8
 {
 	MorningCard, FindLola, PullBangka, Legend,
-	AfternoonCard, TakePot, DrumAlong, Sabay, Wake, Torch, PullCaloy, Shadow,
+	AfternoonCard, TakePot, DrumAlong, Bell, Wake, Torch, PullCaloy, Shadow,
 	DuskCard, Done
 };
 
@@ -19,7 +19,7 @@ struct FStoryIn
 	FVector PlayerG = FVector::ZeroVector;
 	int32 Pulls = 0;          // good / perfect hits at the bangka
 	int32 GoodHits = 0;       // good / perfect pot hits
-	int32 SabayWithYou = 0;   // SABAY beats you were part of
+	int32 BellHits = 0;       // good / perfect bell hits
 	bool bWoke = false;       // the step's house woke
 	bool bRelit = false;      // the doused torch is lit again
 	bool bPulled = false;     // Caloy is out of the sea
@@ -65,7 +65,7 @@ namespace Story
 	constexpr float NEAR_LOLA = 3.0f;
 	constexpr int32 PULLS_NEEDED = 4;
 	constexpr int32 HITS_NEEDED = 4;
-	constexpr int32 SABAY_NEEDED = 2;
+	constexpr int32 BELL_HITS_NEEDED = 4;
 
 	/** Lola's lines for a step, said one after another from the step's start (a card's line is the narrator's). */
 	TArrayView<const FLine> Lines(EStep S);
