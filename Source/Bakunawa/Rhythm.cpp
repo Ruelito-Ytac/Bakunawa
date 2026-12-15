@@ -20,6 +20,13 @@ namespace Rhythm
 		{
 			return ESpot::Bell;
 		}
+		for (const FVector& P : In.Injured)
+		{
+			if (FlatDist(In.KidG, P) <= Tune::HEAL_R)
+			{
+				return ESpot::Heal;
+			}
+		}
 		for (const FVector& Door : In.WakeDoors)
 		{
 			if (FlatDist(In.KidG, Door) < Tune::WAKE_R)

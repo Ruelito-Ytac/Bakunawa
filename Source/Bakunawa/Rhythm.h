@@ -8,7 +8,7 @@
 
 namespace Rhythm
 {
-	enum class ESpot : uint8 { None, Bell, Door, Call, Lesson };
+	enum class ESpot : uint8 { None, Bell, Door, Call, Lesson, Heal };
 
 	struct FSpotIn
 	{
@@ -17,9 +17,11 @@ namespace Rhythm
 		bool bCall = false;                   // THE CALL is on
 		bool bLesson = false;                 // a Chapter 0 rhythm lesson is on (the drum lesson, the bangka pull)
 		TArray<FVector> WakeDoors;            // doors of the houses that can be woken now
+		TArray<FVector> Injured;              // people down after a tail slam (the night village): a beat beside them heals
 	};
 
-	/** The spot a kid stands in: not dry -> None; then the call, a lesson, the bell, a door. */
+	/** The spot a kid stands in: not dry -> None; then the call, a lesson, the bell, someone injured within HEAL_R,
+	 *  a door. */
 	ESpot Spot(const FSpotIn& In);
 
 	/** Every dry kid within BELL_REACH of the bell rings it: there is no single ringer. */

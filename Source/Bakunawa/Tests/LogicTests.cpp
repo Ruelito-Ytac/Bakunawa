@@ -88,6 +88,19 @@ bool FBakunawaRhythmSpotTest::RunTest(const FString&)
 	In.bLesson = true;
 	TestEqual(TEXT("a lesson, anywhere"), int32(Spot(In)), int32(ESpot::Lesson));
 	In.bLesson = false;
+	// the night village: a good beat beside an injured person heals (2026-12-15)
+	In.KidG = FVector(-30, 0, 5);
+	In.Injured = { FVector(-28, 0, 5) };
+	TestEqual(TEXT("2 m from someone hurt: heal"), int32(Spot(In)), int32(ESpot::Heal));
+	In.Injured = { FVector(-27.7, 0, 5) };
+	TestEqual(TEXT("2.3 m: too far to heal"), int32(Spot(In)), int32(ESpot::None));
+	In.KidG = Tune::BELL_POS + FVector(1, 0, 0);
+	In.Injured = { Tune::BELL_POS + FVector(2, 0, 0) };
+	TestEqual(TEXT("at the bell with someone hurt beside it: the bell"), int32(Spot(In)), int32(ESpot::Bell));
+	In.KidG = Door + FVector(0, 0, -3.0);
+	In.Injured = { Door + FVector(1, 0, -3.0) };
+	TestEqual(TEXT("at a door with someone hurt beside you: heal"), int32(Spot(In)), int32(ESpot::Heal));
+	In.Injured.Reset();
 	In.bDry = false;
 	In.KidG = Tune::BELL_POS;
 	TestEqual(TEXT("in the sea"), int32(Spot(In)), int32(ESpot::None));

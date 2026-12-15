@@ -65,7 +65,11 @@ namespace
 		{ TEXT("Nilamon niya ang buwan... Subukan natin ulit, apo."), TEXT("It swallowed the moon... Let's try again, child."), 4.0f, ELineKind::Page, ELolaFace::Sad, EStoryPic::Night_Lose },
 		{ TEXT("Iniluwa niya! Iniluwa niya ang buwan!"), TEXT("It spat it out! It spat out the moon!"), 3.5f, ELineKind::Corner, ELolaFace::Joy },
 		{ TEXT("Tingnan mo ang mga anino sa buwan: mga kawayan iyan."), TEXT("See the dark spots on the moon? That is the bamboo."), 4.0f, ELineKind::Page, ELolaFace::Legend, EStoryPic::Night_Win, Story::WIN_PAGES_AT },
-		{ TEXT("Babalik siya. Kaya lagi tayong handa."), TEXT("It will come back. So we stay ready."), 4.5f, ELineKind::Page, ELolaFace::Smile, EStoryPic::Night_Win, Story::WIN_PAGES_AT } };
+		{ TEXT("Babalik siya. Kaya lagi tayong handa."), TEXT("It will come back. So we stay ready."), 4.5f, ELineKind::Page, ELolaFace::Smile, EStoryPic::Night_Win, Story::WIN_PAGES_AT },
+		// the night village (2026-12-15): the first injury, the first heal, the first time the guidance says the bell
+		{ TEXT("May nasaktan! Tulungan natin sila sa kumpas."), TEXT("Someone is hurt! Help them on the beat."), 3.5f, ELineKind::Corner, ELolaFace::Alarmed },
+		{ TEXT("Ayan, nakatayo na ulit. Tambol pa!"), TEXT("There, they're up again. Keep drumming!"), 3.5f, ELineKind::Corner, ELolaFace::Smile },
+		{ TEXT("Gising na ang baryo. Sa kampana ka na, apo!"), TEXT("The village is awake. To the bell, child!"), 3.5f, ELineKind::Corner, ELolaFace::Determined } };
 	static_assert(UE_ARRAY_COUNT(TIPS) == int32(ETip::Count), "one tip per ETip");
 }
 

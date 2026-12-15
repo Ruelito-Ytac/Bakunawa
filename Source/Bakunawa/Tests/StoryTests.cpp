@@ -651,6 +651,11 @@ bool FBakunawaStoryLineKinds::RunTest(const FString&)
 	Same(Story::Tip(ETip::Win1), K::Corner, F::Joy, P::None, 0.0f, TEXT("tip win1"));
 	Same(Story::Tip(ETip::Win2), K::Page, F::Legend, P::Night_Win, Story::WIN_PAGES_AT, TEXT("tip win2"));
 	Same(Story::Tip(ETip::Win3), K::Page, F::Smile, P::Night_Win, Story::WIN_PAGES_AT, TEXT("tip win3"));
+	Same(Story::Tip(ETip::Hurt), K::Corner, F::Alarmed, P::None, 0.0f, TEXT("tip hurt"));
+	Same(Story::Tip(ETip::Healed), K::Corner, F::Smile, P::None, 0.0f, TEXT("tip healed"));
+	Same(Story::Tip(ETip::GoBell), K::Corner, F::Determined, P::None, 0.0f, TEXT("tip go to the bell"));
+	TestTrue(TEXT("the bell tip names the bell"), FString(Story::Tip(ETip::GoBell).Tl).Contains(TEXT("kampana")) && FString(Story::Tip(ETip::GoBell).En).Contains(TEXT("bell")));
+	TestTrue(TEXT("the hurt tip says help on the beat"), FString(Story::Tip(ETip::Hurt).En).Contains(TEXT("beat")));
 	TestEqual(TEXT("the win pages wait for the moon's spots"), Story::WIN_PAGES_AT, Story::SPOTS_FROM + Story::SPOTS_SECS);
 	for (int32 T = 0; T < int32(ETip::Count); ++T)
 	{
