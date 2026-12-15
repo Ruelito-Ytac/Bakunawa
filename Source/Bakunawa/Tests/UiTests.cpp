@@ -79,20 +79,20 @@ bool FBakunawaUiNineSliceTest::RunTest(const FString&)
 		Area += P.Dest.GetArea();
 	}
 	TestEqual(TEXT("pieces cover Dest"), Area, double(Dest.GetArea()), 0.01);
-	TestEqual(TEXT("top-left starts at Dest.Min"), V3(S[0].Dest.Min), V3(Dest.Min), 1e-6);
-	TestEqual(TEXT("bottom-right ends at Dest.Max"), V3(S[8].Dest.Max), V3(Dest.Max), 1e-6);
+	TestEqual(TEXT("top-left starts at Dest.Min"), V3(S[0].Dest.Min), V3(Dest.Min), 1e-6f);
+	TestEqual(TEXT("bottom-right ends at Dest.Max"), V3(S[8].Dest.Max), V3(Dest.Max), 1e-6f);
 	TestEqual(TEXT("rows meet"), S[0].Dest.Max.Y, S[3].Dest.Min.Y);
 	TestEqual(TEXT("columns meet"), S[0].Dest.Max.X, S[1].Dest.Min.X);
 	// corners are DestMargin big and show MarginPx of the picture
-	TestEqual(TEXT("corner size"), V3(S[0].Dest.GetSize()), V3(FVector2D(40, 40)), 1e-6);
-	TestEqual(TEXT("corner size (bottom-right)"), V3(S[8].Dest.GetSize()), V3(FVector2D(40, 40)), 1e-6);
-	TestEqual(TEXT("corner UV0"), V3(S[0].UV0), V3(FVector2D(0, 0)), 1e-6);
-	TestEqual(TEXT("corner UV1"), V3(S[0].UV1), V3(FVector2D(96.0 / 512.0, 96.0 / 512.0)), 1e-6);
-	TestEqual(TEXT("last corner UV"), V3(S[8].UV0), V3(FVector2D(1.0 - 96.0 / 512.0, 1.0 - 96.0 / 512.0)), 1e-6);
-	TestEqual(TEXT("last corner UV1"), V3(S[8].UV1), V3(FVector2D(1, 1)), 1e-6);
+	TestEqual(TEXT("corner size"), V3(S[0].Dest.GetSize()), V3(FVector2D(40, 40)), 1e-6f);
+	TestEqual(TEXT("corner size (bottom-right)"), V3(S[8].Dest.GetSize()), V3(FVector2D(40, 40)), 1e-6f);
+	TestEqual(TEXT("corner UV0"), V3(S[0].UV0), V3(FVector2D(0, 0)), 1e-6f);
+	TestEqual(TEXT("corner UV1"), V3(S[0].UV1), V3(FVector2D(96.0 / 512.0, 96.0 / 512.0)), 1e-6f);
+	TestEqual(TEXT("last corner UV"), V3(S[8].UV0), V3(FVector2D(1.0 - 96.0 / 512.0, 1.0 - 96.0 / 512.0)), 1e-6f);
+	TestEqual(TEXT("last corner UV1"), V3(S[8].UV1), V3(FVector2D(1, 1)), 1e-6f);
 	// the middle stretches
-	TestEqual(TEXT("middle size"), V3(S[4].Dest.GetSize()), V3(FVector2D(400 - 80, 200 - 80)), 1e-6);
-	TestEqual(TEXT("middle UV0"), V3(S[4].UV0), V3(FVector2D(96.0 / 512.0, 96.0 / 512.0)), 1e-6);
+	TestEqual(TEXT("middle size"), V3(S[4].Dest.GetSize()), V3(FVector2D(400 - 80, 200 - 80)), 1e-6f);
+	TestEqual(TEXT("middle UV0"), V3(S[4].UV0), V3(FVector2D(96.0 / 512.0, 96.0 / 512.0)), 1e-6f);
 	// narrower than two margins: corners take half the width each, the middle column is zero wide
 	const TArray<UiKit::FSlice> N = UiKit::NineSlice(FBox2D(FVector2D(0, 0), FVector2D(60, 200)), FVector2D(512, 512), 96.0f, 40.0f);
 	if (TestEqual(TEXT("narrow: nine pieces"), N.Num(), 9))
@@ -145,22 +145,28 @@ bool FBakunawaUiEdgeArrowTest::RunTest(const FString&)
 	TestTrue(TEXT("ahead and right points right"), EdgeDir(FVector(500, 300, 0)).X > 0.9);
 	TestTrue(TEXT("left points left"), EdgeDir(FVector(500, -300, 0)).X < -0.9);
 	TestTrue(TEXT("above points up"), EdgeDir(FVector(500, 0, 300)).Y < -0.9);
-	// behind and above: the vertical is cut to a fifth (and turned down), so the arrow points mostly sideways
+	// behind you: always a turn to one side (the badge never sits on the lane at the bottom), tilted at most a quarter
 	const FVector2D B = EdgeDir(FVector(-100, 50, 300));
-	TestEqual(TEXT("behind+above"), V3(B), V3(FVector2D(50, 60).GetSafeNormal()), 1e-4);
+	TestTrue(TEXT("behind+above+right points right"), B.X > 0.95);
+	TestTrue(TEXT("behind+above tilts up a little"), B.Y < 0.0 && B.Y > -0.25);
 	TestEqual(TEXT("unit length"), B.Size(), 1.0, 1e-4);
-	TestEqual(TEXT("dead centre points down"), V3(EdgeDir(FVector(-100, 0, 0))), V3(FVector2D(0, 1)), 1e-4);
-	const float W = 1600, H = 900, In = 70;
+	TestTrue(TEXT("behind+left points left"), EdgeDir(FVector(-100, -50, -300)).X < -0.95);
+	TestEqual(TEXT("dead behind points right"), V3(EdgeDir(FVector(-100, 0, 0))), V3(FVector2D(1, 0)), 1e-4f);
+	TestEqual(TEXT("dead ahead (centre) points down"), V3(EdgeDir(FVector(100, 0, 0))), V3(FVector2D(0, 1)), 1e-4f);
+	// the edge frame keeps a taller margin at the bottom (the lane and the prompt live there)
+	const float W = 1600, H = 900, In = 70, Bot = 200;
 	for (int32 K = 0; K < 16; ++K)
 	{
 		const float A = K * PI / 8.0f;
-		const FVector2D P = EdgePoint(FVector2D(FMath::Cos(A), FMath::Sin(A)), W, H, In);
+		const FVector2D P = EdgePoint(FVector2D(FMath::Cos(A), FMath::Sin(A)), W, H, In, Bot);
 		TestTrue(FString::Printf(TEXT("dir %d inside x"), K), P.X >= In - 0.01f && P.X <= W - In + 0.01f);
-		TestTrue(FString::Printf(TEXT("dir %d inside y"), K), P.Y >= In - 0.01f && P.Y <= H - In + 0.01f);
+		TestTrue(FString::Printf(TEXT("dir %d inside y"), K), P.Y >= In - 0.01f && P.Y <= H - Bot + 0.01f);
 		const bool bOnFrame = FMath::IsNearlyEqual(P.X, double(In), 0.05) || FMath::IsNearlyEqual(P.X, double(W - In), 0.05)
-			|| FMath::IsNearlyEqual(P.Y, double(In), 0.05) || FMath::IsNearlyEqual(P.Y, double(H - In), 0.05);
+			|| FMath::IsNearlyEqual(P.Y, double(In), 0.05) || FMath::IsNearlyEqual(P.Y, double(H - Bot), 0.05);
 		TestTrue(FString::Printf(TEXT("dir %d on the inset frame"), K), bOnFrame);
 	}
+	TestEqual(TEXT("straight down stops above the lane"), V3(EdgePoint(FVector2D(0, 1), W, H, In, Bot)), V3(FVector2D(W * 0.5f, H - Bot)), 1e-3f);
+	TestEqual(TEXT("straight right"), V3(EdgePoint(FVector2D(1, 0), W, H, In, Bot)), V3(FVector2D(W - In, H * 0.5f)), 1e-3f);
 	TestEqual(TEXT("BossFill(-0.2)"), BossFill(-0.2f), 1.0f);
 	TestEqual(TEXT("BossFill(0.25)"), BossFill(0.25f), 0.75f);
 	TestEqual(TEXT("BossFill(1.3)"), BossFill(1.3f), 0.0f);
@@ -186,6 +192,30 @@ bool FBakunawaUiTitlesTest::RunTest(const FString&)
 		{
 			TestFalse(FString::Printf(TEXT("step %d has a title"), I), StepTitle(EStep(I)).IsEmpty());
 		}
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaUiLeadKeysTest, "Bakunawa.UI.LeadKeys", UiFlags)
+bool FBakunawaUiLeadKeysTest::RunTest(const FString&)
+{
+	// the bottom prompt's glyph chips: the keys a prompt starts with, and what is left to say
+	struct FCase { const TCHAR* In; TArray<FString> Keys; const TCHAR* Rest; };
+	const FCase Cases[] = {
+		{ TEXT("CLICK / J sa kumpas: hila! · on the beat: pull!"), { TEXT("CLICK"), TEXT("J") }, TEXT("sa kumpas: hila! · on the beat: pull!") },
+		{ TEXT("CLICK: relight the torch"), { TEXT("CLICK") }, TEXT("relight the torch") },
+		{ TEXT("CLICK / SPACE: pull Ana out of the water!"), { TEXT("CLICK"), TEXT("SPACE") }, TEXT("pull Ana out of the water!") },
+		{ TEXT("X / RT: on the beat"), { TEXT("X"), TEXT("RT") }, TEXT("on the beat") },
+		{ TEXT("In the water! Swim to the edge"), {}, TEXT("In the water! Swim to the edge") },
+		{ TEXT("THE CALL — hit all 4 beats with your friends!"), {}, TEXT("THE CALL — hit all 4 beats with your friends!") },
+		{ TEXT("Find houses with Zzz · bang your pot on the beat at the door"), {}, TEXT("Find houses with Zzz · bang your pot on the beat at the door") },
+	};
+	for (const FCase& C : Cases)
+	{
+		TArray<FString> Keys;
+		const FString Rest = HudLogic::LeadKeys(C.In, Keys);
+		TestEqual(FString::Printf(TEXT("%s: rest"), C.In), Rest, FString(C.Rest));
+		TestEqual(FString::Printf(TEXT("%s: keys"), C.In), FString::Join(Keys, TEXT(",")), FString::Join(C.Keys, TEXT(",")));
 	}
 	return true;
 }

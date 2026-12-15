@@ -27,12 +27,20 @@ namespace HudLogic
 	FString TrackerTitle(EPlayMode Mode, bool bStoryDay, EStep Step);
 
 	/** Which way the off-screen marker points, from the target in camera space (X forward, Y right, Z up): screen
-	 *  right / down, normalised. Behind the camera the vertical is cut to a fifth so the arrow points sideways. */
+	 *  right / down, normalised. Behind the camera it always points to a side (right when dead behind), tilted at
+	 *  most a quarter, so the badge never lands on the lane at the bottom. */
 	FVector2D EdgeDir(const FVector& LocalCam);
 
-	/** Where that arrow sits: from the screen centre along Dir to the Inset frame of a W x H screen. */
-	FVector2D EdgePoint(FVector2D Dir, float W, float H, float Inset);
+	/** Where that arrow sits: from the screen centre along Dir to the frame [Inset, W - Inset] x [Inset, H - BottomInset]
+	 *  of a W x H screen (the bottom keeps clear of the lane and the prompt). */
+	FVector2D EdgePoint(FVector2D Dir, float W, float H, float Inset, float BottomInset);
 
 	/** How full the boss bar is: what is left of the moon, clamp(1 - Eaten, 0, 1). */
 	float BossFill(float Eaten);
+
+	/** The keys a prompt starts with, for glyph chips: "CLICK / J sa kumpas: hila!" gives CLICK and J and returns
+	 *  "sa kumpas: hila!" (a ':' right after the keys is dropped). A key is CLICK, SPACE, LMB, RMB, ESC, ENTER or TAB,
+	 *  or one or two capitals / digits (J, E, RT) ending a word; keys are joined by " / ". A prompt that does not
+	 *  start with a key comes back whole, with no keys. */
+	FString LeadKeys(const FString& Prompt, TArray<FString>& OutKeys);
 }

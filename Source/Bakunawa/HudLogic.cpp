@@ -110,7 +110,10 @@ namespace HudLogic
 		FVector2D D(LocalCam.Y, -LocalCam.Z);
 		if (LocalCam.X < 0.0)
 		{
-			D.Y = FMath::Abs(D.Y) * 0.2;   // behind you: point sideways, not up or down
+			// behind you: always a turn to one side (right when dead behind), tilted at most a quarter up or down
+			const double Side = LocalCam.Y < 0.0 ? -1.0 : 1.0;
+			const double Tilt = -LocalCam.Z / FMath::Max(FMath::Abs(LocalCam.Y) + FMath::Abs(LocalCam.Z), 1e-3);
+			return FVector2D(Side, 0.25 * Tilt).GetSafeNormal();
 		}
 		if (D.Size() < 1e-3)
 		{
@@ -119,17 +122,65 @@ namespace HudLogic
 		return D.GetSafeNormal();
 	}
 
-	FVector2D EdgePoint(FVector2D Dir, float W, float H, float Inset)
+	FVector2D EdgePoint(FVector2D Dir, float W, float H, float Inset, float BottomInset)
 	{
 		if (Dir.Size() < 1e-6)
 		{
 			Dir = FVector2D(0.0, 1.0);
 		}
 		Dir.Normalize();
+		// from the screen centre to the frame [Inset, W - Inset] x [Inset, H - BottomInset]
 		const FVector2D Mid(W * 0.5f, H * 0.5f);
-		const double T = FMath::Min((W * 0.5 - Inset) / FMath::Max(FMath::Abs(Dir.X), 1e-6), (H * 0.5 - Inset) / FMath::Max(FMath::Abs(Dir.Y), 1e-6));
+		const double ToX = W * 0.5 - Inset;
+		const double ToY = Dir.Y >= 0.0 ? H * 0.5 - BottomInset : H * 0.5 - Inset;
+		const double T = FMath::Min(ToX / FMath::Max(FMath::Abs(Dir.X), 1e-6), FMath::Max(ToY, 0.0) / FMath::Max(FMath::Abs(Dir.Y), 1e-6));
 		return Mid + Dir * T;
 	}
 
 	float BossFill(float Eaten) { return FMath::Clamp(1.0f - Eaten, 0.0f, 1.0f); }
+
+	FString LeadKeys(const FString& Prompt, TArray<FString>& OutKeys)
+	{
+		OutKeys.Reset();
+		static const TCHAR* Named[] = { TEXT("CLICK"), TEXT("SPACE"), TEXT("LMB"), TEXT("RMB"), TEXT("ESC"), TEXT("ENTER"), TEXT("TAB") };
+		TArray<FString> Keys;
+		int32 I = 0;
+		const int32 N = Prompt.Len();
+		while (I < N)
+		{
+			int32 J = I;
+			while (J < N && (FChar::IsUpper(Prompt[J]) || FChar::IsDigit(Prompt[J])))
+			{
+				++J;
+			}
+			const FString Tok = Prompt.Mid(I, J - I);
+			bool bKey = !Tok.IsEmpty() && Tok.Len() <= 2;
+			for (const TCHAR* K : Named)
+			{
+				bKey |= Tok == K;
+			}
+			if (!bKey || (J < N && FChar::IsAlpha(Prompt[J])))   // a key ends its word ("In", "THE" are words)
+			{
+				break;
+			}
+			Keys.Add(Tok);
+			I = J;
+			if (Prompt.Mid(I, 3) != TEXT(" / "))
+			{
+				break;
+			}
+			I += 3;
+		}
+		if (Keys.Num() == 0)
+		{
+			return Prompt;
+		}
+		FString Rest = Prompt.Mid(I).TrimStart();
+		if (Rest.StartsWith(TEXT(":")))
+		{
+			Rest = Rest.Mid(1).TrimStart();
+		}
+		OutKeys = MoveTemp(Keys);
+		return Rest;
+	}
 }

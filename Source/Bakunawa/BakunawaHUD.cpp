@@ -31,6 +31,9 @@ namespace
 	// the storybook colours: the story pages, the world tags and the rhythm lane
 	const FLinearColor CREAM(0.96f, 0.91f, 0.80f), BROWN(0.30f, 0.18f, 0.10f), INK(0.20f, 0.12f, 0.06f),
 		INK_EN(0.40f, 0.28f, 0.18f), RIBBON(0.55f, 0.10f, 0.08f), NIGHT(0.015f, 0.015f, 0.025f);
+	// the UI pass (kit) colours: brass gold text, the brass edge, warm white text, the night panel
+	const FLinearColor GOLD(0.94f, 0.78f, 0.44f), BRASS(0.89f, 0.73f, 0.35f), WARM(0.97f, 0.93f, 0.84f),
+		PANEL(0.063f, 0.071f, 0.133f);
 	FLinearColor WithA(FLinearColor C, float A)
 	{
 		C.A *= A;
@@ -254,7 +257,7 @@ void ABakunawaHUD::DrawHUD()
 	Text(JudgeT.Text, 0, H - 138, W * 0.5f - LANE_W * 0.5f - 16.0f, 30, JudgeT.Color, EAlign::Right, FMath::Clamp(JudgeT.T / 0.3f, 0.0f, 1.0f));
 	Text(BannerT.Text, 0, 150, W, 28, BannerT.Color, EAlign::Center, FMath::Clamp(BannerT.T / 0.6f, 0.0f, 1.0f));
 	Text(PopT.Text, 0, 196, W, 34, PopT.Color, EAlign::Center, FMath::Clamp(PopT.T / 0.4f, 0.0f, 1.0f));
-	Text(Prompt, 0, H - 40, W, 22, FLinearColor::White, EAlign::Center);
+	DrawPrompt(W, H);
 
 	DrawLane(W, H, Dt);
 
@@ -440,33 +443,50 @@ void ABakunawaHUD::DrawLabels()
 		}
 		const float K = FMath::Clamp(14.0f / FMath::Max(Dm, 1.0f), 0.62f, 1.0f);
 		const FVector2D P(S.X / Ui, S.Y / Ui);   // the anchor, design units
+		if (L.Style != ELabelStyle::Alert && TrackerBox.bIsValid && TrackerBox.ExpandBy(12.0).IsInside(P))
+		{
+			continue;   // a far tag would print through the quest tracker's words
+		}
 		switch (L.Style)
 		{
 		case ELabelStyle::Place:
 		{
-			// a cream tag with a brown rim on a pointer whose tip is the anchor
-			const float Ts = 17.0f * K, Th = 30.0f * K, Tw = TextW(L.Text, Ts) + 28.0f * K, Ptr = 9.0f * K;
-			const float X = float(P.X) - Tw * 0.5f, Y = float(P.Y) - Ptr - Th;
-			Tri(FVector2D(P.X - Ptr - 2.0f, Y + Th - 2.0f), FVector2D(P.X + Ptr + 2.0f, Y + Th - 2.0f), FVector2D(P.X, P.Y + 2.5f), WithA(BROWN, 0.95f * A));
-			Pill(X - 2.5f, Y - 2.5f, Tw + 5.0f, Th + 5.0f, WithA(BROWN, 0.95f * A));
-			Pill(X, Y, Tw, Th, WithA(CREAM, 0.96f * A));
-			Tri(FVector2D(P.X - Ptr, Y + Th - 1.0f), FVector2D(P.X + Ptr, Y + Th - 1.0f), FVector2D(P.X, P.Y), WithA(CREAM, 0.96f * A));
-			Text(L.Text, X + 14.0f * K, Y + (Th - Ts * 1.2f) * 0.5f, Tw, Ts, INK, EAlign::Left, A, false);
+			// a small brass name (the bell gets its icon), only near you and not where the quest marker already is
+			if (bMarker && FVector::Dist2D(U, G2U(MarkerG)) < 300.0)
+			{
+				break;
+			}
+			const float Near = Game->Player && !L.Follow ? FlatDist(Game->Player->GPos(), L.PosG) : Dm;
+			const float Ap = A * FMath::Clamp((15.0f - Near) / 3.0f, 0.0f, 1.0f);   // full to 12 m, gone by 15 m
+			if (Ap <= 0.0f)
+			{
+				break;
+			}
+			const float Ts = 15.0f * K;
+			const bool bBell = L.Text.Contains(TEXT("BELL"));
+			const float Iw = bBell ? 24.0f * K : 0.0f, Ig = bBell ? 5.0f * K : 0.0f;
+			const float Tw = TextW(L.Text, Ts, EFace::Title);
+			const float X = float(P.X) - (Iw + Ig + Tw) * 0.5f, Y = float(P.Y) - Ts * 1.4f;
+			if (bBell)
+			{
+				Sprite(TEXT("IconBell"), FVector2D(X + Iw * 0.5f, Y + Ts * 0.62f), FVector2D(Iw, Iw), FLinearColor(1, 1, 1, Ap));
+			}
+			Text(L.Text, X + Iw + Ig, Y, Tw + 8.0f, Ts, GOLD, EAlign::Left, Ap, true, EFace::Title);
 			break;
 		}
 		case ELabelStyle::Sleep:
 		{
-			// a sleepy thought: a night-blue bubble that bobs, two small puffs under it, pips for the bangs so far
+			// the moon badge with "Zz" that bobs; it warms to orange once banged on; pips for the bangs so far
 			const bool bStir = L.Color.R > L.Color.B;   // HouseLabel: orange once banged on
 			const FLinearColor Fill = bStir ? FLinearColor(0.35f, 0.16f, 0.06f, 0.85f) : FLinearColor(0.09f, 0.12f, 0.26f, 0.82f);
 			const FLinearColor Ink = bStir ? FLinearColor(1.0f, 0.78f, 0.5f) : FLinearColor(0.82f, 0.9f, 1.0f);
 			const float Bob = 3.0f * FMath::Sin(Now * 1.6f + Li * 1.7f);
-			const float Ts = 16.0f * K, Th = 26.0f * K, Tw = TextW(L.Text, Ts) + 22.0f * K;
-			const float X = float(P.X) - Tw * 0.5f, Y = float(P.Y) - Th - 14.0f * K + Bob;
-			Disc(FVector2D(P.X - 3.0f * K, P.Y - 4.0f * K + Bob * 0.4f), 3.0f * K, WithA(Fill, A));
-			Disc(FVector2D(P.X - 7.0f * K, P.Y - 10.0f * K + Bob * 0.7f), 4.5f * K, WithA(Fill, A));
-			Pill(X, Y, Tw, Th, WithA(Fill, A));
-			Text(L.Text, X + 11.0f * K, Y + (Th - Ts * 1.2f) * 0.5f, Tw, Ts, Ink, EAlign::Left, A, false);
+			const float Bs = 44.0f * K;
+			const FVector2D Bc(P.X, P.Y - Bs * 0.5f - 4.0f * K + Bob);
+			Sprite(TEXT("ZzBadge"), Bc, FVector2D(Bs, Bs), bStir ? FLinearColor(1.0f, 0.7f, 0.42f, A) : FLinearColor(1, 1, 1, A));
+			const float Zs = 15.0f * K;
+			Text(TEXT("Zz"), float(Bc.X) + Bs * 0.17f - 20.0f * K, float(Bc.Y) - Zs * 0.66f, 40.0f * K, Zs, WARM, EAlign::Center, A, true, EFace::Title);
+			const float Y = float(Bc.Y) - Bs * 0.5f;
 			if (L.PipsOf > 0)
 			{
 				const float Pr = 4.0f * K, Gap = 11.0f * K;
@@ -489,13 +509,9 @@ void ABakunawaHUD::DrawLabels()
 		}
 		case ELabelStyle::Name:
 		{
-			// a small dark pill: the kid's colour as a dot, the name in cream
-			const float Ts = 13.0f * K, Th = 20.0f * K, Dot = 4.5f * K;
-			const float Tw = TextW(L.Text, Ts) + 26.0f * K;
-			const float X = float(P.X) - Tw * 0.5f, Y = float(P.Y) - Th;
-			Pill(X, Y, Tw, Th, FLinearColor(0.08f, 0.05f, 0.03f, 0.55f * A));
-			Disc(FVector2D(X + 10.0f * K, Y + Th * 0.5f), Dot, FLinearColor(L.Color.R, L.Color.G, L.Color.B, A));
-			Text(L.Text, X + 18.0f * K, Y + (Th - Ts * 1.2f) * 0.5f, Tw, Ts, CREAM, EAlign::Left, A, false);
+			// just the name, warm white on a dark outline, no box
+			const float Ts = 16.0f * FMath::Max(K, 0.82f);   // readable at any distance
+			Text(L.Text, float(P.X) - 150.0f, float(P.Y) - Ts * 1.3f, 300.0f, Ts, WARM, EAlign::Center, A, true, EFace::Body);
 			break;
 		}
 		case ELabelStyle::Alert:
@@ -616,12 +632,11 @@ void ABakunawaHUD::DrawMarker(float W, float H)
 	{
 		return;
 	}
-	const FLinearColor Gold(1.0f, 0.8f, 0.3f, 0.95f);
 	const FVector U = G2U(MarkerG + FVector(0.0, 2.4, 0.0));   // over the head of whatever stands there
 	const FVector CamLoc = PlayerOwner->PlayerCameraManager->GetCameraLocation();
 	const FRotator CamRot = PlayerOwner->PlayerCameraManager->GetCameraRotation();
 	const FVector Local = CamRot.UnrotateVector(U - CamLoc);   // X forward, Y right, Z up
-	const FString Dist = Game->Player ? MarkerText(MarkerLabel, FlatDist(Game->Player->GPos(), MarkerG), bMarkerReach) : MarkerLabel;
+	const FString Dist = Game->Player ? MarkerText(MarkerLabel, FlatDist(Game->Player->GPos(), MarkerG), bMarkerReach) : MarkerLabel;   // "CLICK!" in reach
 	const float Inset = 70.0f;
 	if (Local.X > 50.0)
 	{
@@ -629,53 +644,46 @@ void ABakunawaHUD::DrawMarker(float W, float H)
 		const FVector2D P(S.X / Ui, S.Y / Ui);
 		if (P.X > Inset && P.X < W - Inset && P.Y > Inset && P.Y < H - Inset)
 		{
-			const float Bob = 5.0f * FMath::Sin(GetWorld()->GetTimeSeconds() * 3.0f);
+			const float Now = GetWorld()->GetTimeSeconds();
+			const float Bob = 5.0f * FMath::Sin(Now * 3.0f);
 			const FVector2D C(P.X, P.Y + Bob);
-			const float R = 13.0f;
-			Tri(C + FVector2D(0, -R * 1.3f), C + FVector2D(R, 0), C + FVector2D(0, R * 1.3f), Gold);
-			Tri(C + FVector2D(0, -R * 1.3f), C + FVector2D(-R, 0), C + FVector2D(0, R * 1.3f), Gold);
+			// the quest diamond on a slowly turning copy of itself (the halo), a gold tick, then the words
+			Sprite(TEXT("QuestDiamond"), C, FVector2D(66, 66), FLinearColor(1.0f, 0.86f, 0.55f, 0.33f), Now * 25.0f);
+			Sprite(TEXT("QuestDiamond"), C, FVector2D(46, 46));
+			Gradient(C.X - 1.0f, C.Y + 24.0f, 2.0f, 12.0f, GOLD, WithA(GOLD, 0.0f), true);
 			if (bMarkerReach)
 			{
-				const float Pulse = 0.5f + 0.5f * FMath::Sin(GetWorld()->GetTimeSeconds() * 8.0f);
-				Text(Dist, C.X - 150.0f, C.Y + 18.0f, 300.0f, 30.0f + 6.0f * Pulse, Gold, EAlign::Center);
+				const float Pulse = 0.5f + 0.5f * FMath::Sin(Now * 8.0f);
+				const float Ts = 26.0f + 4.0f * Pulse, Cs = 30.0f;
+				const float Tw = TextW(Dist, Ts, EFace::Title), X0 = C.X - (Cs * 0.8f + 8.0f + Tw) * 0.5f;
+				const float Cw = Chip(TEXT("CLICK"), X0, C.Y + 40.0f + Ts * 0.65f, Cs, 1.0f);
+				Text(Dist, X0 + Cw + 8.0f, C.Y + 40.0f, Tw + 8.0f, Ts, GOLD, EAlign::Left, 1.0f, true, EFace::Title);
 			}
-			else
+			else if (Game->Player)
 			{
-				Text(Dist, C.X - 150.0f, C.Y + 20.0f, 300.0f, 16, FLinearColor(1.0f, 0.92f, 0.7f), EAlign::Center);
+				const float Fd = FlatDist(Game->Player->GPos(), MarkerG);   // standing on it: no "0 m"
+				TextPair(MarkerLabel, WARM, Fd < 2.0f ? FString() : MarkerText(FString(), Fd, false), GOLD, C.X, C.Y + 38.0f, 19.0f, 1.0f);
 			}
 			return;
 		}
 	}
-	// off screen or behind: an arrow on the edge, pointing the way to turn
-	FVector2D D(Local.Y, -Local.Z);
-	if (Local.X < 0.0)
-	{
-		D.Y = FMath::Abs(D.Y) * 0.2f;   // behind you: point sideways, not up or down
-	}
-	if (D.Size() < 1e-3)
-	{
-		D = FVector2D(0, 1);
-	}
-	D.Normalize();
-	const FVector2D Mid(W * 0.5f, H * 0.5f);
-	const float T = FMath::Min((W * 0.5f - Inset) / FMath::Max(FMath::Abs(D.X), 1e-3f), (H * 0.5f - Inset) / FMath::Max(FMath::Abs(D.Y), 1e-3f));
-	const FVector2D C = Mid + D * T;
-	const FVector2D Side(-D.Y, D.X);
-	Tri(C + D * 22.0f, C - D * 8.0f + Side * 14.0f, C - D * 8.0f - Side * 14.0f, Gold);
-	Text(Dist, C.X - 150.0f - D.X * 40.0f, C.Y - 8.0f - D.Y * 40.0f, 300.0f, 16, FLinearColor(1.0f, 0.92f, 0.7f), EAlign::Center);
+	// off screen or behind: the edge badge on the screen's edge, its chevron turned the way to go
+	const FVector2D D = HudLogic::EdgeDir(Local);
+	const FVector2D C = HudLogic::EdgePoint(D, W, H, Inset, Dialogue::LANE_UP + 80.0f);
+	Sprite(TEXT("EdgeBadge"), C, FVector2D(58, 58), FLinearColor::White, FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X)));
+	const FString Metres = Game->Player ? MarkerText(FString(), FlatDist(Game->Player->GPos(), MarkerG), false) : FString();
+	// the words sit beside the badge, toward the middle of the screen, clear of it
+	const float Ls = 17.0f;
+	const float Lw = TextW(MarkerLabel, Ls) + TextW(Metres, Ls) + Ls * 0.45f;
+	const float Off = 38.0f + float(FMath::Abs(D.X)) * Lw * 0.5f + float(FMath::Abs(D.Y)) * 14.0f;
+	TextPair(MarkerLabel, WARM, Metres, GOLD, float(C.X - D.X * Off), float(C.Y - D.Y * Off) - Ls * 0.65f, Ls, 1.0f);
 }
 
 void ABakunawaHUD::DrawStory(float W, float H, float Dt)
 {
-	if (bStory && !Objective.IsEmpty())
-	{
-		const FLinearColor Gold(1.0f, 0.8f, 0.3f);
-		Rect(14, 14, FMath::Min(W - 28.0f, 820.0f), 40, FLinearColor(0.02f, 0.03f, 0.05f, 0.5f));
-		Tri(FVector2D(34, 24), FVector2D(42, 34), FVector2D(34, 44), Gold);
-		Tri(FVector2D(34, 24), FVector2D(26, 34), FVector2D(34, 44), Gold);
-		Text(Objective, 54, 22, FMath::Min(W - 80.0f, 790.0f), 19, FLinearColor::White, EAlign::Left);
-	}
-	if (bStory && bMarker && CardT <= 0.0f)
+	// the tracker and the marker show whenever the game sets them (day or night), not during THE CALL
+	DrawTracker(W, H);
+	if (bMarker && CardT <= 0.0f && !bCallActive && !bEnded)
 	{
 		DrawMarker(W, H);
 	}
@@ -740,6 +748,137 @@ void ABakunawaHUD::Picture(UTexture2D* Tex, const FBox2D& Dest, const FVector2D&
 	FCanvasTileItem Tile(Dest.Min * Ui, Tex->GetResource(), Dest.GetSize() * Ui, UV0, UV1, FLinearColor(1.0f, 1.0f, 1.0f, Alpha));
 	Tile.BlendMode = SE_BLEND_Translucent;
 	Canvas->DrawItem(Tile);
+}
+
+ABakunawaGame* ABakunawaHUD::GameNow() const
+{
+	for (TActorIterator<ABakunawaGame> It(GetWorld()); It; ++It)
+	{
+		return *It;
+	}
+	return nullptr;
+}
+
+void ABakunawaHUD::DrawTracker(float W, float H)
+{
+	TrackerBox = FBox2D(ForceInit);
+	if (Objective.IsEmpty() || bCallActive || bEnded)
+	{
+		return;
+	}
+	const ABakunawaGame* Game = GameNow();
+	const FString Title = Game ? HudLogic::TrackerTitle(Game->Mode, Game->Mode == EPlayMode::Day, Game->Day.Step) : FString();
+	const HudLogic::FObjective O = HudLogic::SplitObjective(Objective);
+	const float X0 = 32.0f, Y0 = 26.0f, PadL = 20.0f, Indent = 28.0f, MaxW = 300.0f;
+	const float TitleS = 15.0f, EnS = 22.0f, TlS = 16.0f;
+	const float Tx = X0 + PadL + Indent;
+	const float CountW = O.Count.IsEmpty() ? 0.0f : TextW(O.Count, EnS) + 10.0f;
+	const TArray<FString> En = WrapText(O.English, MaxW - CountW, EnS);
+	const TArray<FString> Tl = WrapText(O.Tagalog, MaxW, TlS, EFace::Italic);
+	const float TitleY = Y0 + 12.0f;
+	const float EnY = TitleY + (Title.IsEmpty() ? 0.0f : TitleS * 1.3f + 6.0f);
+	const float TlY = EnY + En.Num() * EnS * 1.3f + 2.0f;
+	const float BoxH = TlY + Tl.Num() * TlS * 1.3f + 12.0f - Y0;
+	float Wide = TextW(Title, TitleS, EFace::Title);
+	for (int32 I = 0; I < En.Num(); ++I)
+	{
+		Wide = FMath::Max(Wide, TextW(En[I], EnS) + (I == En.Num() - 1 ? CountW : 0.0f));
+	}
+	for (const FString& L : Tl)
+	{
+		Wide = FMath::Max(Wide, TextW(L, TlS, EFace::Italic));
+	}
+	const float BoxW = PadL + Indent + Wide + 70.0f;
+	TrackerBox = FBox2D(FVector2D(X0, Y0), FVector2D(X0 + BoxW, Y0 + BoxH));
+	Gradient(X0, Y0, BoxW, BoxH, WithA(PANEL, 0.62f), WithA(PANEL, 0.0f), false);
+	Rect(X0, Y0, 2.5f, BoxH, BRASS);
+	if (!Title.IsEmpty())
+	{
+		Sprite(TEXT("QuestDiamond"), FVector2D(X0 + PadL + 10.0f, TitleY + TitleS * 0.66f), FVector2D(26, 26));
+		Text(Title, Tx, TitleY, 600.0f, TitleS, GOLD, EAlign::Left, 1.0f, true, EFace::Title);
+	}
+	Text(FString::Join(En, TEXT("\n")), Tx, EnY, MaxW, EnS, WARM, EAlign::Left);
+	if (!O.Count.IsEmpty() && En.Num() > 0)
+	{
+		Text(O.Count, Tx + TextW(En.Last(), EnS) + 10.0f, EnY + (En.Num() - 1) * EnS * 1.3f, CountW + 10.0f, EnS, GOLD, EAlign::Left);
+	}
+	Text(FString::Join(Tl, TEXT("\n")), Tx, TlY, MaxW, TlS, WithA(WARM, 0.8f), EAlign::Left, 1.0f, true, EFace::Italic);
+}
+
+float ABakunawaHUD::Chip(const FString& Key, float X, float Cy, float Size, float Alpha)
+{
+	if (Key == TEXT("CLICK") || Key == TEXT("LMB"))
+	{
+		const float Mw = Size * 0.78f;
+		Sprite(TEXT("Mouse"), FVector2D(X + Mw * 0.5f, Cy), FVector2D(Size * 1.15f, Size * 1.15f), FLinearColor(1, 1, 1, Alpha));
+		return Mw;
+	}
+	const float Ks = Size * 0.5f;
+	const float Kw = FMath::Max(Size, TextW(Key, Ks) + Size * 0.55f);
+	Panel(TEXT("KeyCap"), FBox2D(FVector2D(X, Cy - Size * 0.5f), FVector2D(X + Kw, Cy + Size * 0.5f)), 40.0f, Size * 0.3f, FLinearColor(1, 1, 1, Alpha));
+	Text(Key, X, Cy - Ks * 0.72f, Kw, Ks, WARM, EAlign::Center, Alpha, false);
+	return Kw;
+}
+
+void ABakunawaHUD::DrawPrompt(float W, float H)
+{
+	if (Prompt.IsEmpty())
+	{
+		return;
+	}
+	TArray<FString> Keys;
+	const FString Rest = HudLogic::LeadKeys(Prompt, Keys);
+	const float S = 19.0f, ChipS = 28.0f, Ph = 40.0f, PadX = 16.0f, Gap = 6.0f;
+	float ChipsW = 0.0f;
+	for (const FString& K : Keys)
+	{
+		ChipsW += (K == TEXT("CLICK") || K == TEXT("LMB") ? ChipS * 0.78f : FMath::Max(ChipS, TextW(K, ChipS * 0.5f) + ChipS * 0.55f)) + Gap;
+	}
+	const float Tw = TextW(Rest, S);
+	const float Pw = PadX * 2.0f + ChipsW + (Keys.Num() > 0 ? 4.0f : 0.0f) + Tw;
+	const float X0 = W * 0.5f - Pw * 0.5f, Y0 = H - 58.0f;
+	Pill(X0, Y0, Pw, Ph, WithA(PANEL, 0.82f));
+	float X = X0 + PadX;
+	for (const FString& K : Keys)
+	{
+		X += Chip(K, X, Y0 + Ph * 0.5f, ChipS, 1.0f) + Gap;
+	}
+	Text(Rest, X + (Keys.Num() > 0 ? 4.0f : 0.0f), Y0 + (Ph - S * 1.3f) * 0.5f, Tw + 10.0f, S, WARM, EAlign::Left);
+}
+
+void ABakunawaHUD::TextPair(const FString& A, const FLinearColor& Ca, const FString& B, const FLinearColor& Cb, float Cx, float Y, float Size, float Alpha)
+{
+	const float Wa = A.IsEmpty() ? 0.0f : TextW(A, Size), Wb = B.IsEmpty() ? 0.0f : TextW(B, Size);
+	const float Gap = A.IsEmpty() || B.IsEmpty() ? 0.0f : Size * 0.45f;
+	const float X = Cx - (Wa + Gap + Wb) * 0.5f;
+	Text(A, X, Y, Wa + 8.0f, Size, Ca, EAlign::Left, Alpha);
+	Text(B, X + Wa + Gap, Y, Wb + 8.0f, Size, Cb, EAlign::Left, Alpha);
+}
+
+void ABakunawaHUD::PictureCircle(UTexture2D* Tex, FVector2D C, float R, FVector2D UV0, FVector2D UV1, float Alpha)
+{
+	if (!Tex || !Tex->GetResource() || Alpha <= 0.0f || R <= 0.0f)
+	{
+		return;
+	}
+	constexpr int32 N = 40;
+	const FVector2D Uc = (UV0 + UV1) * 0.5, Uh = (UV1 - UV0) * 0.5;
+	const FLinearColor Col(1.0f, 1.0f, 1.0f, Alpha);
+	TArray<FCanvasUVTri> Tris;
+	Tris.Reserve(N);
+	for (int32 I = 0; I < N; ++I)
+	{
+		const double A0 = 2.0 * UE_DOUBLE_PI * I / N, A1 = 2.0 * UE_DOUBLE_PI * (I + 1) / N;
+		const FVector2D D0(FMath::Cos(A0), FMath::Sin(A0)), D1(FMath::Cos(A1), FMath::Sin(A1));
+		FCanvasUVTri T;
+		T.V0_Pos = C * Ui; T.V0_UV = Uc; T.V0_Color = Col;
+		T.V1_Pos = (C + D0 * R) * Ui; T.V1_UV = Uc + D0 * Uh; T.V1_Color = Col;
+		T.V2_Pos = (C + D1 * R) * Ui; T.V2_UV = Uc + D1 * Uh; T.V2_Color = Col;
+		Tris.Add(T);
+	}
+	FCanvasTriangleItem Item(Tris, Tex->GetResource());
+	Item.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Item);
 }
 
 UTexture2D* ABakunawaHUD::KitTex(const TCHAR* Name)
@@ -909,19 +1048,17 @@ void ABakunawaHUD::DrawCorner(float W, float H)
 	}
 	const float Tw = float(Dialogue::CornerLayout(W, H, 0.0f).Text.GetSize().X);
 	const TArray<FString> Tl = WrapText(Ln.Tl, Tw, Dialogue::CORNER_TL);
-	const TArray<FString> En = WrapText(Ln.En, Tw, Dialogue::CORNER_EN);
+	const TArray<FString> En = WrapText(Ln.En, Tw, Dialogue::CORNER_EN, EFace::Italic);
 	const Dialogue::FCornerLayout C = Dialogue::CornerLayout(W, H, Dialogue::LinesHeight(Tl.Num(), Dialogue::CORNER_TL, En.Num(), Dialogue::CORNER_EN));
-	const FVector2D B0 = C.Box.Min, Bs = C.Box.GetSize();
-	Rect(float(B0.X), float(B0.Y), float(Bs.X), float(Bs.Y), WithA(CREAM, 0.95f * A));
-	Frame(float(B0.X), float(B0.Y), float(Bs.X), float(Bs.Y), WithA(BROWN, A), 3.0f);
+	// the night-glass panel (drawn darker than the picture's blue), Lola's face round in the sun-ray portrait ring
+	Panel(TEXT("PanelGlass"), C.Box, 96.0f, 22.0f, FLinearColor(0.42f, 0.45f, 0.6f, 0.93f * A));
 	if (Ln.Face != ELolaFace::None)
 	{
-		const FVector2D F0 = C.Face.Min, Fs = C.Face.GetSize();
-		Rect(float(F0.X), float(F0.Y), float(Fs.X), float(Fs.Y), WithA(FLinearColor(0.85f, 0.78f, 0.64f), A));
-		Picture(StoryTexture(Story::FacePath(Ln.Face)), C.Face, C.FaceUV0, C.FaceUV1, A);
-		Frame(float(F0.X), float(F0.Y), float(Fs.X), float(Fs.Y), WithA(BROWN, A), 3.0f);
+		const FVector2D Fc = C.Face.GetCenter();
+		PictureCircle(StoryTexture(Story::FacePath(Ln.Face)), Fc, 41.0f, C.FaceUV0, C.FaceUV1, A);
+		Sprite(TEXT("PortraitRing"), Fc, FVector2D(146, 146), FLinearColor(1, 1, 1, A));   // its hole is 0.277 of its size
 	}
 	const float Tx = float(C.Text.Min.X), Ty = float(C.Text.Min.Y);
-	Text(FString::Join(Tl, TEXT("\n")), Tx, Ty, Tw, Dialogue::CORNER_TL, INK, EAlign::Left, A, false);
-	Text(FString::Join(En, TEXT("\n")), Tx, Ty + Tl.Num() * Dialogue::CORNER_TL * Dialogue::LINE_H + 6.0f, Tw, Dialogue::CORNER_EN, INK_EN, EAlign::Left, A, false);
+	Text(FString::Join(Tl, TEXT("\n")), Tx, Ty, Tw, Dialogue::CORNER_TL, WARM, EAlign::Left, A, false);
+	Text(FString::Join(En, TEXT("\n")), Tx, Ty + Tl.Num() * Dialogue::CORNER_TL * Dialogue::LINE_H + 6.0f, Tw, Dialogue::CORNER_EN, WithA(WARM, 0.78f), EAlign::Left, A, false, EFace::Italic);
 }

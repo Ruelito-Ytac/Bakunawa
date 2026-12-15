@@ -113,6 +113,21 @@ private:
 	TArray<FString> WrapText(const FString& S, float MaxW, float Size, EFace Face = EFace::Body) const;
 	void Tri(const FVector2D& A, const FVector2D& B, const FVector2D& C, const FLinearColor& Col);
 	void Padlock(float X, float Y, const FLinearColor& Col);
+	/** The game actor (the HUD reads its mode, story step and player for the tracker, marker and labels). */
+	class ABakunawaGame* GameNow() const;
+	/** The quest tracker, top left: diamond + small-caps title, the English objective with its gold count, the
+	 *  Tagalog in italics, on a fading night gradient with a brass edge. Hidden during THE CALL and the end. */
+	void DrawTracker(float W, float H);
+	FBox2D TrackerBox = FBox2D(ForceInit);   // where the tracker was last drawn (design units): world tags keep out
+	/** The bottom prompt: a night pill, glyph chips for the keys it starts with, then the words. */
+	void DrawPrompt(float W, float H);
+	/** One glyph chip (left edge X, centred on Cy, Size tall): the mouse for CLICK / LMB, else a keycap with the key
+	 *  on it. Returns its width. */
+	float Chip(const FString& Key, float X, float Cy, float Size, float Alpha);
+	/** Two words on one centred line in two colours ("Kampana" cream, "3 m" gold). */
+	void TextPair(const FString& A, const FLinearColor& Ca, const FString& B, const FLinearColor& Cb, float Cx, float Y, float Size, float Alpha);
+	/** Part (UV0..UV1) of a texture drawn as a disc of radius R (a round portrait). */
+	void PictureCircle(UTexture2D* Tex, FVector2D C, float R, FVector2D UV0, FVector2D UV1, float Alpha);
 
 	float Ui = 1.0f;   // UI scale: 1 at 1080p
 
