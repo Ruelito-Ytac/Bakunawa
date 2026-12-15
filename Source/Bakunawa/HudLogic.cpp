@@ -257,4 +257,32 @@ namespace HudLogic
 		}
 		return FMath::Min(Half, FMath::Sqrt(R * R - Dx * Dx));
 	}
+
+	TArray<FString> KeyRow(const TArray<FString>& Keys)
+	{
+		TArray<FString> Row;
+		for (const FString& K : Keys)
+		{
+			if (Row.Num() > 0)
+			{
+				Row.Add(KEY_OR);
+			}
+			Row.Add(K);
+		}
+		return Row;
+	}
+
+	bool TagBlocked(FVector2D P, bool bAlert, const FBox2D& Tracker, float W)
+	{
+		const FTopLayout L = TopLayout(W);
+		if (L.Menu.ExpandBy(12.0).IsInside(P))
+		{
+			return true;
+		}
+		if (bAlert)
+		{
+			return false;
+		}
+		return L.Boss.ExpandBy(12.0).IsInside(P) || (Tracker.bIsValid && Tracker.ExpandBy(12.0).IsInside(P));
+	}
 }

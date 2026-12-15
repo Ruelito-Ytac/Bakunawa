@@ -60,6 +60,13 @@ namespace HudLogic
 	 *  or one or two capitals / digits (J, E, RT) ending a word; keys are joined by " / ". A prompt that does not
 	 *  start with a key comes back whole, with no keys. */
 	FString LeadKeys(const FString& Prompt, TArray<FString>& OutKeys);
+	/** The word drawn between two key chips: the keys a prompt starts with are alternatives ("CLICK / SPACE"). */
+	inline const TCHAR* KEY_OR = TEXT("or");
+	/** The prompt's key row: the chips with KEY_OR between them ([mouse] or [SPACE], not two chips side by side). */
+	TArray<FString> KeyRow(const TArray<FString>& Keys);
+	/** A world tag anchored at P (design units) is not drawn: over the pause hint (any tag), or over the boss bar or
+	 *  the quest tracker (all but alerts, which still show over the bar and the tracker). */
+	bool TagBlocked(FVector2D P, bool bAlert, const FBox2D& Tracker, float W);
 
 	/** The judge word without its timing: "PERFECT  +12 ms" gives "PERFECT" (the ms shows only in Settings' test tap). */
 	FString JudgeWord(const FString& Judged);

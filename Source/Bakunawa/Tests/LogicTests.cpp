@@ -146,8 +146,9 @@ bool FBakunawaBeatNoiseTest::RunTest(const FString&)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaMarkerTextTest, "Bakunawa.Logic.MarkerText", BakunawaTestFlags)
 bool FBakunawaMarkerTextTest::RunTest(const FString&)
 {
-	// the gold marker over a target: "CLICK!" once a click (or Space) would pull them, else its name and flat distance
-	TestEqual(TEXT("in reach"), ABakunawaHUD::MarkerText(TEXT("Caloy"), 3.4f, true), FString(TEXT("CLICK!")));
+	// the gold marker over a target: nothing once a click (or Space) would pull them (the prompt names the key; the
+	// user found a mouse chip and "CLICK!" over the target confusing beside it), else its name and flat distance
+	TestEqual(TEXT("in reach"), ABakunawaHUD::MarkerText(TEXT("Caloy"), 3.4f, true), FString());
 	TestEqual(TEXT("out of reach"), ABakunawaHUD::MarkerText(TEXT("Caloy"), 3.6f, false), FString(TEXT("Caloy  4 m")));
 	TestEqual(TEXT("no name"), ABakunawaHUD::MarkerText(TEXT(""), 12.2f, false), FString(TEXT("12 m")));
 	// just out of a pull's reach (3.4 m) it never reads "3 m": that looked like you should already reach them

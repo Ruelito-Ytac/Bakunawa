@@ -318,7 +318,7 @@ FString ABakunawaHUD::MarkerText(const FString& Label, float FlatDistM, bool bIn
 {
 	if (bInReach)
 	{
-		return TEXT("CLICK!");
+		return FString();   // in reach the marker says nothing: the prompt names the key
 	}
 	int32 M = FMath::RoundToInt(FlatDistM);
 	if (FlatDistM >= Tune::PULL_R)
@@ -531,9 +531,9 @@ void ABakunawaHUD::DrawLabels()
 		}
 		const float K = FMath::Clamp(14.0f / FMath::Max(Dm, 1.0f), 0.62f, 1.0f);
 		const FVector2D P(S.X / Ui, S.Y / Ui);   // the anchor, design units
-		if (L.Style != ELabelStyle::Alert && TrackerBox.bIsValid && TrackerBox.ExpandBy(12.0).IsInside(P))
+		if (HudLogic::TagBlocked(P, L.Style == ELabelStyle::Alert, TrackerBox, DesignW))
 		{
-			continue;   // a far tag would print through the quest tracker's words
+			continue;   // a far tag would print through the pause hint, the boss bar or the quest tracker
 		}
 		switch (L.Style)
 		{
@@ -760,7 +760,6 @@ void ABakunawaHUD::DrawMarker(float W, float H)
 	const FVector CamLoc = PlayerOwner->PlayerCameraManager->GetCameraLocation();
 	const FRotator CamRot = PlayerOwner->PlayerCameraManager->GetCameraRotation();
 	const FVector Local = CamRot.UnrotateVector(U - CamLoc);   // X forward, Y right, Z up
-	const FString Dist = Game->Player ? MarkerText(MarkerLabel, FlatDist(Game->Player->GPos(), MarkerG), bMarkerReach) : MarkerLabel;   // "CLICK!" in reach
 	const float Inset = 70.0f;
 	if (Local.X > 50.0)
 	{
@@ -777,14 +776,10 @@ void ABakunawaHUD::DrawMarker(float W, float H)
 			Gradient(C.X - 1.0f, C.Y + 24.0f, 2.0f, 12.0f, GOLD, WithA(GOLD, 0.0f), true);
 			if (bMarkerReach)
 			{
+				// in reach: no words over the target (the prompt says which key); the diamond swells and glows instead
 				const float Pulse = 0.5f + 0.5f * FMath::Sin(Now * 8.0f);
-				const float Ts = 26.0f + 4.0f * Pulse, Cs = 30.0f;
-				const bool bPadNow = Dev == EDevice::Pad;
-				const FString Key = bPadNow ? TEXT("X") : TEXT("CLICK");
-				const FString Say = bPadNow ? TEXT("PALO!") : Dist;   // the pad: "strike!" (a pot, the bell, a door)
-				const float Tw = TextW(Say, Ts, EFace::Title), X0 = C.X - (ChipW(Key, Cs) + 8.0f + Tw) * 0.5f;
-				const float Cw = Chip(Key, X0, C.Y + 40.0f + Ts * 0.65f, Cs, 1.0f);
-				Text(Say, X0 + Cw + 8.0f, C.Y + 40.0f, Tw + 8.0f, Ts, GOLD, EAlign::Left, 1.0f, true, EFace::Title);
+				Sprite(TEXT("QuestDiamond"), C, FVector2D(84, 84) * (1.0f + 0.12f * Pulse), FLinearColor(1.0f, 0.9f, 0.6f, 0.35f + 0.3f * Pulse), -Now * 40.0f);
+				Sprite(TEXT("QuestDiamond"), C, FVector2D(52, 52) * (1.0f + 0.06f * Pulse));
 			}
 			else if (Game->Player)
 			{
@@ -1385,11 +1380,29 @@ void ABakunawaHUD::DrawPrompt(float W, float H)
 	}
 	TArray<FString> Keys;
 	const FString Rest = HudLogic::LeadKeys(Prompt, Keys);
-	const float S = 19.0f, ChipS = 28.0f, Ph = 40.0f, PadX = 16.0f, Gap = 6.0f;
-	float ChipsW = 0.0f;
-	for (const FString& K : Keys)
+	const TArray<FString> Row = HudLogic::KeyRow(Keys);   // [mouse] or [SPACE]
+	const float S = 19.0f, ChipS = 28.0f, Ph = 40.0f, PadX = 16.0f, Gap = 6.0f, OrS = 15.0f;
+	const auto ItemW = [&](const FString& It) { return It == HudLogic::KEY_OR ? TextW(It, OrS) : ChipW(It, ChipS); };
+	const auto DrawRow = [&](float X, float Cy)
 	{
-		ChipsW += ChipW(K, ChipS) + Gap;
+		for (const FString& It : Row)
+		{
+			if (It == HudLogic::KEY_OR)
+			{
+				Text(It, X, Cy - OrS * 0.65f, TextW(It, OrS) + 8.0f, OrS, WithA(WARM, 0.75f), EAlign::Left);
+				X += TextW(It, OrS) + Gap;
+			}
+			else
+			{
+				X += Chip(It, X, Cy, ChipS, 1.0f) + Gap;
+			}
+		}
+		return X;
+	};
+	float ChipsW = 0.0f;
+	for (const FString& It : Row)
+	{
+		ChipsW += ItemW(It) + Gap;
 	}
 	const float Tw = TextW(Rest, S);
 	const float Pw = PadX * 2.0f + ChipsW + (Keys.Num() > 0 ? 4.0f : 0.0f) + Tw;
@@ -1401,21 +1414,13 @@ void ABakunawaHUD::DrawPrompt(float W, float H)
 		Rect(Xi, Yi, Pw, Ph, WithA(PANEL, 0.8f));
 		Gradient(Xi + Pw, Yi, 48.0f, Ph, WithA(PANEL, 0.8f), WithA(PANEL, 0.0f), false);
 		Rect(Xi, Yi, 2.5f, Ph, BRASS);
-		float Xk = Xi + PadX;
-		for (const FString& K : Keys)
-		{
-			Xk += Chip(K, Xk, Yi + Ph * 0.5f, ChipS, 1.0f) + Gap;
-		}
+		const float Xk = DrawRow(Xi + PadX, Yi + Ph * 0.5f);
 		Text(Rest, Xk + (Keys.Num() > 0 ? 4.0f : 0.0f), Yi + (Ph - S * 1.3f) * 0.5f, Tw + 10.0f, S, WARM, EAlign::Left);
 		return;
 	}
 	const float X0 = W * 0.5f - Pw * 0.5f, Y0 = H - 58.0f;   // the lane's beat hint: under the lane
 	Pill(X0, Y0, Pw, Ph, WithA(PANEL, 0.82f));
-	float X = X0 + PadX;
-	for (const FString& K : Keys)
-	{
-		X += Chip(K, X, Y0 + Ph * 0.5f, ChipS, 1.0f) + Gap;
-	}
+	const float X = DrawRow(X0 + PadX, Y0 + Ph * 0.5f);
 	Text(Rest, X + (Keys.Num() > 0 ? 4.0f : 0.0f), Y0 + (Ph - S * 1.3f) * 0.5f, Tw + 10.0f, S, WARM, EAlign::Left);
 }
 

@@ -648,4 +648,35 @@ bool FBakunawaUiMoonIconTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaUiKeyRowTest, "Bakunawa.UI.KeyRow", UiFlags)
+bool FBakunawaUiKeyRowTest::RunTest(const FString&)
+{
+	using HudLogic::KeyRow;
+	const auto Row = [](const TArray<FString>& Keys) { return FString::Join(KeyRow(Keys), TEXT(",")); };
+	TestEqual(TEXT("mouse or space"), Row({ TEXT("CLICK"), TEXT("SPACE") }), FString(TEXT("CLICK,or,SPACE")));
+	TestEqual(TEXT("the pad's two beat buttons"), Row({ TEXT("X"), TEXT("RT") }), FString(TEXT("X,or,RT")));
+	TestEqual(TEXT("one key stays one chip"), Row({ TEXT("CLICK") }), FString(TEXT("CLICK")));
+	TestEqual(TEXT("no keys, no row"), Row({}), FString());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaUiTagBlockedTest, "Bakunawa.UI.TagBlocked", UiFlags)
+bool FBakunawaUiTagBlockedTest::RunTest(const FString&)
+{
+	using HudLogic::TagBlocked;
+	const float W = 1600.0f;
+	const HudLogic::FTopLayout L = HudLogic::TopLayout(W);
+	const FBox2D Tracker(FVector2D(32, 26), FVector2D(450, 200));
+	const FVector2D InMenu = L.Menu.GetCenter(), InBoss = L.Boss.GetCenter(), InTracker = Tracker.GetCenter();
+	TestTrue(TEXT("a house's Zz over the pause hint"), TagBlocked(InMenu, false, Tracker, W));
+	TestTrue(TEXT("even an alert over the pause hint"), TagBlocked(InMenu, true, Tracker, W));
+	TestTrue(TEXT("a tag over the boss bar"), TagBlocked(InBoss, false, Tracker, W));
+	TestFalse(TEXT("an alert over the boss bar still shows"), TagBlocked(InBoss, true, Tracker, W));
+	TestTrue(TEXT("a tag over the tracker"), TagBlocked(InTracker, false, Tracker, W));
+	TestFalse(TEXT("an alert over the tracker still shows"), TagBlocked(InTracker, true, Tracker, W));
+	TestFalse(TEXT("mid-screen is clear"), TagBlocked(FVector2D(W * 0.5f, 450.0f), false, Tracker, W));
+	TestFalse(TEXT("no tracker: its corner is clear"), TagBlocked(InTracker, false, FBox2D(ForceInit), W));
+	return true;
+}
+
 #endif
