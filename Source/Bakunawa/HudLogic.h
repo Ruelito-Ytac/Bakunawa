@@ -1,0 +1,38 @@
+// The HUD's pure logic (UI pass, Task 4): objective splitting, tracker titles, the off-screen marker direction and
+// the boss bar's fill. No drawing here, so it is all testable.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "PlayMode.h"
+#include "Story.h"
+
+namespace HudLogic
+{
+	/** An objective as the quest tracker shows it: the Tagalog line, the English line and the gold count. */
+	struct FObjective
+	{
+		FString Tagalog, English, Count;
+	};
+
+	/** Splits "Tagalog · English" on the first " · ". A trailing "(n/m)" (on either part) becomes Count "n/m";
+	 *  otherwise the text after the last ": " of the English part is Count ("4 good hits"), and the Tagalog part's
+	 *  own ": ..." count is dropped. No " · ": the whole string is English. */
+	FObjective SplitObjective(const FString& Obj);
+
+	/** The short Tagalog title of a story step ("ANG KAMPANA"), "" for steps without one (cards, the end). */
+	FString StepTitle(EStep Step);
+
+	/** The quest tracker's small-caps title: "KABANATA 0 · <step>" by day, "ANG GABI NG EKLIPSE" on the story night,
+	 *  "BANTAY BUWAN" in a match, "" on the menu. */
+	FString TrackerTitle(EPlayMode Mode, bool bStoryDay, EStep Step);
+
+	/** Which way the off-screen marker points, from the target in camera space (X forward, Y right, Z up): screen
+	 *  right / down, normalised. Behind the camera the vertical is cut to a fifth so the arrow points sideways. */
+	FVector2D EdgeDir(const FVector& LocalCam);
+
+	/** Where that arrow sits: from the screen centre along Dir to the Inset frame of a W x H screen. */
+	FVector2D EdgePoint(FVector2D Dir, float W, float H, float Inset);
+
+	/** How full the boss bar is: what is left of the moon, clamp(1 - Eaten, 0, 1). */
+	float BossFill(float Eaten);
+}

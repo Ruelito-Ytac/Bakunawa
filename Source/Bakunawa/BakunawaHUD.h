@@ -102,6 +102,13 @@ private:
 	UPROPERTY() TMap<FString, TObjectPtr<UTexture2D>> StoryTex;
 	/** Draws part (UV0..UV1) of a texture into Dest (design units). */
 	void Picture(UTexture2D* Tex, const FBox2D& Dest, const FVector2D& UV0, const FVector2D& UV1, float Alpha);
+	/** A kit picture (UiKit, /Game/Bakunawa/UI/Kit/T_UI_<Name>), loaded once. */
+	UTexture2D* KitTex(const TCHAR* Name);
+	UPROPERTY() TMap<FName, TObjectPtr<UTexture2D>> KitTexCache;
+	/** A kit picture centred on Center, Size big (design units), tinted, turned RotDeg clockwise. */
+	void Sprite(const TCHAR* Kit, FVector2D Center, FVector2D Size, const FLinearColor& Tint = FLinearColor::White, float RotDeg = 0.0f);
+	/** A kit picture 9-sliced into Dest: MarginPx of the picture's edge kept, DestMargin big on screen. */
+	void Panel(const TCHAR* Kit, const FBox2D& Dest, float MarginPx, float DestMargin, const FLinearColor& Tint = FLinearColor::White);
 	/** Word-wraps S at Size into lines no wider than MaxW (design units), measured like Text draws it. */
 	TArray<FString> WrapText(const FString& S, float MaxW, float Size, EFace Face = EFace::Body) const;
 	void Tri(const FVector2D& A, const FVector2D& B, const FVector2D& C, const FLinearColor& Col);

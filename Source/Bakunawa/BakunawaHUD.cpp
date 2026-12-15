@@ -4,6 +4,8 @@
 #include "Rhythm.h"
 #include "Dialogue.h"
 #include "Story.h"
+#include "UiKit.h"
+#include "HudLogic.h"
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Font.h"
@@ -738,6 +740,56 @@ void ABakunawaHUD::Picture(UTexture2D* Tex, const FBox2D& Dest, const FVector2D&
 	FCanvasTileItem Tile(Dest.Min * Ui, Tex->GetResource(), Dest.GetSize() * Ui, UV0, UV1, FLinearColor(1.0f, 1.0f, 1.0f, Alpha));
 	Tile.BlendMode = SE_BLEND_Translucent;
 	Canvas->DrawItem(Tile);
+}
+
+UTexture2D* ABakunawaHUD::KitTex(const TCHAR* Name)
+{
+	const FName Key(Name);
+	if (const TObjectPtr<UTexture2D>* Found = KitTexCache.Find(Key))
+	{
+		return *Found;
+	}
+	UTexture2D* Tex = LoadObject<UTexture2D>(nullptr, *UiKit::Path(Name));
+	KitTexCache.Add(Key, Tex);
+	return Tex;
+}
+
+void ABakunawaHUD::Sprite(const TCHAR* Kit, FVector2D Center, FVector2D Size, const FLinearColor& Tint, float RotDeg)
+{
+	UTexture2D* Tex = KitTex(Kit);
+	if (!Tex || !Tex->GetResource() || Tint.A <= 0.0f || Size.X <= 0.0 || Size.Y <= 0.0)
+	{
+		return;
+	}
+	FCanvasTileItem Tile((Center - Size * 0.5) * Ui, Tex->GetResource(), Size * Ui, Tint);
+	Tile.BlendMode = SE_BLEND_Translucent;
+	if (RotDeg != 0.0f)
+	{
+		Tile.Rotation = FRotator(0.0f, RotDeg, 0.0f);
+		Tile.PivotPoint = FVector2D(0.5, 0.5);
+	}
+	Canvas->DrawItem(Tile);
+}
+
+void ABakunawaHUD::Panel(const TCHAR* Kit, const FBox2D& Dest, float MarginPx, float DestMargin, const FLinearColor& Tint)
+{
+	UTexture2D* Tex = KitTex(Kit);
+	if (!Tex || !Tex->GetResource() || Tint.A <= 0.0f)
+	{
+		return;
+	}
+	const FVector2D TexSize(Tex->GetSurfaceWidth(), Tex->GetSurfaceHeight());
+	for (const UiKit::FSlice& S : UiKit::NineSlice(Dest, TexSize, MarginPx, DestMargin))
+	{
+		const FVector2D Sz = S.Dest.GetSize();
+		if (Sz.X <= 0.0 || Sz.Y <= 0.0)
+		{
+			continue;
+		}
+		FCanvasTileItem Tile(S.Dest.Min * Ui, Tex->GetResource(), Sz * Ui, S.UV0, S.UV1, Tint);
+		Tile.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Tile);
+	}
 }
 
 TArray<FString> ABakunawaHUD::WrapText(const FString& S, float MaxW, float Size, EFace Face) const

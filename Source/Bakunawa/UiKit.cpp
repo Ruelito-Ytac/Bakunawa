@@ -35,4 +35,24 @@ namespace UiKit
 	TConstArrayView<FAsset> All() { return MakeArrayView(Kit); }
 
 	FString Path(const TCHAR* Name) { return FString::Printf(TEXT("/Game/Bakunawa/UI/Kit/T_UI_%s.T_UI_%s"), Name, Name); }
+
+	TArray<FSlice> NineSlice(const FBox2D& Dest, FVector2D TexSize, float MarginPx, float DestMargin)
+	{
+		const FVector2D Size = Dest.GetSize();
+		const double Mx = FMath::Min<double>(DestMargin, Size.X * 0.5), My = FMath::Min<double>(DestMargin, Size.Y * 0.5);
+		const double Xs[4] = { Dest.Min.X, Dest.Min.X + Mx, Dest.Max.X - Mx, Dest.Max.X };
+		const double Ys[4] = { Dest.Min.Y, Dest.Min.Y + My, Dest.Max.Y - My, Dest.Max.Y };
+		const double U = MarginPx / FMath::Max(TexSize.X, 1.0), V = MarginPx / FMath::Max(TexSize.Y, 1.0);
+		const double Us[4] = { 0.0, U, 1.0 - U, 1.0 }, Vs[4] = { 0.0, V, 1.0 - V, 1.0 };
+		TArray<FSlice> Out;
+		Out.Reserve(9);
+		for (int32 R = 0; R < 3; ++R)
+		{
+			for (int32 C = 0; C < 3; ++C)
+			{
+				Out.Add({ FBox2D(FVector2D(Xs[C], Ys[R]), FVector2D(Xs[C + 1], Ys[R + 1])), FVector2D(Us[C], Vs[R]), FVector2D(Us[C + 1], Vs[R + 1]) });
+			}
+		}
+		return Out;
+	}
 }
