@@ -927,6 +927,7 @@ void ABakunawaGame::Tick(float Dt)
 	FxGallery();
 	TickFx();
 	TickAnimGallery();
+	TickSerpentGallery(Dt);
 	UpdateHazards(Dt);
 	PlanT -= Dt;
 	if (PlanT <= 0.0)
@@ -1550,7 +1551,10 @@ void ABakunawaGame::Automation()
 		Shots.RemoveAt(0);
 		// a story run reloads for the night and takes the same shot times again: its night shots get their own names
 		const TCHAR* Pre = Sim == TEXT("story") && Mode == EPlayMode::Night ? TEXT("night_") : TEXT("");
-		Capture(bOver ? FString(TEXT("shot_end.png")) : FString::Printf(TEXT("%sshot_%03d.png"), Pre, int32(T)));
+		// whole seconds keep their old names; a fractional time adds its tenths (shot_013_5.png)
+		const int32 Tenths = FMath::RoundToInt32(T * 10.0) % 10;
+		Capture(bOver ? FString(TEXT("shot_end.png")) : Tenths == 0 ? FString::Printf(TEXT("%sshot_%03d.png"), Pre, int32(T))
+			: FString::Printf(TEXT("%sshot_%03d_%d.png"), Pre, int32(T), Tenths));
 		if (Shots.Num() == 0 && !Sim.IsEmpty() && QuitAt < 0.0)
 		{
 			QuitAt = Clock + 0.5;

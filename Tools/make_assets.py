@@ -1322,6 +1322,154 @@ def import_tripo():
     eal.save_directory(MODELS_DIR)
 
 
+# The Bakunawa (docs/superpowers/specs/2026-12-16-bakunawa-model-design.md): the Tripo serpent re-rigged by
+# Tools/serpent_rig.py (one mesh, 46 bones: root, spine_00..39, head, jaw, tongue_0..2), posed by the game itself
+SERPENT_DIR = ROOT + "/Serpent"
+SERPENT_SRC = os.path.join(TRIPO_DIR, "bakunawa_48fa29ad")
+SERPENT_FBM = os.path.join(SERPENT_SRC, "tripo_convert_6dbda850-860c-4f2e-a7e6-82d1c499eb33.fbm")
+SERPENT_TEX = "48fa29ad-18fd-4a72-9c05-66c48dcc3478_%s.jpg"
+
+SERPENT_GLOW_CODE = r"""
+// the eyes glow (vertex colour R = 1 on them, Tools/serpent_rig.py); the scales catch the eclipse light on their rims
+return Eye * EyeColor * EyeGlow + Fres * RimColor * RimStrength;
+"""
+
+
+def serpent_texture(kind, name, srgb, normal=False):
+    """One of Tripo's 4K bakes as a 2K texture (plenty for a body seen from the shore; the web build is the budget)."""
+    t = unreal.AssetImportTask()
+    t.set_editor_property("filename", os.path.join(SERPENT_FBM, SERPENT_TEX % kind))
+    t.set_editor_property("destination_path", SERPENT_DIR)
+    t.set_editor_property("destination_name", name)
+    t.set_editor_property("automated", True)
+    t.set_editor_property("replace_existing", True)
+    t.set_editor_property("save", False)
+    tools.import_asset_tasks([t])
+    tex = unreal.load_asset(SERPENT_DIR + "/" + name)
+    if not tex:
+        raise RuntimeError("serpent: texture import failed: " + kind)
+    tex.set_editor_property("srgb", srgb)
+    if normal:
+        tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
+        tex.set_editor_property("flip_green_channel", True)   # Tripo bakes glTF (OpenGL, +Y) normals; UE reads -Y
+    elif not srgb:
+        tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
+    tex.set_editor_property("max_texture_size", 2048)
+    eal.save_loaded_asset(tex)
+    return tex
+
+
+def make_serpent_material(base, nrm, rough):
+    """M_Serpent: Tripo's colour (graded like M_Tripo), its normal map (the scale relief) and roughness map (the wet
+    sheen), the eye glow and a rim; skeletal, two-sided (Tripo meshes are thin shells)."""
+    m = new_material("M_Serpent")
+    m.set_editor_property("used_with_skeletal_mesh", True)
+    m.set_editor_property("two_sided", True)
+    col = node(m, unreal.MaterialExpressionTextureSampleParameter2D, -900, 0, parameter_name="BaseColor", texture=base)
+    grade = custom(m, -500, 100, TRIPO_GRADE_CODE, ["C", "Tint", "Saturation", "Brightness"], desc="SerpentGrade")
+    link(col, "RGB", grade, "C")
+    link(vparam(m, "Tint", (1, 1, 1, 1), y=250), "", grade, "Tint")
+    link(sparam(m, "Saturation", 1.0, y=300), "", grade, "Saturation")
+    link(sparam(m, "Brightness", 1.0, y=350), "", grade, "Brightness")
+    to_prop(grade, "", MP.MP_BASE_COLOR)
+    n = node(m, unreal.MaterialExpressionTextureSampleParameter2D, -900, 450, parameter_name="Normal", texture=nrm,
+             sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+    to_prop(n, "RGB", MP.MP_NORMAL)
+    r = node(m, unreal.MaterialExpressionTextureSampleParameter2D, -900, 750, parameter_name="Roughness", texture=rough,
+             sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+    rmul = node(m, unreal.MaterialExpressionMultiply, -500, 750)
+    link(r, "R", rmul, "A")
+    link(sparam(m, "RoughnessScale", 1.0, x=-700, y=850), "", rmul, "B")
+    to_prop(rmul, "", MP.MP_ROUGHNESS)
+    to_prop(sparam(m, "Specular", 0.5, y=950), "", MP.MP_SPECULAR)
+    glow = custom(m, -300, 1150, SERPENT_GLOW_CODE, ["Eye", "EyeColor", "EyeGlow", "Fres", "RimColor", "RimStrength"],
+                  desc="SerpentGlow")
+    link(node(m, unreal.MaterialExpressionVertexColor, -650, 1100), "R", glow, "Eye")
+    link(vparam(m, "EyeColor", (1.0, 0.62, 0.15, 1), x=-650, y=1200), "", glow, "EyeColor")
+    link(sparam(m, "EyeGlow", 12.0, x=-650, y=1300), "", glow, "EyeGlow")
+    link(node(m, unreal.MaterialExpressionFresnel, -650, 1380, exponent=4.0), "", glow, "Fres")
+    link(vparam(m, "RimColor", (0.55, 0.6, 0.75, 1), x=-650, y=1460), "", glow, "RimColor")
+    link(sparam(m, "RimStrength", 0.25, x=-650, y=1540), "", glow, "RimStrength")
+    to_prop(glow, "", MP.MP_EMISSIVE_COLOR)
+    finish(m)
+    return m
+
+
+def import_serpent():
+    eal.make_directory(SERPENT_DIR)
+    for old in ("SKM_Bakunawa", "SKM_Bakunawa_Skeleton", "SKM_Bakunawa_PhysicsAsset", "MI_Bakunawa",
+                "T_Bakunawa_BaseColor", "T_Bakunawa_Normal", "T_Bakunawa_Roughness"):
+        if eal.does_asset_exist(SERPENT_DIR + "/" + old):
+            eal.delete_asset(SERPENT_DIR + "/" + old)
+    base = serpent_texture("basecolor", "T_Bakunawa_BaseColor", True)
+    nrm = serpent_texture("normal", "T_Bakunawa_Normal", False, normal=True)
+    rough = serpent_texture("roughness", "T_Bakunawa_Roughness", False)
+    parent = make_serpent_material(base, nrm, rough)
+
+    opts = unreal.FbxImportUI()
+    opts.set_editor_property("import_mesh", True)
+    opts.set_editor_property("import_as_skeletal", True)
+    opts.set_editor_property("mesh_type_to_import", unreal.FBXImportType.FBXIT_SKELETAL_MESH)
+    opts.set_editor_property("import_materials", False)
+    opts.set_editor_property("import_textures", False)
+    opts.set_editor_property("import_animations", False)
+    opts.set_editor_property("create_physics_asset", False)
+    skd = opts.get_editor_property("skeletal_mesh_import_data")
+    skd.set_editor_property("vertex_color_import_option", unreal.VertexColorImportOption.REPLACE)
+    skd.set_editor_property("import_morph_targets", False)
+    t = unreal.AssetImportTask()
+    t.set_editor_property("filename", os.path.join(SERPENT_SRC, "SKM_Bakunawa.fbx"))
+    t.set_editor_property("destination_path", SERPENT_DIR)
+    t.set_editor_property("destination_name", "SKM_Bakunawa")
+    t.set_editor_property("automated", True)
+    t.set_editor_property("replace_existing", True)
+    t.set_editor_property("save", True)
+    t.set_editor_property("options", opts)
+    tools.import_asset_tasks([t])
+    mesh = unreal.load_asset(SERPENT_DIR + "/SKM_Bakunawa")
+    if not mesh:
+        raise RuntimeError("serpent: FBX import failed")
+
+    mi = tools.create_asset("MI_Bakunawa", SERPENT_DIR, unreal.MaterialInstanceConstant,
+                            unreal.MaterialInstanceConstantFactoryNew())
+    mi.set_editor_property("parent", parent)
+    mel.set_material_instance_texture_parameter_value(mi, "BaseColor", base)
+    mel.set_material_instance_texture_parameter_value(mi, "Normal", nrm)
+    mel.set_material_instance_texture_parameter_value(mi, "Roughness", rough)
+    mel.update_material_instance(mi)
+    eal.save_loaded_asset(mi)
+    serpent_slot()
+    # anything else the importer made (a material from the FBX, a physics asset)
+    for path in eal.list_assets(SERPENT_DIR, recursive=False):
+        base_name = path.split("/")[-1].split(".")[0]
+        if base_name not in ("SKM_Bakunawa", "SKM_Bakunawa_Skeleton", "MI_Bakunawa", "T_Bakunawa_BaseColor",
+                             "T_Bakunawa_Normal", "T_Bakunawa_Roughness"):
+            log("serpent: removing importer extra " + base_name)
+            eal.delete_asset(path)
+    skel = mesh.get_editor_property("skeleton")
+    log("imported SKM_Bakunawa: skeleton %s" % (skel.get_name() if skel else "none"))
+    eal.save_directory(SERPENT_DIR)
+
+
+def serpent_slot():
+    """Points SKM_Bakunawa's material slot at MI_Bakunawa. Its own step too ("serpentslot"): the FBX import can
+    finish after the "serpent" step sets it, leaving the engine's grid material (the game sets the material itself
+    either way, Serpent.cpp)."""
+    mesh = unreal.load_asset(SERPENT_DIR + "/SKM_Bakunawa")
+    mi = unreal.load_asset(SERPENT_DIR + "/MI_Bakunawa")
+    # new entries: editing the copies get_editor_property returns doesn't stick
+    new = []
+    for sm in mesh.get_editor_property("materials"):
+        n = unreal.SkeletalMaterial()
+        n.set_editor_property("material_interface", mi)
+        n.set_editor_property("material_slot_name", sm.get_editor_property("material_slot_name"))
+        new.append(n)
+    mesh.modify()
+    mesh.set_editor_property("materials", new)
+    eal.save_loaded_asset(mesh, False)
+    log("serpentslot: %s" % [sm.get_editor_property("material_interface").get_name() for sm in mesh.get_editor_property("materials")])
+
+
 STEPS = [("lit", lambda: make_lit()), ("translucent", lambda: make_translucent()), ("unlit", lambda: make_unlit()),
          ("groundring", lambda: make_ground_ring()),
          ("soundring", lambda: make_sound_ring()),
@@ -1329,7 +1477,9 @@ STEPS = [("lit", lambda: make_lit()), ("translucent", lambda: make_translucent()
          ("painterly", lambda: make_painterly()), ("ground", lambda: make_ground()), ("planks", lambda: make_planks()),
          ("foliage", lambda: make_foliage()), ("sounds", lambda: import_sounds()), ("logo", lambda: import_logo()), ("fonts", lambda: import_fonts()), ("ui", lambda: import_ui()),
          ("storyart", lambda: import_storyart()),
-         ("tripo", lambda: import_tripo()), ("tripolook", lambda: tripo_look()), ("map", lambda: make_map())]
+         ("tripo", lambda: import_tripo()), ("tripolook", lambda: tripo_look()), ("serpent", lambda: import_serpent()),
+         ("serpentslot", lambda: serpent_slot()),
+         ("map", lambda: make_map())]
 
 
 def main():

@@ -144,7 +144,6 @@ struct FHazard
 	UMaterialInstanceDynamic* Mat = nullptr;
 	Shapes::FRing Ring;        // its circle on the ground (M_GroundRing), updated as the attack comes
 	bool bDone = false;
-	UStaticMeshComponent* Tail = nullptr;
 	AKid* Kid = nullptr;
 	FVector Run = FVector::ZeroVector;
 };
@@ -308,6 +307,12 @@ private:
 	void BuildMeshGallery();
 	FString MeshGallery;
 	bool bAnimGallery = false;
+	/** -serpentgallery: the random attacks stop; once the Bakunawa bites, the same moves play at fixed times (s since
+	 *  the bite: slams at 1, 7, 13 and 32, a roar at 19, a tongue at 24, a flinch at 29, then the tongue alone at five
+	 *  spots round the village every 3 s from 38), for screenshot checks. */
+	void TickSerpentGallery(float Dt);
+	bool bSerpentGallery = false;
+	double SerpentGalleryT = -1.0;
 	UPROPERTY() TArray<TObjectPtr<USkeletalMeshComponent>> GalleryMeshes;
 	TArray<double> GalleryPh;
 	double FxGalleryT = 0.0;
@@ -529,6 +534,8 @@ private:
 
 	// ---- BakunawaGame_Hazards.cpp
 	void Slam();
+	/** A tail slam at C (Godot space, on the ground): the circle, the villagers running, the tail itself. */
+	void SlamAt(FVector C);
 	void Roar();
 	void Tongue();
 	void UpdateHazards(float Dt);

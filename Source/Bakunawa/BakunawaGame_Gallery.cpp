@@ -4,6 +4,7 @@
 #include "KidAnim.h"
 #include "Look.h"
 #include "Mannequin.h"
+#include "Serpent.h"
 #include "Tune.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -134,6 +135,69 @@ void ABakunawaGame::BuildMeshGallery()
 			AddInstanceComponent(C);
 			C->SetWorldLocationAndRotation(G2U(P), FRotator(0, 90.0f * K, 0));
 			AddLabel(FString::Printf(TEXT("%s yaw %d"), *Short, 90 * K), P + FVector(0, 1.0, -7.0), FLinearColor::Yellow, 90, true, ELabelStyle::Plain);
+		}
+	}
+}
+
+void ABakunawaGame::TickSerpentGallery(float Dt)
+{
+	if (!bSerpentGallery || State != EMatchState::Bite || !Serpent)
+	{
+		return;
+	}
+	SlamTimer = RoarTimer = TongueTimer = 1e9;
+	const double Prev = SerpentGalleryT;
+	if (Prev < 0.0)
+	{
+		SerpentGalleryT = 0.0;
+		UE_LOG(LogTemp, Display, TEXT("SerpentGallery: start at clock %.3f"), Clock);
+		return;
+	}
+	SerpentGalleryT += Dt;
+	auto At = [&](double S) { return Prev < S && SerpentGalleryT >= S; };
+	if (At(1.0))
+	{
+		SlamAt(FVector(-31, 0, 8));    // a front house, left
+	}
+	if (At(7.0))
+	{
+		SlamAt(FVector(-5, 0, 27));    // behind the front row: down from above
+	}
+	if (At(13.0))
+	{
+		SlamAt(FVector(32, 0, 21));    // right, between the rows
+	}
+	if (At(19.0))
+	{
+		Roar();
+	}
+	if (At(24.0))
+	{
+		Tongue();
+	}
+	if (At(29.0))
+	{
+		Serpent->Flinch = 1.0f;
+	}
+	if (At(32.0))
+	{
+		SlamAt(Tune::BELL_POS);
+	}
+	// the tongue alone at the village's edges (no hazard): near shore, far corners, the back row; 3 s each, aimed
+	// for 1.5 s then shot
+	const FVector TongueSpots[5] = { FVector(0, 1, 0), FVector(-40, 1, 4), FVector(40, 1, 4), FVector(-30, 1, 34), FVector(28, 1, 34) };
+	for (int32 I = 0; I < 5; ++I)
+	{
+		const double S0 = 38.0 + 3.0 * I;
+		if (SerpentGalleryT >= S0 && SerpentGalleryT < S0 + 1.5)
+		{
+			Serpent->TongueTarget = TongueSpots[I];
+			Serpent->AimT = 0.2f;
+		}
+		if (At(S0 + 1.5))
+		{
+			Serpent->TongueTarget = TongueSpots[I];
+			Serpent->TongueT = 0.45f;
 		}
 	}
 }

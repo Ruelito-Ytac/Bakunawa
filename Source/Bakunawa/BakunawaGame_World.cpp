@@ -86,6 +86,7 @@ void ABakunawaGame::ParseArgs()
 	bFlingHurt = FParse::Param(Cmd, TEXT("flinghurt"));
 	bHurtAtCall = FParse::Param(Cmd, TEXT("hurtatcall"));
 	bAnimGallery = FParse::Param(Cmd, TEXT("animgallery"));
+	bSerpentGallery = FParse::Param(Cmd, TEXT("serpentgallery"));
 	FParse::Value(Cmd, TEXT("meshgallery="), MeshGallery, false);   // false: keep the commas
 	FString Tod;
 	if (FParse::Value(Cmd, TEXT("tod="), Tod) && !DayLook::Parse(Tod, TimeOfDay))

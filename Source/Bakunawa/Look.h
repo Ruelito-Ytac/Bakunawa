@@ -106,6 +106,9 @@ namespace Look
 	inline constexpr const TCHAR* PalmA = TEXT("/Game/Bakunawa/Models/SM_CoconutPalm_A.SM_CoconutPalm_A");
 	inline constexpr const TCHAR* PalmB = TEXT("/Game/Bakunawa/Models/SM_CoconutPalm_B.SM_CoconutPalm_B");
 	inline constexpr const TCHAR* Banana = TEXT("/Game/Bakunawa/Models/SM_BananaPlant.SM_BananaPlant");
+	// the Bakunawa: the Tripo serpent re-rigged by Tools/serpent_rig.py (make_assets step "serpent"), posed by Serpent.cpp
+	inline constexpr const TCHAR* SerpentMesh = TEXT("/Game/Bakunawa/Serpent/SKM_Bakunawa.SKM_Bakunawa");
+	inline constexpr const TCHAR* SerpentMat = TEXT("/Game/Bakunawa/Serpent/MI_Bakunawa.MI_Bakunawa");
 
 	// where and how big the Tripo story props stand (Godot metres; each mesh is 1 m tall, base at its pivot)
 	inline const FVector DRUM_POS(0.0, 0.0, 9.5);
@@ -120,7 +123,7 @@ namespace Look
 	inline constexpr float TORCH_FIRE_SCALE = 0.4f;
 	inline constexpr const TCHAR* FxTorch = TEXT("/Game/Vefects/Free_Fire/Shared/Particles/NS_Fire_Small.NS_Fire_Small");
 
-	inline constexpr const TCHAR* All[] = { KuboA, KuboB, KuboC, KuboD, Drum, Bell, BellFrame, Bangka, PalmA, PalmB, Banana, FxTorch, Lamppost,
+	inline constexpr const TCHAR* All[] = { KuboA, KuboB, KuboC, KuboD, Drum, Bell, BellFrame, Bangka, PalmA, PalmB, Banana, SerpentMesh, SerpentMat, FxTorch, Lamppost,
 		DockBridge, DockDeck, DockPiling, DockMooring, KidPot, KidSpoon, FxShockwave, FxLevelUp, FxNotes, FxBellWave, FxImpact, FxHealAura, FxHealBuff, Rock1, Rock2, Rock3, Rock4,
 		Log, SGrass1, SGrass2, SGrass3, SGrass4, SGrass5, SFlower1, SFlower2, SFlower3, Bush1, Bush2, Broadleaf1, Broadleaf2,
 		Birch1, Birch2, Stone1, Stone2, Stone3, Boulder, Paddle, Basket1, Basket2, Basket3, Bucket, Crate, Barrel, Fish, Sack, Coconut, BigPot,

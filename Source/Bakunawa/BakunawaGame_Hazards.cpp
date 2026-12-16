@@ -90,15 +90,20 @@ void ABakunawaGame::Slam()
 	{
 		C = Houses[FMath::RandRange(0, Houses.Num() - 1)].Door;
 	}
+	SlamAt(C);
+}
+
+void ABakunawaGame::SlamAt(FVector C)
+{
 	C.Y = 0.0;
+	// the Bakunawa's own tail comes out of the sea and lands here after SLAM_TELE (SerpentPose); a spot past its
+	// reach (only the village's far back corners) moves toward the sea, its circle still over the spot
+	C = Serpent->StartSlam(C);
 	FHazard H;
 	H.Kind = EHazardKind::Slam;
 	H.C = C;
 	SlamRing(H.Ring);
 	H.Disc = HazardDisc(C + FVector(0, 0.06, 0), H);
-	H.Tail = Shapes::Box(this, nullptr, FVector(3.0, 3.0, 12.0), C + FVector(0, 30.0, 0), Serpent->BodyMat);
-	H.Tail->SetWorldRotation(FRotator(0, FMath::FRandRange(-180.0f, 180.0f), 0));
-	H.Tail->SetVisibility(false);
 	Hazards.Add(H);
 	Dbg.Slams += 1;
 	// the night village (2026-12-15): villagers in the circle see it and run out of it, each after a moment
@@ -222,21 +227,10 @@ void ABakunawaGame::UpdateHazards(float Dt)
 			{
 				const float U = float(H.T / Tune::SLAM_TELE);
 				UpdateRing(H, 0.8f + 0.2f * FMath::Sin(float(H.T) * (10.0f + 16.0f * U)), U);
-				const double Fall = (H.T - (Tune::SLAM_TELE - 0.3)) / 0.3;
-				if (Fall > 0.0)
-				{
-					H.Tail->SetVisibility(true);
-					FVector L = U2G(H.Tail->GetComponentLocation());
-					L.Y = FMath::Lerp(30.0, 1.5, Fall);
-					H.Tail->SetWorldLocation(G2U(L));
-				}
 			}
 			else if (!H.bDone)
 			{
 				H.bDone = true;
-				FVector L = U2G(H.Tail->GetComponentLocation());
-				L.Y = 1.5;
-				H.Tail->SetWorldLocation(G2U(L));
 				SlamHit(H);
 			}
 			else if (H.T > Tune::SLAM_TELE + 0.7)
@@ -282,9 +276,12 @@ void ABakunawaGame::UpdateHazards(float Dt)
 				const FVector Kp = H.Kid->GPos();
 				H.C = FVector(Kp.X, 0, Kp.Z);
 				H.Disc->SetWorldLocation(G2U(H.C + FVector(0, 0.07, 0)));
+				Serpent->TongueTarget = H.C + FVector(0, 1.0, 0);   // the head follows the kid, its tongue flicking
+				Serpent->AimT = 0.2f;
 			}
 			else if (H.T < Tune::TONGUE_TRACK + Tune::TONGUE_LOCK)
 			{
+				Serpent->AimT = 0.2f;
 				TongueRing(H.Ring, true);
 				UpdateRing(H, 0.8f + 0.2f * FMath::Sin(float(H.T) * 30.0f), float((H.T - Tune::TONGUE_TRACK) / Tune::TONGUE_LOCK));
 			}
@@ -428,10 +425,6 @@ void ABakunawaGame::RemoveHazard(int32 Index)
 	if (H.Disc)
 	{
 		H.Disc->DestroyComponent();
-	}
-	if (H.Tail)
-	{
-		H.Tail->DestroyComponent();
 	}
 	Hazards.RemoveAt(Index);
 }
