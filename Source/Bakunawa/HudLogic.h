@@ -75,4 +75,25 @@ namespace HudLogic
 	 *  centred (narrower on a narrow screen), the menu hint top right. None overlap, all inside [16, W - 16]. */
 	struct FTopLayout { FBox2D Tracker, Boss, Gising, Menu; };
 	FTopLayout TopLayout(float W);
+
+	/** The day task's live count for the tracker, "(2/4)" (pulls, drum hits, bell hits, lamps), never past the goal;
+	 *  empty for a task with no count. */
+	FString DayCount(EStep Step, const FStoryIn& In);
+	/** The objective with its count after the English part ("Tl · En (2/4)"), which SplitObjective takes as the count. */
+	FString WithCount(const FString& Objective, const FString& Count);
+
+	/** How a world badge (a house's Zz, a place's name, a person's name) draws while the main task's marker is up:
+	 *  smaller and dimmer, so the main marker leads; whole when it stands at the main target or with no main task. */
+	struct FBadgeLook { float Scale = 1.0f, Alpha = 1.0f; };
+	FBadgeLook SideBadge(bool bMainOn, float DistToMainM);
+
+	/** The main marker's light beam (design units, screen y): from under the icon down to the target's ground point,
+	 *  stopped at Floor (above the lane and the prompt); false when it would be too short to read or the ground is
+	 *  above the icon. */
+	bool BeamSpan(float IconBottomY, float FootY, float Floor, float& OutTop, float& OutBottom);
+
+	/** Lola's corner line: her red name ribbon on the box's top edge over the text column; the text moves down by
+	 *  CORNER_NAME_GAP to clear it. */
+	constexpr float CORNER_NAME_GAP = 12.0f;
+	FBox2D CornerRibbon(const FBox2D& Box, const FBox2D& Text);
 }

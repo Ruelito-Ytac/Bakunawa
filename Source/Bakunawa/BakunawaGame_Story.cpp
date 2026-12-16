@@ -468,10 +468,12 @@ void ABakunawaGame::DayHud()
 	case EStep::Wake:
 		H->bMarker = Houses.IsValidIndex(WakeHouse);
 		H->MarkerG = H->bMarker ? Houses[WakeHouse].Door : FVector::ZeroVector;
+		H->MarkerLabel = TEXT("Bahay");   // the main marker's plate names it (as the night guide does)
 		break;
 	case EStep::Torch:
 		H->bMarker = Torches.IsValidIndex(DayTorch);
 		H->MarkerG = H->bMarker ? Torches[DayTorch].Pos : FVector::ZeroVector;
+		H->MarkerLabel = TEXT("Sulo");
 		break;
 	case EStep::PullCaloy:
 		H->MarkerG = Kids.IsValidIndex(3) ? Kids[3]->GPos() : FVector::ZeroVector;

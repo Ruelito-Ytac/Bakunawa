@@ -49,7 +49,7 @@ bool FBakunawaUiKitTest::RunTest(const FString&)
 {
 	// every kit picture is imported at exactly its listed size, as a UI texture; names are unique
 	TestEqual(TEXT("path"), UiKit::Path(TEXT("Gong")), FString(TEXT("/Game/Bakunawa/UI/Kit/T_UI_Gong.T_UI_Gong")));
-	TestEqual(TEXT("kit size"), UiKit::All().Num(), 29);
+	TestEqual(TEXT("kit size"), UiKit::All().Num(), 32);
 	TSet<FString> Names;
 	for (const UiKit::FAsset& A : UiKit::All())
 	{
@@ -676,6 +676,93 @@ bool FBakunawaUiTagBlockedTest::RunTest(const FString&)
 	TestFalse(TEXT("an alert over the tracker still shows"), TagBlocked(InTracker, true, Tracker, W));
 	TestFalse(TEXT("mid-screen is clear"), TagBlocked(FVector2D(W * 0.5f, 450.0f), false, Tracker, W));
 	TestFalse(TEXT("no tracker: its corner is clear"), TagBlocked(InTracker, false, FBox2D(ForceInit), W));
+	return true;
+}
+
+// The main task stands out (the user, 2026-12-16: "i got confuse where's the main priority"): the tracker says WHAT in one
+// short line with a live count, the marker is the amber MainQuest over a light beam, and the other world badges step back.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaUiDayCountTest, "Bakunawa.UI.DayCount", UiFlags)
+bool FBakunawaUiDayCountTest::RunTest(const FString&)
+{
+	using HudLogic::DayCount;
+	FStoryIn In;
+	In.Lamps = 2;
+	TestEqual(TEXT("lamps so far"), DayCount(EStep::Lamps, In), FString(TEXT("(2/4)")));
+	In.Pulls = 1;
+	TestEqual(TEXT("boat pulls"), DayCount(EStep::PullBangka, In), FString(TEXT("(1/4)")));
+	In.GoodHits = 3;
+	TestEqual(TEXT("drum hits"), DayCount(EStep::DrumAlong, In), FString(TEXT("(3/4)")));
+	In.BellHits = 9;
+	TestEqual(TEXT("never past the goal"), DayCount(EStep::Bell, In), FString(TEXT("(4/4)")));
+	TestEqual(TEXT("a step with no count"), DayCount(EStep::Wake, In), FString());
+	TestEqual(TEXT("finding Lola has no count"), DayCount(EStep::FindLola, In), FString());
+	// the count lands in the tracker's gold count, the English stays the short line
+	const HudLogic::FObjective O = HudLogic::SplitObjective(HudLogic::WithCount(Story::Objective(EStep::Lamps), TEXT("(2/4)")));
+	TestEqual(TEXT("the lamps line"), O.English, FString(TEXT("Light the village lamps")));
+	TestEqual(TEXT("its count (the tracker drops the brackets)"), O.Count, FString(TEXT("2/4")));
+	TestEqual(TEXT("no count, no change"), HudLogic::WithCount(TEXT("A · B"), FString()), FString(TEXT("A · B")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaUiTrackerWordsTest, "Bakunawa.UI.TrackerWords", UiFlags)
+bool FBakunawaUiTrackerWordsTest::RunTest(const FString&)
+{
+	// every task's tracker line is short (one line at the tracker's size) and names no keys: the prompt does that
+	for (int32 I = 0; I < int32(EStep::Done); ++I)
+	{
+		const FString Obj = Story::Objective(EStep(I));
+		if (Obj.IsEmpty())
+		{
+			continue;
+		}
+		const HudLogic::FObjective O = HudLogic::SplitObjective(Obj);
+		const FString Name = FString::Printf(TEXT("step %d "), I);
+		TestTrue(Name + TEXT("is short: ") + O.English, O.English.Len() <= 24);
+		TestTrue(Name + TEXT("names no key"), !Obj.Contains(TEXT("click"), ESearchCase::IgnoreCase) && !Obj.Contains(TEXT("(J")));
+		TestTrue(Name + TEXT("has no built-in count"), O.Count.IsEmpty());
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaUiSideBadgeTest, "Bakunawa.UI.SideBadge", UiFlags)
+bool FBakunawaUiSideBadgeTest::RunTest(const FString&)
+{
+	using HudLogic::SideBadge;
+	const HudLogic::FBadgeLook Off = SideBadge(false, 30.0f);
+	TestTrue(TEXT("no main task: full size and strength"), Off.Scale == 1.0f && Off.Alpha == 1.0f);
+	const HudLogic::FBadgeLook Far = SideBadge(true, 30.0f);
+	TestTrue(TEXT("a main task: other badges smaller"), Far.Scale < 0.85f && Far.Scale >= 0.6f);
+	TestTrue(TEXT("... and dimmer"), Far.Alpha <= 0.6f && Far.Alpha >= 0.35f);
+	const HudLogic::FBadgeLook At = SideBadge(true, 1.5f);
+	TestTrue(TEXT("the badge at the main target stays whole"), At.Scale == 1.0f && At.Alpha == 1.0f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaUiBeamTest, "Bakunawa.UI.Beam", UiFlags)
+bool FBakunawaUiBeamTest::RunTest(const FString&)
+{
+	using HudLogic::BeamSpan;
+	float Top = 0.0f, Bottom = 0.0f;
+	TestTrue(TEXT("a target below its marker gets a beam"), BeamSpan(300.0f, 520.0f, 900.0f, Top, Bottom));
+	TestEqual(TEXT("from under the icon"), Top, 300.0f);
+	TestEqual(TEXT("down to the ground"), Bottom, 520.0f);
+	TestTrue(TEXT("a ground point below the screen"), BeamSpan(300.0f, 1400.0f, 900.0f, Top, Bottom));
+	TestEqual(TEXT("stops at the screen's bottom"), Bottom, 900.0f);
+	TestFalse(TEXT("too short to read: none"), BeamSpan(300.0f, 312.0f, 900.0f, Top, Bottom));
+	TestFalse(TEXT("ground above the icon (looking down steeply): none"), BeamSpan(300.0f, 250.0f, 900.0f, Top, Bottom));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaUiCornerNameTest, "Bakunawa.UI.CornerName", UiFlags)
+bool FBakunawaUiCornerNameTest::RunTest(const FString&)
+{
+	// Lola's corner line wears the story pages' red LOLA ribbon on the box's top edge, over the text column
+	const FBox2D Box(FVector2D(20, 560), FVector2D(660, 700)), TextBox(FVector2D(148, 576), FVector2D(644, 684));
+	const FBox2D R = HudLogic::CornerRibbon(Box, TextBox);
+	TestTrue(TEXT("straddles the box's top edge"), R.Min.Y < Box.Min.Y && R.Max.Y > Box.Min.Y);
+	TestTrue(TEXT("starts at the text column"), FMath::Abs(R.Min.X - TextBox.Min.X) <= 8.0);
+	TestTrue(TEXT("clear of the shifted text"), R.Max.Y <= TextBox.Min.Y + HudLogic::CORNER_NAME_GAP);
+	TestTrue(TEXT("wide enough for LOLA"), R.GetSize().X >= 100.0 && R.GetSize().Y >= 24.0);
 	return true;
 }
 

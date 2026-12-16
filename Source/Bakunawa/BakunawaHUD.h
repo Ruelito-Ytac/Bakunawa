@@ -128,6 +128,11 @@ private:
 	float CardT = 0.0f, CardDur = 0.0f;
 	void DrawStory(float W, float H, float Dt);
 	void DrawMarker(float W, float H);
+	/** The main task's marker is on screen this frame (DrawStory draws it): the world badges step back. */
+	bool MainMarkerOn() const;
+	/** The main marker's words ("Ilaw  16 m") on a dark plate with a brass rim, centred on Center; PlateSize is its size. */
+	void PlateWords(const FString& Label, const FString& Metres, FVector2D Center);
+	FVector2D PlateSize(const FString& Label, const FString& Metres);
 	/** A story page: the painted picture, Lola's portrait, the cream box, the name ribbon, the continue arrow. */
 	void DrawPage(float W, float H);
 	/** A corner line: a small cream box with Lola's face, above the rhythm lane. */

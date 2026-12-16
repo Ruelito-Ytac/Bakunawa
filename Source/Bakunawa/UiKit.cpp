@@ -16,6 +16,8 @@ namespace UiKit
 			{ TEXT("LanePlaque"), 256, 128 },
 			// quest marker
 			{ TEXT("QuestDiamond"), 256, 256 }, { TEXT("EdgeBadge"), 256, 256 },
+			// the main task (UIArt sheet 6): amber, so it leads every other marker
+			{ TEXT("MainQuest"), 256, 256 }, { TEXT("MainEdge"), 256, 256 }, { TEXT("MainTrack"), 128, 128 },
 			// bars
 			{ TEXT("BossFrame"), 1024, 96 }, { TEXT("BossEaten"), 512, 64 }, { TEXT("BellEmblem"), 256, 256 },
 			{ TEXT("BellRing"), 256, 256 },

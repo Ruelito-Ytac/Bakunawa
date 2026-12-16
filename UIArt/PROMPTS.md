@@ -107,3 +107,30 @@ are low-contrast on bare sand, so the game shows them on panels).
 
 All 29 pieces passed the rubric on the first generation; none needed a regeneration or a hand touch-up.
 ChatGPT conversation: "Create Folklore UI Sprite Sheet" in the user's ChatGPT history.
+
+## Sheet 6: the main quest (`raw/sheet6_mainquest.png`, 2172x724, 3x1), 2026-12-16
+
+The user found the quest marker no more important than the sleeping-house badges (all brass and blue). The main quest
+gets its own warm amber; everything else stays brass and blue. Attached: the logo (colour reference) and a picture of
+the current QuestDiamond / EdgeBadge / ZzBadge on night blue.
+
+> Image 1 (the logo) is ONLY a colour and material reference (warm antique brass and gold, the sun-ray motif); do not
+> copy the logo or its lettering. Image 2 shows my game's CURRENT map markers (brass with deep blue enamel): the new
+> pieces must match their brass craftsmanship and painterly game-UI style, but be clearly MORE important. Create ONE
+> image: a sprite sheet of 3 separate game UI icons for a Filipino-folklore rhythm game, in ONE row of 3 cells with wide
+> empty gaps between the pieces, on a perfectly flat solid pure green background (#00FF00, chroma-key green, no
+> gradient, no texture, no shadow or glow on the background). No text, no letters, no numbers, no watermark anywhere.
+> Each piece centred in its cell, front view, perfectly symmetric, crisp clean edges, polished console-quality game UI,
+> all lit from the top, bright polished gold (brighter and warmer than the brass in image 2). These are for the MAIN
+> QUEST, so they use a glowing warm amber-orange ember enamel (like a lit oil lamp or the setting sun) instead of blue.
+> (1) The main quest marker: a bold diamond (rhombus standing on its point) with a thick polished gold frame and a
+> glowing amber-orange ember gem centre with a bright warm-white highlight, surrounded by a crown of long and short gold
+> sun rays (eight long rays, eight short), and a small sharp gold point at the very bottom that points down at the
+> target; it must look grand and clearly more important than the marker in image 2. (2) The main quest off-screen
+> badge: a round polished gold medallion with a glowing amber-orange ember enamel centre and a bold thick gold chevron
+> arrow pointing right, with a ring of small short gold sun rays around the medallion. (3) A small simple main quest icon
+> for a quest list: the same gold-framed diamond with the amber ember gem, but only four short rays, very bold simple
+> shapes that still read clearly at 24 pixels. Do not use green anywhere in the pieces.
+
+Cut: `MainQuest MainEdge` 256x256 pad, `MainTrack` 128x128 pad. Grill: first try passed (night, sand, 22-40 px; the
+amber reads as the most important marker beside the blue QuestDiamond / EdgeBadge).

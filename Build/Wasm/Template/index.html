@@ -501,4 +501,15 @@ for (const level of ['log', 'warn', 'error']) {
   const set = () => loader.style.setProperty('--p', String(Math.max(0, Math.min(100, Number(bar.getAttribute('aria-valuenow')) || 0))));
   new MutationObserver(set).observe(bar, { attributes: true, attributeFilter: ['aria-valuenow'] }); set(); })();
 </script>
+<script>
+// Bakunawa: while the game's own menu is open (its pointer capture off: Module.ueWebPage.wanted, or before the page's hook
+// exists Module.ueWebPageWanted, is false) its footer names Esc / Enter at the bottom, so the page's key list hides and
+// the hint plate with it unless it still asks for a click for sound (the user saw the two overlap, 2026-12-16)
+(() => { const hint = document.getElementById('hint'), keys = document.getElementById('hint-keys'), sound = document.getElementById('hint-sound');
+  if (!hint || !keys) return;
+  setInterval(() => { const m = window.Module;
+    const inMenu = !!m && (m.ueWebPage ? m.ueWebPage.wanted === false : m.ueWebPageWanted === false);
+    keys.style.display = inMenu ? 'none' : '';
+    hint.style.visibility = inMenu && (!sound || sound.hidden) ? 'hidden' : ''; }, 150); })();
+</script>
 </body></html>

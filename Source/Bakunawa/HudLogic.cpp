@@ -285,4 +285,48 @@ namespace HudLogic
 		}
 		return L.Boss.ExpandBy(12.0).IsInside(P) || (Tracker.bIsValid && Tracker.ExpandBy(12.0).IsInside(P));
 	}
+
+	FString DayCount(EStep Step, const FStoryIn& In)
+	{
+		int32 Have = 0, Need = 0;
+		switch (Step)
+		{
+		case EStep::PullBangka: Have = In.Pulls; Need = Story::PULLS_NEEDED; break;
+		case EStep::DrumAlong: Have = In.GoodHits; Need = Story::HITS_NEEDED; break;
+		case EStep::Bell: Have = In.BellHits; Need = Story::BELL_HITS_NEEDED; break;
+		case EStep::Lamps: Have = In.Lamps; Need = Story::LAMPS_NEEDED; break;
+		default: return FString();
+		}
+		return FString::Printf(TEXT("(%d/%d)"), FMath::Clamp(Have, 0, Need), Need);
+	}
+
+	FString WithCount(const FString& Objective, const FString& Count)
+	{
+		return Count.IsEmpty() ? Objective : Objective + TEXT(" ") + Count;
+	}
+
+	FBadgeLook SideBadge(bool bMainOn, float DistToMainM)
+	{
+		FBadgeLook L;
+		if (bMainOn && DistToMainM > 5.0f)   // a house's Zz sits a few metres from its door, where the marker stands
+		{
+			L.Scale = 0.75f;
+			L.Alpha = 0.5f;
+		}
+		return L;
+	}
+
+	bool BeamSpan(float IconBottomY, float FootY, float Floor, float& OutTop, float& OutBottom)
+	{
+		OutTop = IconBottomY;
+		OutBottom = FMath::Min(FootY, Floor);
+		return OutBottom - OutTop >= 24.0f;
+	}
+
+	FBox2D CornerRibbon(const FBox2D& Box, const FBox2D& Text)
+	{
+		const float H = 28.0f, W = 116.0f;
+		const float Top = float(Box.Min.Y) - H * 0.5f;
+		return FBox2D(FVector2D(Text.Min.X - 6.0f, Top), FVector2D(Text.Min.X - 6.0f + W, Top + H));
+	}
 }

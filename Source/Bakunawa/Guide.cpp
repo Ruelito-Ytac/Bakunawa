@@ -43,7 +43,7 @@ namespace Guide
 			O.bReach = In.InjuredDist <= Tune::HEAL_R;
 			break;
 		case EGuide::Torch:
-			O.Objective = TEXT("Sindihan ang sulo · Relight the torch");
+			O.Objective = TEXT("Sindihan muli ang sulo · Relight the torch");
 			O.bMarker = true;
 			O.MarkerG = In.TorchG;
 			O.MarkerLabel = TEXT("Sulo");
@@ -57,13 +57,13 @@ namespace Guide
 			O.bReach = FlatDist(In.PlayerG, In.WakeDoorG) < Tune::WAKE_R;
 			break;
 		case EGuide::GoBell:
-			O.Objective = TEXT("Pumunta sa kampana · Go to the bell: it hits the Bakunawa hardest");
+			O.Objective = TEXT("Pumunta sa kampana · Go to the bell");
 			O.bMarker = true;
 			O.MarkerG = Tune::BELL_POS;
 			O.MarkerLabel = TEXT("Kampana");
 			break;
 		case EGuide::RingBell:
-			O.Objective = TEXT("Patunugin ang kampana sa kumpas · Ring the bell on the beat");
+			O.Objective = TEXT("Patunugin ang kampana · Ring the bell");
 			O.bMarker = true;
 			O.MarkerG = Tune::BELL_POS;
 			O.MarkerLabel = TEXT("Kampana");

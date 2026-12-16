@@ -14,7 +14,7 @@ namespace
 	const FLine MORNING_CARD[] = {
 		{ TEXT("Ngayong gabi, sisikat ang ikapitong buwan."), TEXT("Tonight, the seventh moon will rise."), 3.0f, ELineKind::Page, ELolaFace::None, EStoryPic::Card_Umaga } };
 	const FLine FIND_LOLA[] = {
-		{ TEXT("Apo! Dito ako, sa may bangka!"), TEXT("Child! Over here, by the boat!"), 3.5f } };
+		{ TEXT("Apo! Halika, tulungan mo ako sa bangka!"), TEXT("Child! Come, help me with the boat!"), 3.5f } };
 	const FLine PULL_BANGKA[] = {
 		{ TEXT("Tulungan mo akong hilahin ang bangka sa buhangin."), TEXT("Help me pull the boat up the sand."), 3.5f, ELineKind::Page, ELolaFace::Determined, EStoryPic::Beat_PullBangka },
 		{ TEXT("Hindi lakas ang kailangan, apo. Kumpas."), TEXT("It isn't strength we need, child. It's rhythm."), 3.5f, ELineKind::Page, ELolaFace::Determined, EStoryPic::Beat_PullBangka },
@@ -30,19 +30,19 @@ namespace
 		{ TEXT("Tanghali na. Tulog ang buong baryo."), TEXT("Midday. The whole village is asleep."), 3.0f, ELineKind::Page, ELolaFace::None, EStoryPic::Card_Hapon } };
 	const FLine TAKE_POT[] = {
 		{ TEXT("Ngayong gabi babalik ang Bakunawa. Kailangan nating maghanda."), TEXT("Tonight the Bakunawa comes back. We must get ready."), 4.0f, ELineKind::Corner, ELolaFace::Determined },
-		{ TEXT("Kunin mo ang kaldero mo at lumapit sa tambol."), TEXT("Take your pot and come to the drum."), 3.5f, ELineKind::Corner, ELolaFace::Determined } };
+		{ TEXT("Ang kaldero mo ang magiging tambol mo mamayang gabi."), TEXT("Tonight, your pot will be your drum."), 3.5f, ELineKind::Corner, ELolaFace::Determined } };
 	const FLine DRUM_ALONG[] = {
-		{ TEXT("Pukpukin ang kaldero sa kumpas ng tambol."), TEXT("Bang your pot to the drum's beat."), 3.5f },
-		{ TEXT("Huwag magmadali. Pakinggan si Lolo."), TEXT("Don't rush. Listen to Lolo."), 3.0f } };
+		{ TEXT("Pakinggan muna ang tambol ni Lolo, saka pumalo."), TEXT("Listen to Lolo's drum first, then strike."), 3.5f },
+		{ TEXT("Huwag magmadali. Sa iisang kumpas, lumalakas tayo."), TEXT("Don't rush. On one beat, we grow strong."), 3.0f } };
 	const FLine BELL[] = {
 		{ TEXT("Ang kampana ang pinakamalakas. Naririnig ito ng buong baryo."), TEXT("The bell is the loudest. The whole village hears it."), 4.0f },
-		{ TEXT("Patunugin mo sa kumpas. Ginigising nito ang mga bahay sa paligid."), TEXT("Ring it on the beat. It wakes the houses around it."), 4.0f } };
+		{ TEXT("Isang tunog nito, gigising ang mga bahay sa paligid."), TEXT("One ring, and the houses around it wake up."), 4.0f } };
 	const FLine WAKE[] = {
 		{ TEXT("Tulog pa ang mga kapitbahay. Siesta!"), TEXT("The neighbours are still asleep. Siesta!"), 3.5f },
-		{ TEXT("Pumalo sa pinto nila, sa kumpas, para magising sila."), TEXT("Bang at their door, on the beat, to wake them."), 4.0f } };
+		{ TEXT("Tumayo sa may pinto at pumalo sa kumpas. Babangon din sila."), TEXT("Stand by the door and strike on the beat. They will get up."), 4.5f } };
 	const FLine TORCH[] = {
 		{ TEXT("Ay! Pinatay ng hangin ang sulo!"), TEXT("Oh! The wind blew the torch out!"), 3.0f, ELineKind::Corner, ELolaFace::Alarmed },
-		{ TEXT("Sa dilim, natitigilan sa takot ang mga tao. Sindihan mo!"), TEXT("In the dark, people freeze with fear. Light it again!"), 4.0f, ELineKind::Corner, ELolaFace::Alarmed } };
+		{ TEXT("Sa dilim, natitigilan sa takot ang mga tao."), TEXT("In the dark, people freeze with fear."), 4.0f, ELineKind::Corner, ELolaFace::Alarmed } };
 	const FLine PULL_CALOY[] = {
 		{ TEXT("Si Caloy! Nahulog sa dagat!"), TEXT("Caloy fell into the sea!"), 3.0f, ELineKind::Page, ELolaFace::Alarmed, EStoryPic::Beat_Caloy },
 		{ TEXT("Lumapit ka sa gilid at hilahin si Caloy!"), TEXT("Get to the edge and pull Caloy out!"), 3.5f, ELineKind::Page, ELolaFace::Alarmed, EStoryPic::Beat_Caloy } };
@@ -53,8 +53,8 @@ namespace
 	const FLine DUSK_CARD[] = {
 		{ TEXT("Lumulubog na ang araw..."), TEXT("The sun is going down..."), 3.0f, ELineKind::Page, ELolaFace::None, EStoryPic::Card_Takipsilim } };
 	const FLine LAMPS[] = {
-		{ TEXT("Dumidilim na. Sindihan natin ang mga ilaw ng baryo."), TEXT("It is getting dark. Let's light the village lamps."), 3.5f, ELineKind::Corner, ELolaFace::Determined },
-		{ TEXT("Pumalo sa kumpas sa tabi ng bawat ilaw."), TEXT("Bang on the beat beside each lamp."), 3.5f, ELineKind::Corner, ELolaFace::Smile } };
+		{ TEXT("Dumidilim na. Sa liwanag, hindi matatakot ang baryo."), TEXT("Night is coming. With light, the village won't be afraid."), 3.5f, ELineKind::Corner, ELolaFace::Determined },
+		{ TEXT("Sundan ang gintong marka, isa-isang ilaw."), TEXT("Follow the gold marker, one lamp at a time."), 3.5f, ELineKind::Corner, ELolaFace::Smile } };
 
 	const FLine TIPS[] = {
 		{ TEXT("Ayan na siya! Gisingin ang baryo: pumalo sa mga pinto!"), TEXT("There it is! Wake the village: bang on the doors!"), 4.0f, ELineKind::Page, ELolaFace::Alarmed, EStoryPic::Night_Eclipse },
@@ -67,9 +67,9 @@ namespace
 		{ TEXT("Tingnan mo ang mga anino sa buwan: mga kawayan iyan."), TEXT("See the dark spots on the moon? That is the bamboo."), 4.0f, ELineKind::Page, ELolaFace::Legend, EStoryPic::Night_Win, Story::WIN_PAGES_AT },
 		{ TEXT("Babalik siya. Kaya lagi tayong handa."), TEXT("It will come back. So we stay ready."), 4.5f, ELineKind::Page, ELolaFace::Smile, EStoryPic::Night_Win, Story::WIN_PAGES_AT },
 		// the night village (2026-12-15): the first injury, the first heal, the first time the guidance says the bell
-		{ TEXT("May nasaktan! Tulungan natin sila sa kumpas."), TEXT("Someone is hurt! Help them on the beat."), 3.5f, ELineKind::Corner, ELolaFace::Alarmed },
+		{ TEXT("May nasaktan! Tumabi ka sa kanila at tumugtog: gamot ang kumpas."), TEXT("Someone is hurt! Stand by them and play: the beat heals."), 4.5f, ELineKind::Corner, ELolaFace::Alarmed },
 		{ TEXT("Ayan, nakatayo na ulit. Tambol pa!"), TEXT("There, they're up again. Keep drumming!"), 3.5f, ELineKind::Corner, ELolaFace::Smile },
-		{ TEXT("Gising na ang baryo. Sa kampana ka na, apo!"), TEXT("The village is awake. To the bell, child!"), 3.5f, ELineKind::Corner, ELolaFace::Determined } };
+		{ TEXT("Gising na ang baryo! Sa kampana ka na, apo: iyon ang pinakamasakit sa kanya."), TEXT("The village is awake! To the bell, child: it hurts the Bakunawa most."), 4.5f, ELineKind::Corner, ELolaFace::Determined } };
 	static_assert(UE_ARRAY_COUNT(TIPS) == int32(ETip::Count), "one tip per ETip");
 }
 
@@ -135,15 +135,15 @@ namespace Story
 	{
 		switch (S)
 		{
-		case EStep::FindLola: return TEXT("Puntahan si Lola sa dalampasigan · Go to Lola on the beach");
-		case EStep::PullBangka: return TEXT("Hilahin ang bangka sa kumpas (J / click) · Pull the boat on the beat (J / click)");
-		case EStep::TakePot: return TEXT("Puntahan si Lola sa tambol · Go to Lola at the drum");
-		case EStep::DrumAlong: return TEXT("Pumalo sa kumpas: 4 na tama · Hit on the beat: 4 good hits");
-		case EStep::Bell: return TEXT("Patunugin ang kampana sa kumpas: 4 na tama · Ring the bell on the beat: 4 good hits");
+		case EStep::FindLola: return TEXT("Puntahan si Lola sa may bangka · Meet Lola by the boat");
+		case EStep::PullBangka: return TEXT("Hilahin ang bangka sa pampang · Pull the boat ashore");
+		case EStep::TakePot: return TEXT("Puntahan si Lola sa tambol · Meet Lola at the drum");
+		case EStep::DrumAlong: return TEXT("Tumugtog kasama si Lolo · Drum along with Lolo");
+		case EStep::Bell: return TEXT("Patunugin ang kampana · Ring the bell");
 		case EStep::Wake: return TEXT("Gisingin ang bahay na may marka · Wake the marked house");
-		case EStep::Torch: return TEXT("Sindihan ang sulo · Relight the torch");
-		case EStep::PullCaloy: return TEXT("Hilahin si Caloy mula sa dagat · Pull Caloy out of the sea");
-		case EStep::Lamps: return TEXT("Sindihan ang 4 na ilaw sa kumpas · Light the 4 lamps on the beat");
+		case EStep::Torch: return TEXT("Sindihan muli ang sulo · Relight the torch");
+		case EStep::PullCaloy: return TEXT("Iligtas si Caloy sa dagat · Save Caloy from the sea");
+		case EStep::Lamps: return TEXT("Sindihan ang mga ilaw ng baryo · Light the village lamps");
 		default: return TEXT("");
 		}
 	}

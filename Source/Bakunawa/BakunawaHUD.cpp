@@ -36,7 +36,8 @@ namespace
 	// the UI pass (kit) colours: brass gold text, the brass edge, warm white text, the night panel
 	// the mockup's colours (hud-v1.html), as sRGB hex: the Canvas takes linear colours (final review)
 	const FLinearColor GOLD = UiKit::Srgb(0xf0c870), BRASS = UiKit::Srgb(0xe3b95a), WARM = UiKit::Srgb(0xf6ecd6),
-		PANEL = UiKit::Srgb(0x101222);
+		PANEL = UiKit::Srgb(0x101222),
+		AMBER = UiKit::Srgb(0xffa23c);   // the main task's ember (MainQuest / MainEdge / MainTrack)
 	FLinearColor WithA(FLinearColor C, float A)
 	{
 		C.A *= A;
@@ -495,6 +496,7 @@ void ABakunawaHUD::DrawLabels()
 	const float HalfFov = FMath::DegreesToRadians(PlayerOwner->PlayerCameraManager->GetFOVAngle() * 0.5f);
 	const float ProjScale = (Canvas->ClipX * 0.5f) / FMath::Tan(HalfFov);   // screen px per (cm / cm-depth)
 	const float Now = float(GetWorld()->GetRealTimeSeconds());
+	const bool bMainOn = MainMarkerOn();
 	for (int32 Li = 0; Li < Game->Labels.Num(); ++Li)
 	{
 		const FWorldLabel& L = Game->Labels[Li];
@@ -524,12 +526,15 @@ void ABakunawaHUD::DrawLabels()
 		// storybook tags: a fixed size on screen, a little smaller far away, fading out past their range
 		const float Dm = float(Depth) / 100.0f;
 		const float Range = L.Style == ELabelStyle::Name ? 26.0f : L.Style == ELabelStyle::Alert ? 200.0f : 60.0f;
-		const float A = FMath::Clamp((Range - Dm) / (Range * 0.25f), 0.0f, 1.0f);
+		// the main task leads: while its marker is up the other badges draw smaller and dimmer (alerts never)
+		const HudLogic::FBadgeLook Look = L.Style == ELabelStyle::Alert ? HudLogic::FBadgeLook()
+			: HudLogic::SideBadge(bMainOn, float(FVector::Dist2D(U, G2U(MarkerG))) / 100.0f);
+		const float A = Look.Alpha * FMath::Clamp((Range - Dm) / (Range * 0.25f), 0.0f, 1.0f);
 		if (A <= 0.0f)
 		{
 			continue;
 		}
-		const float K = FMath::Clamp(14.0f / FMath::Max(Dm, 1.0f), 0.62f, 1.0f);
+		const float K = Look.Scale * FMath::Clamp(14.0f / FMath::Max(Dm, 1.0f), 0.62f, 1.0f);
 		const FVector2D P(S.X / Ui, S.Y / Ui);   // the anchor, design units
 		if (HudLogic::TagBlocked(P, L.Style == ELabelStyle::Alert, TrackerBox, DesignW))
 		{
@@ -768,23 +773,45 @@ void ABakunawaHUD::DrawMarker(float W, float H)
 		if (P.X > Inset && P.X < W - Inset && P.Y > Inset && P.Y < H - Inset)
 		{
 			const float Now = GetWorld()->GetTimeSeconds();
-			const float Bob = 5.0f * FMath::Sin(Now * 3.0f);
+			const float Bob = 4.0f * FMath::Sin(Now * 3.0f);
 			const FVector2D C(P.X, P.Y + Bob);
-			// the quest diamond on a slowly turning copy of itself (the halo), a gold tick, then the words
-			Sprite(TEXT("QuestDiamond"), C, FVector2D(66, 66), FLinearColor(1.0f, 0.86f, 0.55f, 0.33f), Now * 25.0f);
-			Sprite(TEXT("QuestDiamond"), C, FVector2D(46, 46));
-			Gradient(C.X - 1.0f, C.Y + 24.0f, 2.0f, 12.0f, GOLD, WithA(GOLD, 0.0f), true);
-			if (bMarkerReach)
-			{
-				// in reach: no words over the target (the prompt says which key); the diamond swells and glows instead
-				const float Pulse = 0.5f + 0.5f * FMath::Sin(Now * 8.0f);
-				Sprite(TEXT("QuestDiamond"), C, FVector2D(84, 84) * (1.0f + 0.12f * Pulse), FLinearColor(1.0f, 0.9f, 0.6f, 0.35f + 0.3f * Pulse), -Now * 40.0f);
-				Sprite(TEXT("QuestDiamond"), C, FVector2D(52, 52) * (1.0f + 0.06f * Pulse));
-			}
-			else if (Game->Player)
+			const float Pulse = 0.5f + 0.5f * FMath::Sin(Now * (bMarkerReach ? 8.0f : 2.5f));
+			// the words under the star: the place and how far, on a plate (in reach none: the prompt names the key)
+			FString Metres;
+			if (!bMarkerReach && Game->Player)
 			{
 				const float Fd = FlatDist(Game->Player->GPos(), MarkerG);   // standing on it: no "0 m"
-				TextPair(MarkerLabel, WARM, Fd < 2.0f ? FString() : MarkerText(FString(), Fd, false), GOLD, C.X, C.Y + 38.0f, 19.0f, 1.0f);
+				Metres = Fd < 2.0f ? FString() : MarkerText(FString(), Fd, false);
+			}
+			const bool bWords = !bMarkerReach && !(MarkerLabel.IsEmpty() && Metres.IsEmpty());
+			const FVector2D Plate = PlateSize(MarkerLabel, Metres);
+			const float WordsY = float(C.Y) + 34.0f + float(Plate.Y) * 0.5f;
+			// the light beam: from the target's ground point up to the marker, so the main task's place reads from afar
+			// (none in reach: you are there; it stops above the lane and the prompt, like the edge badge)
+			const FVector Foot = CamRot.UnrotateVector(G2U(MarkerG) - CamLoc);
+			const float BeamFrom = bWords ? WordsY + float(Plate.Y) * 0.5f + 2.0f : float(C.Y) + 30.0f;
+			const float FootY = float(Project(G2U(MarkerG), false).Y / Ui);
+			float Top = 0.0f, Bottom = 0.0f;
+			if (!bMarkerReach && Foot.X > 50.0 && HudLogic::BeamSpan(BeamFrom, FootY, H - (Dialogue::LANE_UP + 80.0f), Top, Bottom))
+			{
+				const float Len = Bottom - Top;
+				Gradient(C.X - 10.0f, Top, 20.0f, Len, WithA(AMBER, 0.0f), WithA(AMBER, 0.24f + 0.08f * Pulse), true);
+				Gradient(C.X - 2.0f, Top, 4.0f, Len, WithA(GOLD, 0.15f), WithA(FLinearColor::White, 0.8f), true);
+				if (Bottom >= FootY - 1.0f)
+				{
+					// the ground point itself (not when the beam was stopped above the lane)
+					Disc(FVector2D(C.X, Bottom), 7.0f + 3.0f * Pulse, WithA(AMBER, 0.4f));
+					Disc(FVector2D(C.X, Bottom), 3.5f, WithA(FLinearColor::White, 0.9f));
+				}
+			}
+			// the amber main-task star on a slowly turning, breathing copy of itself (the halo)
+			const float Halo = bMarkerReach ? 104.0f * (1.0f + 0.12f * Pulse) : 92.0f * (1.0f + 0.05f * Pulse);
+			Sprite(TEXT("MainQuest"), C, FVector2D(Halo, Halo), FLinearColor(1.0f, 0.8f, 0.45f, (bMarkerReach ? 0.35f : 0.28f) + 0.2f * Pulse), Now * 20.0f);
+			const float Star = bMarkerReach ? 66.0f * (1.0f + 0.06f * Pulse) : 60.0f;
+			Sprite(TEXT("MainQuest"), C, FVector2D(Star, Star));
+			if (bWords)
+			{
+				PlateWords(MarkerLabel, Metres, FVector2D(C.X, WordsY));
 			}
 			return;
 		}
@@ -793,13 +820,50 @@ void ABakunawaHUD::DrawMarker(float W, float H)
 	const FVector2D D = HudLogic::EdgeDir(Local);
 	// the frame's top stays under the boss bar and the tracker's Gising row; its bottom above the lane and the prompt
 	const FVector2D C = HudLogic::EdgePoint(D, W, H, Inset, float(HudLogic::TopLayout(W).Gising.Max.Y) + 44.0f, Dialogue::LANE_UP + 80.0f);
-	Sprite(TEXT("EdgeBadge"), C, FVector2D(58, 58), FLinearColor::White, FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X)));
+	const float Now = GetWorld()->GetTimeSeconds();
+	const float Pulse = 0.5f + 0.5f * FMath::Sin(Now * 3.0f);
+	const float Deg = FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X));
+	// the amber main-task badge, bigger than any other mark, breathing on a soft copy of itself
+	Sprite(TEXT("MainEdge"), C, FVector2D(96, 96) * (1.0f + 0.08f * Pulse), FLinearColor(1.0f, 0.8f, 0.45f, 0.22f + 0.18f * Pulse), Deg);
+	Sprite(TEXT("MainEdge"), C, FVector2D(74, 74), FLinearColor::White, Deg);
 	const FString Metres = Game->Player ? MarkerText(FString(), FlatDist(Game->Player->GPos(), MarkerG), false) : FString();
-	// the words sit beside the badge, toward the middle of the screen, clear of it
-	const float Ls = 17.0f;
-	const float Lw = TextW(MarkerLabel, Ls) + TextW(Metres, Ls) + Ls * 0.45f;
-	const float Off = 38.0f + float(FMath::Abs(D.X)) * Lw * 0.5f + float(FMath::Abs(D.Y)) * 14.0f;
-	TextPair(MarkerLabel, WARM, Metres, GOLD, float(C.X - D.X * Off), float(C.Y - D.Y * Off) - Ls * 0.65f, Ls, 1.0f);
+	// the words sit beside the badge on their plate, toward the middle of the screen, clear of it
+	const FVector2D Pw = PlateSize(MarkerLabel, Metres);
+	const float Off = 50.0f + float(FMath::Abs(D.X)) * float(Pw.X) * 0.5f + float(FMath::Abs(D.Y)) * float(Pw.Y) * 0.5f;
+	PlateWords(MarkerLabel, Metres, FVector2D(C.X - D.X * Off, C.Y - D.Y * Off));
+}
+
+FVector2D ABakunawaHUD::PlateSize(const FString& Label, const FString& Metres)
+{
+	const float Ls = 19.0f;
+	const float Lw = TextW(Label, Ls, EFace::Title) + (Metres.IsEmpty() ? 0.0f : TextW(Metres, Ls) + Ls * 0.6f);
+	return FVector2D(Lw + 28.0f, Ls * 1.3f + 12.0f);
+}
+
+void ABakunawaHUD::PlateWords(const FString& Label, const FString& Metres, FVector2D Center)
+{
+	// the main marker's words: the place in Cinzel, the metres in gold, on the night plate with a brass rim
+	if (Label.IsEmpty() && Metres.IsEmpty())
+	{
+		return;
+	}
+	const float Ls = 19.0f;
+	const FVector2D S = PlateSize(Label, Metres);
+	const float X = float(Center.X - S.X * 0.5), Y = float(Center.Y - S.Y * 0.5);
+	Pill(X - 1.5f, Y - 1.5f, float(S.X) + 3.0f, float(S.Y) + 3.0f, WithA(BRASS, 0.85f));
+	Pill(X, Y, float(S.X), float(S.Y), WithA(PANEL, 0.88f));
+	const float Ty = Y + (float(S.Y) - Ls * 1.3f) * 0.5f;
+	const float Lw = TextW(Label, Ls, EFace::Title);
+	Text(Label, X + 14.0f, Ty, Lw + 8.0f, Ls, WARM, EAlign::Left, 1.0f, false, EFace::Title);
+	if (!Metres.IsEmpty())
+	{
+		Text(Metres, X + 14.0f + Lw + (Label.IsEmpty() ? 0.0f : Ls * 0.6f), Ty, TextW(Metres, Ls) + 8.0f, Ls, GOLD, EAlign::Left);
+	}
+}
+
+bool ABakunawaHUD::MainMarkerOn() const
+{
+	return bMarker && CardT <= 0.0f && !bCallActive && !bEnded;
 }
 
 void ABakunawaHUD::DrawStory(float W, float H, float Dt)
@@ -807,7 +871,7 @@ void ABakunawaHUD::DrawStory(float W, float H, float Dt)
 	// the tracker and the marker show whenever the game sets them (day or night), not during THE CALL
 	DrawTracker(W, H);
 	DrawToast(W, H);   // under the tracker
-	if (bMarker && CardT <= 0.0f && !bCallActive && !bEnded)
+	if (MainMarkerOn())
 	{
 		DrawMarker(W, H);
 	}
@@ -1292,8 +1356,10 @@ void ABakunawaHUD::DrawTracker(float W, float H)
 	}
 	const ABakunawaGame* Game = GameNow();
 	const FString Title = Game ? HudLogic::TrackerTitle(Game->Mode, Game->Mode == EPlayMode::Day, Game->Day.Step) : FString();
-	const HudLogic::FObjective O = HudLogic::SplitObjective(Objective);
-	const float X0 = 32.0f, Y0 = 26.0f, PadL = 20.0f, Indent = 28.0f, MaxW = 300.0f;
+	// the day's task carries its live count ("Light the village lamps  (2/4)"): the tracker says WHAT, Lola says how
+	const bool bDay = Game && Game->Mode == EPlayMode::Day;
+	const HudLogic::FObjective O = HudLogic::SplitObjective(bDay ? HudLogic::WithCount(Objective, HudLogic::DayCount(Game->Day.Step, Game->DayIn)) : Objective);
+	const float X0 = 32.0f, Y0 = 26.0f, PadL = 20.0f, Indent = 28.0f, MaxW = 340.0f;
 	const float TitleS = 15.0f, EnS = 22.0f, TlS = 16.0f;
 	const float Tx = X0 + PadL + Indent;
 	const float CountW = O.Count.IsEmpty() ? 0.0f : TextW(O.Count, EnS) + 10.0f;
@@ -1326,7 +1392,7 @@ void ABakunawaHUD::DrawTracker(float W, float H)
 	Rect(X0, Y0, 2.5f, BoxH, BRASS);
 	if (!Title.IsEmpty())
 	{
-		Sprite(TEXT("QuestDiamond"), FVector2D(X0 + PadL + 10.0f, TitleY + TitleS * 0.66f), FVector2D(26, 26));
+		Sprite(TEXT("MainTrack"), FVector2D(X0 + PadL + 10.0f, TitleY + TitleS * 0.66f), FVector2D(32, 32));   // the main marker's icon
 		Text(Title, Tx, TitleY, 600.0f, TitleS, GOLD, EAlign::Left, 1.0f, true, EFace::Title);
 	}
 	Text(FString::Join(En, TEXT("\n")), Tx, EnY, MaxW, EnS, WARM, EAlign::Left);
@@ -1630,7 +1696,7 @@ void ABakunawaHUD::DrawCorner(float W, float H)
 	const float Tw = float(Dialogue::CornerLayout(W, H, 0.0f).Text.GetSize().X);
 	const TArray<FString> Tl = WrapText(Ln.Tl, Tw, Dialogue::CORNER_TL);
 	const TArray<FString> En = WrapText(Ln.En, Tw, Dialogue::CORNER_EN, EFace::Italic);
-	const Dialogue::FCornerLayout C = Dialogue::CornerLayout(W, H, Dialogue::LinesHeight(Tl.Num(), Dialogue::CORNER_TL, En.Num(), Dialogue::CORNER_EN));
+	const Dialogue::FCornerLayout C = Dialogue::CornerLayout(W, H, Dialogue::LinesHeight(Tl.Num(), Dialogue::CORNER_TL, En.Num(), Dialogue::CORNER_EN) + HudLogic::CORNER_NAME_GAP);
 	// the night-glass panel (drawn darker than the picture's blue), Lola's face round in the sun-ray portrait ring
 	Panel(TEXT("PanelGlass"), C.Box, 96.0f, 22.0f, FLinearColor(0.42f, 0.45f, 0.6f, 0.93f * A));
 	if (Ln.Face != ELolaFace::None)
@@ -1639,7 +1705,16 @@ void ABakunawaHUD::DrawCorner(float W, float H)
 		PictureCircle(StoryTexture(Story::FacePath(Ln.Face)), Fc, 41.0f, C.FaceUV0, C.FaceUV1, A);
 		Sprite(TEXT("PortraitRing"), Fc, FVector2D(146, 146), FLinearColor(1, 1, 1, A));   // its hole is 0.277 of its size
 	}
-	const float Tx = float(C.Text.Min.X), Ty = float(C.Text.Min.Y);
+	// her name on the story pages' red-lacquer ribbon, on the box's top edge (the user: which Lola line is hers?)
+	if (Ln.Face != ELolaFace::None)
+	{
+		const FBox2D Rb = HudLogic::CornerRibbon(C.Box, C.Text);
+		const FVector2D Rs = Rb.GetSize();
+		Bar3(TEXT("Ribbon"), Rb, 64.0f, float(Rs.Y) * 0.5f, A);
+		const float Ns = float(Rs.Y) * 0.56f;
+		Text(TEXT("LOLA"), float(Rb.Min.X), float(Rb.Min.Y) + (float(Rs.Y) - Ns * 1.3f) * 0.5f, float(Rs.X), Ns, WARM, EAlign::Center, A, true, EFace::Title);
+	}
+	const float Tx = float(C.Text.Min.X), Ty = float(C.Text.Min.Y) + HudLogic::CORNER_NAME_GAP;
 	Text(FString::Join(Tl, TEXT("\n")), Tx, Ty, Tw, Dialogue::CORNER_TL, WARM, EAlign::Left, A, false);
-	Text(FString::Join(En, TEXT("\n")), Tx, Ty + Tl.Num() * Dialogue::CORNER_TL * Dialogue::LINE_H + 6.0f, Tw, Dialogue::CORNER_EN, WithA(WARM, 0.78f), EAlign::Left, A, false, EFace::Italic);
+	Text(FString::Join(En, TEXT("\n")), Tx, Ty + Tl.Num() * Dialogue::CORNER_TL * Dialogue::LINE_H + 6.0f, Tw, Dialogue::CORNER_EN, WithA(GOLD, 0.85f), EAlign::Left, A, false, EFace::Italic);
 }
