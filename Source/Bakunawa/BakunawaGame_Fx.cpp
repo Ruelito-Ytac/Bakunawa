@@ -14,6 +14,9 @@
 #include "GameFramework/PlayerController.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/StaticMesh.h"
 
 namespace
 {
@@ -121,40 +124,180 @@ void ABakunawaGame::PreloadFx()
 
 namespace
 {
-	constexpr int32 DISCS_PER_WAVE = 1 + Waves::SOUND_RINGS;
-
-	/** Where the camera is (the discs that face it), or Fallback when there is none. */
-	FVector CameraU(const UWorld* W, const FVector& Fallback)
+	// per wave slot: Waves::SOUND_FRONTS fronts and the ring at its drum; per hit: a flash, the shockwave ring, its
+	// echo and Waves::SOUND_SPARKS sparks. (A swirl and a glint flew with the fronts too: the swirl never read, the
+	// glint made the rings an eye, v4 grill.)
+	constexpr int32 PARTS_PER_WAVE = Waves::SOUND_FRONTS + 1;
+	constexpr int32 SOURCE = Waves::SOUND_FRONTS;
+	constexpr int32 PARTS_PER_HIT = 3 + Waves::SOUND_SPARKS;
+	constexpr float FRONT_GAPS = 3.0f;    // each front three arcs, not a closed ring (closed rings read as a bullseye)
+	// radians a second the arcs turn, all one way, their gaps lined up (0.9 every other way whirled like blades,
+	// v4.3 grill)
+	constexpr float FRONT_TURN = 0.15f;
+	// the flash: a warm core in an orange glare (white, it read as a second moon)
+	const FLinearColor FLASH_CORE(1.0f, 0.85f, 0.55f), FLASH_RIM(1.0f, 0.45f, 0.08f);
+	enum EPart : int32 { PartFront, PartSource, PartFlash, PartRing, PartSpark };
+	/** What part I of the pool is. */
+	EPart PartKind(int32 I)
 	{
+		const int32 HitBase = Tune::WAVE_FX_MAX * PARTS_PER_WAVE;
+		if (I < HitBase)
+		{
+			const int32 J = I % PARTS_PER_WAVE;
+			return J < SOURCE ? PartFront : PartSource;
+		}
+		const int32 J = (I - HitBase) % PARTS_PER_HIT;
+		return J == 0 ? PartFlash : J <= 2 ? PartRing : PartSpark;
+	}
+	// gold, not fire-orange (the grill: orange arcs read as flames) nor pale (pale gold glow burned to white chalk,
+	// v4 shots); a wave's tint leans its way
+	const FLinearColor GOLD(1.0f, 0.6f, 0.17f);
+	const FLinearColor WHITE_HOT(1.0f, 0.97f, 0.88f);
+
+	/** Where the camera is, how it is turned (the sprites face it) and how wide it sees (tan of half its view), or
+	 *  Fallback looking down +X at 90 degrees when there is none. */
+	struct FCamView
+	{
+		FVector Loc = FVector::ZeroVector, F = FVector::ForwardVector, R = FVector::RightVector, U = FVector::UpVector;
+		float TanHalf = 1.0f, TanHalfV = 9.0f / 16.0f;
+		/** How far in front of the camera P is (m, unreal P). */
+		float Depth(const FVector& P) const { return float(FVector::DotProduct(P - Loc, F)) / 100.0f; }
+		/** P's screen height, -1 bottom to 1 top (-1 when it is not in front). */
+		float YNdc(const FVector& P) const
+		{
+			const float Z = Depth(P);
+			return Z > 0.01f ? float(FVector::DotProduct(P - Loc, U)) / 100.0f / (Z * TanHalfV) : -1.0f;
+		}
+		/** How much of a part at P shows: none near the camera (from NearFrom to NearTo cm it fades in: a wave from a
+		 *  drummer beside the camera would fill the screen) and, bUnderHud, none under the HUD at the top. */
+		float Show(const FVector& P, float NearFrom, float NearTo, bool bUnderHud) const
+		{
+			return FMath::SmoothStep(NearFrom, NearTo, float(FVector::Dist(P, Loc))) * (bUnderHud ? Waves::TopFade(YNdc(P)) : 1.0f);
+		}
+	};
+	FCamView CamView(const UWorld* W, const FVector& Fallback)
+	{
+		FCamView V;
+		V.Loc = Fallback;
 		const APlayerController* PC = W ? W->GetFirstPlayerController() : nullptr;
-		return PC && PC->PlayerCameraManager ? PC->PlayerCameraManager->GetCameraLocation() : Fallback;
+		if (PC && PC->PlayerCameraManager)
+		{
+			V.Loc = PC->PlayerCameraManager->GetCameraLocation();
+			const FRotationMatrix M(PC->PlayerCameraManager->GetCameraRotation());
+			V.F = M.GetUnitAxis(EAxis::X);
+			V.R = M.GetUnitAxis(EAxis::Y);
+			V.U = M.GetUnitAxis(EAxis::Z);
+			V.TanHalf = FMath::Tan(FMath::DegreesToRadians(0.5f * FMath::Clamp(PC->PlayerCameraManager->GetFOVAngle(), 10.0f, 170.0f)));
+		}
+		FVector2D Size(16.0, 9.0);
+		if (GEngine && GEngine->GameViewport)
+		{
+			GEngine->GameViewport->GetViewportSize(Size);
+		}
+		V.TanHalfV = V.TanHalf * float(Size.Y / FMath::Max(Size.X, 1.0));
+		return V;
+	}
+
+	/** Show part C at PosU turned Rot and scaled Scale3D, Alpha strong, Erode eaten and its band Width wide
+	 *  (M_SoundBand); hidden at no alpha. */
+	void PlacePart(UStaticMeshComponent* C, UMaterialInstanceDynamic* M, const FVector& PosU, const FQuat& Rot,
+		const FVector& Scale3D, float Alpha, float Erode = 0.0f, float Width = 1.0f)
+	{
+		if (!C || !M)
+		{
+			return;
+		}
+		if (Alpha <= 0.002f || Scale3D.GetMin() <= 0.0f)
+		{
+			C->SetVisibility(false);
+			return;
+		}
+		C->SetWorldLocationAndRotation(PosU, Rot);
+		C->SetWorldScale3D(Scale3D);
+		M->SetScalarParameterValue(TEXT("Alpha"), Alpha);
+		M->SetScalarParameterValue(TEXT("Erode"), Erode);
+		M->SetScalarParameterValue(TEXT("Width"), Width);
+		C->SetVisibility(true);
+	}
+	/** A sprite (the engine plane, 1 m square, M_SoundGlint) Size m long and Thick m wide (square when 0) at PosU
+	 *  facing the camera, its +X (a spark's head) along Spin from the camera's right. */
+	void PlaceSprite(UStaticMeshComponent* C, UMaterialInstanceDynamic* M, const FCamView& V, const FVector& PosU,
+		float Spin, float Size, float Alpha, float Thick = 0.0f)
+	{
+		const FVector Right = V.R * FMath::Cos(Spin) + V.U * FMath::Sin(Spin);
+		PlacePart(C, M, PosU, FRotationMatrix::MakeFromXZ(Right, -V.F).ToQuat(),
+			FVector(Size, Thick > 0.0f ? Thick : Size, 1.0f), Alpha);
+	}
+	/** A mesh round +X (Tools/fxart_sound.py) turned to Axis, rolled Roll radians about it. */
+	FQuat AlongAxis(const FVector& Axis, float Roll)
+	{
+		return FRotationMatrix::MakeFromX(Axis).ToQuat() * FQuat(FVector::XAxisVector, Roll);
 	}
 }
 
-void ABakunawaGame::LaunchWaveFx(const TCHAR* Path, const FVector& FromG, float Scale, const FLinearColor& Tint)
+void ABakunawaGame::LaunchWaveFx(const TCHAR* Path, const FVector& FromG, float Scale, const FLinearColor& Tint, bool bLoud)
 {
 	if (!FApp::CanEverRender())
 	{
 		return;   // headless sims
 	}
-	if (WaveDiscs.Num() == 0)
+	if (WaveParts.Num() == 0)
 	{
-		UMaterialInterface* Master = Shapes::Load(TEXT("/Game/Bakunawa/Materials/M_SoundRing.M_SoundRing"));
-		if (!Master)
+		UMaterialInterface* Band = Shapes::Load(TEXT("/Game/Bakunawa/Materials/M_SoundBand.M_SoundBand"));
+		// the hit's rings, flash and sparks draw over the head (behind its mesh the flash never showed, v4 grill)
+		UMaterialInterface* BandTop = Shapes::Load(TEXT("/Game/Bakunawa/Materials/M_SoundBandTop.M_SoundBandTop"));
+		UMaterialInterface* Glint = Shapes::Load(TEXT("/Game/Bakunawa/Materials/M_SoundGlint.M_SoundGlint"));
+		UStaticMesh* Mesh[] = {
+			LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Bakunawa/FX/SM_SoundFront.SM_SoundFront")),
+			LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Bakunawa/FX/SM_SoundRing.SM_SoundRing")),
+			LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane")) };
+		bool bAll = Band && BandTop && Glint;
+		for (UStaticMesh* S : Mesh)
 		{
-			UE_LOG(LogBakunawa, Warning, TEXT("M_SoundRing missing (Tools/run.ps1 -MakeAssets -Only soundring): drum waves show their spells only"));
+			bAll &= S != nullptr;
 		}
-		for (int32 I = 0; Master && I < Tune::WAVE_FX_MAX * DISCS_PER_WAVE + WAVE_HITS; ++I)
+		static bool bWarned = false;
+		if (!bAll && !bWarned)
 		{
-			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Master, this);
-			UStaticMeshComponent* D = Shapes::Disc(this, nullptr, 1.0f, FVector::ZeroVector, M);
-			D->SetTranslucentSortPriority(6);
+			bWarned = true;
+			UE_LOG(LogBakunawa, Warning, TEXT("M_SoundBand, M_SoundGlint or the wave meshes missing (Tools/run.ps1 -MakeAssets -Only soundfx): drum waves show their spells only"));
+		}
+		const int32 HitBase = Tune::WAVE_FX_MAX * PARTS_PER_WAVE;
+		for (int32 I = 0; bAll && I < HitBase + WAVE_HITS * PARTS_PER_HIT; ++I)
+		{
+			const EPart Kind = PartKind(I);
+			const bool bSprite = Kind == PartFlash || Kind == PartSpark;
+			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(bSprite ? Glint : Kind == PartRing ? BandTop : Band, this);
+			UStaticMesh* S = Mesh[Kind == PartFront ? 0 : bSprite ? 2 : 1];
+			// the noise flows round a front or a ring, each part its own; the fronts broken into arcs
+			M->SetScalarParameterValue(TEXT("Seed"), float(I % 17) * 0.37f);
+			M->SetScalarParameterValue(TEXT("Tiles"), Kind == PartFront ? 3.0f : 4.0f);
+			M->SetScalarParameterValue(TEXT("Flow"), Kind == PartFront ? 0.35f : 0.5f);
+			M->SetScalarParameterValue(TEXT("Gaps"), Kind == PartFront ? FRONT_GAPS : 0.0f);
+			M->SetScalarParameterValue(TEXT("Shape"), Kind == PartSpark ? 1.0f : 0.0f);
+			// the hot parts bright enough to bloom, and to show on the moon-lit sky when added to it
+			// the hit brighter than the flight (the fronts at 1.6 outshone it, v4.3 grill)
+			M->SetScalarParameterValue(TEXT("Glow"), Kind == PartFlash ? 4.0f : Kind == PartSpark ? 3.0f
+				: Kind == PartRing ? 2.4f : Kind == PartFront ? 1.1f : 1.0f);
+			M->SetVectorParameterValue(TEXT("Core"), Kind == PartFlash ? FLASH_CORE : WHITE_HOT);
+			M->SetVectorParameterValue(TEXT("Edge"), Kind == PartFlash ? FLASH_RIM : GOLD);
+			UStaticMeshComponent* D = Shapes::AddMesh(this, nullptr, S, FVector::ZeroVector, FVector(1.0f),
+				FRotator::ZeroRotator, M);
+			D->SetCastShadow(false);
+			// the flash over its sparks over its rings
+			D->SetTranslucentSortPriority(Kind == PartSource ? 5 : Kind == PartFront || Kind == PartRing ? 6
+				: Kind == PartFlash ? 8 : 7);
 			D->SetVisibility(false);
-			WaveDiscs.Add(D);
-			WaveDiscMats.Add(M);
+			WaveParts.Add(D);
+			WavePartMats.Add(M);
 		}
-		WaveHitT.Init(-1.0, WAVE_HITS);
-		WaveHitScale.Init(1.0f, WAVE_HITS);
+		if (bAll)
+		{
+			WaveHitT.Init(-1.0, WAVE_HITS);   // no parts, no bursts
+			WaveHitScale.Init(1.0f, WAVE_HITS);
+			WaveHitLoud.Init(true, WAVE_HITS);
+			WaveHitFrom.Init(FVector::ZeroVector, WAVE_HITS);
+		}
 	}
 	while (WaveFx.Num() >= Tune::WAVE_FX_MAX)
 	{
@@ -167,21 +310,28 @@ void ABakunawaGame::LaunchWaveFx(const TCHAR* Path, const FVector& FromG, float 
 		++Slot;
 	}
 	FWaveFx F;
-	F.Slot = WaveDiscs.Num() > 0 && Slot < Tune::WAVE_FX_MAX ? Slot : INDEX_NONE;
+	F.Slot = WaveParts.Num() > 0 && Slot < Tune::WAVE_FX_MAX ? Slot : INDEX_NONE;
 	F.From = FromG + FVector(0, 1.2, 0);
 	F.Launch = Clock;
 	F.Path = Path;
 	F.Scale = Scale;
 	F.Tint = Tint;
-	F.Col = Tint.A > 0.0f ? Tint : FLinearColor(1.0f, 0.74f, 0.34f);   // a pot's: warm gold (cream washed out on the sky)
+	F.bLoud = bLoud;
+	F.Col = FMath::Lerp(Tint.A > 0.0f ? Tint : GOLD, GOLD, 0.5f);   // a pot's: gold
+	// the pack's spell only stands in when there are no parts: beside the fronts its notes read as stray letters
+	F.bSpell = F.Slot != INDEX_NONE;
+	for (int32 J = 0; F.Slot != INDEX_NONE && J < PARTS_PER_WAVE; ++J)
+	{
+		WavePartMats[F.Slot * PARTS_PER_WAVE + J]->SetVectorParameterValue(TEXT("Edge"), F.Col);
+	}
 	WaveFx.Add(F);
 }
 
-void ABakunawaGame::LaunchWaveHit(float Scale)
+bool ABakunawaGame::LaunchWaveHit(float Scale, bool bLoud, const FVector& FromG)
 {
 	if (WaveHitT.Num() == 0)
 	{
-		return;   // no discs (headless, or the material is missing)
+		return false;   // no parts (headless, or the materials are missing)
 	}
 	// a free burst, else the oldest
 	int32 Best = 0;
@@ -199,43 +349,9 @@ void ABakunawaGame::LaunchWaveHit(float Scale)
 	}
 	WaveHitT[Best] = Clock;
 	WaveHitScale[Best] = Scale;
-}
-
-void ABakunawaGame::PlaceSoundDisc(int32 D, const FVector& PosU, const FVector& AxisU, const Waves::FRingLook& L,
-	const FLinearColor& Col, float Ring, float Fill, float Core, float Glow)
-{
-	if (!WaveDiscs.IsValidIndex(D))
-	{
-		return;
-	}
-	UStaticMeshComponent* C = WaveDiscs[D];
-	if (L.Alpha <= 0.002f || L.Radius <= 0.0f)
-	{
-		C->SetVisibility(false);
-		return;
-	}
-	// a wave from a drummer beside the camera would fill the screen: it shows only from 5 m out, fully from 12 m
-	const float Near = FMath::SmoothStep(500.0f, 1200.0f, float(FVector::Dist(PosU, CameraU(GetWorld(), PosU + FVector(0, 0, 1e5)))));
-	if (L.Alpha * Near <= 0.002f)
-	{
-		C->SetVisibility(false);
-		return;
-	}
-	const float Cover = L.Radius + L.Width + 0.1f;   // m: the disc a little wider than its ring
-	C->SetWorldLocation(PosU);
-	C->SetWorldRotation(FRotationMatrix::MakeFromZ(AxisU.GetSafeNormal()).Rotator());
-	C->SetWorldScale3D(FVector(2.0f * Cover, 2.0f * Cover, 0.02f));
-	UMaterialInstanceDynamic* M = WaveDiscMats[D];
-	M->SetVectorParameterValue(TEXT("Color"), Col);
-	M->SetScalarParameterValue(TEXT("Glow"), Glow);
-	M->SetScalarParameterValue(TEXT("Alpha"), L.Alpha * Near);
-	M->SetScalarParameterValue(TEXT("Radius"), L.Radius * 100.0f);
-	M->SetScalarParameterValue(TEXT("Width"), L.Width * 100.0f);
-	M->SetScalarParameterValue(TEXT("Soft"), L.Width * 50.0f);
-	M->SetScalarParameterValue(TEXT("Ring"), Ring);
-	M->SetScalarParameterValue(TEXT("Fill"), Fill);
-	M->SetScalarParameterValue(TEXT("Core"), Core);
-	C->SetVisibility(true);
+	WaveHitLoud[Best] = bLoud;
+	WaveHitFrom[Best] = FromG;
+	return true;
 }
 
 void ABakunawaGame::EndWaveFx(int32 I)
@@ -245,11 +361,11 @@ void ABakunawaGame::EndWaveFx(int32 I)
 	{
 		F.C->Deactivate();   // its sparkles fade where they are
 	}
-	for (int32 J = 0; F.Slot != INDEX_NONE && J < DISCS_PER_WAVE; ++J)
+	for (int32 J = 0; F.Slot != INDEX_NONE && J < PARTS_PER_WAVE; ++J)
 	{
-		if (WaveDiscs.IsValidIndex(F.Slot * DISCS_PER_WAVE + J))
+		if (WaveParts.IsValidIndex(F.Slot * PARTS_PER_WAVE + J))
 		{
-			WaveDiscs[F.Slot * DISCS_PER_WAVE + J]->SetVisibility(false);
+			WaveParts[F.Slot * PARTS_PER_WAVE + J]->SetVisibility(false);
 		}
 	}
 	WaveFx.RemoveAt(I);
@@ -258,7 +374,7 @@ void ABakunawaGame::EndWaveFx(int32 I)
 void ABakunawaGame::TickWaveFx()
 {
 	const FVector To = Serpent ? Serpent->HeadG() : FVector(0, 0, -42);
-	const FVector CamU = CameraU(GetWorld(), G2U(To) + FVector(0, 0, 0));
+	const FCamView V = CamView(GetWorld(), G2U(To));
 	for (int32 I = WaveFx.Num() - 1; I >= 0; --I)
 	{
 		FWaveFx& F = WaveFx[I];
@@ -268,7 +384,8 @@ void ABakunawaGame::TickWaveFx()
 			EndWaveFx(I);
 			continue;
 		}
-		const FVector P = G2U(Waves::ArcPoint(F.From, To, U));
+		// slow off the drum, where the path crosses most of the screen (Waves::PathAt)
+		const FVector P = G2U(Waves::ArcPoint(F.From, To, Waves::PathAt(U)));
 		if (!F.bSpell && U >= 0.2f)
 		{
 			F.bSpell = true;
@@ -291,27 +408,58 @@ void ABakunawaGame::TickWaveFx()
 		{
 			continue;
 		}
-		const int32 Base = F.Slot * DISCS_PER_WAVE;
-		// the core: a soft glow facing the camera
-		PlaceSoundDisc(Base, P, CamU - P, Waves::Core(U, F.Scale), F.Col, 0.0f, 0.0f, 0.7f, 1.2f);   // a faint glow: the rings carry the wave (a full core read as a disc again)
-		// the rings: each where the wave was a moment ago, facing along the path but turned a little to the camera (seen
-		// from the side a ring is an ellipse, not a line)
-		for (int32 K = 0; K < Waves::SOUND_RINGS; ++K)
+		// the fronts fly along the path at P, nested on one centre behind it, so they read as rings flying away
+		// and as ")))" from the side; they grow when far off so the wave never shrinks to a speck
+		const int32 Base = F.Slot * PARTS_PER_WAVE;
+		auto PathDir = [&](float At)
 		{
-			const Waves::FRingLook L = Waves::Ring(U, K, F.Scale);
-			const FVector Pk = G2U(Waves::ArcPoint(F.From, To, L.U));
-			const FVector Tan = (G2U(Waves::ArcPoint(F.From, To, FMath::Min(1.0f, L.U + 0.02f)))
-				- G2U(Waves::ArcPoint(F.From, To, FMath::Max(0.0f, L.U - 0.02f)))).GetSafeNormal();
-			// a ring looks the same from both sides: take the path direction that faces the camera, or a wave flying away
-			// from the camera cancels the turn and its rings lie flat, edge-on (2026-12-16 shots)
-			const FVector ToCam = (CamU - Pk).GetSafeNormal();
-			const FVector Axis = (FVector::DotProduct(Tan, ToCam) < 0.0f ? -Tan : Tan) + 0.7f * ToCam;
-			PlaceSoundDisc(Base + 1 + K, Pk, Axis, L, F.Col, 1.0f, 0.18f, 0.0f, 1.0f);
+			const FVector D = G2U(Waves::ArcPoint(F.From, To, FMath::Min(1.0f, At + 0.02f)))
+				- G2U(Waves::ArcPoint(F.From, To, FMath::Max(0.0f, At - 0.02f)));
+			return D.IsNearlyZero() ? FVector::UpVector : D.GetSafeNormal();
+		};
+		const FVector Tan = PathDir(Waves::PathAt(U));
+		const Waves::FFxLook Lead = Waves::Front(U, 0, F.Scale);
+		const float Grow = Waves::ScreenGrow(2.0f * Lead.Size * Waves::SOUND_FRONT_RIM, F.Scale,
+			Waves::FrontFloor(U, F.bLoud), V.Depth(P), V.TanHalf);
+		// from 2 m out, fully from 5 m: you see it leave (it showed only from 12 m, popping in near the head)
+		const float Show = V.Show(P, 200.0f, 500.0f, true);
+		const FVector Centre = P - Tan * (Lead.Size * Grow * Waves::SOUND_FRONT_DEPTH * 100.0f);
+		// a loud wave (yours, the chorus) draws every front and its drum's ring; a friend's or a villager's one quiet
+		// front (Waves::Fronts)
+		const int32 Fronts = Waves::Fronts(F.bLoud);
+		// head-on the innermost goes (Waves::HeadOnInner): nested rings there read as a target on the face
+		const float CosAxis = float(FMath::Abs(FVector::DotProduct(Tan, (P - V.Loc).GetSafeNormal())));
+		const float Quiet = F.bLoud ? 1.0f : Waves::SOUND_QUIET_ALPHA;
+		const float Loud = F.bLoud ? 1.0f : 0.0f;
+		for (int32 K = 0; K < Waves::SOUND_FRONTS; ++K)
+		{
+			const Waves::FFxLook L = Waves::Front(U, K, F.Scale);
+			// its arcs turning slowly, each front its own way round
+			const float Roll = FRONT_TURN * float(Clock - F.Launch) + 1.1f * float(F.Slot) + 2.3f * float(K);
+			const float Inner = K == Waves::SOUND_FRONTS - 1 ? Waves::HeadOnInner(CosAxis) : 1.0f;
+			PlacePart(WaveParts[Base + K], WavePartMats[Base + K], Centre, AlongAxis(Tan, Roll),
+				FVector(L.Size * Grow), L.Alpha * Show * Inner * (K < Fronts ? Quiet : 0.0f), L.Erode, L.Width);
 		}
+		// the ring at its drum as it leaves, facing the way the wave goes, 2 m up (at 1.2 m it hid under the rhythm
+		// lane): small, so it shows close to the camera too (from 1.5 m), and never big (a bell's filled a third of
+		// the screen)
+		const FVector SrcU = G2U(F.From + FVector(0.0, 0.8, 0.0));
+		const Waves::FFxLook Src = Waves::Source(U, F.Scale);
+		const float SrcGrow = Waves::ScreenGrow(Waves::Source(0.5f * Waves::SOUND_SOURCE_U, F.Scale).Size, F.Scale,
+			0.6f * Waves::SOUND_ARC_MIN_SCREEN, V.Depth(SrcU), V.TanHalf);
+		const float SrcSize = Src.Size * SrcGrow * Waves::ScreenShrink(Waves::Source(Waves::SOUND_SOURCE_U, F.Scale).Size
+			* SrcGrow, Waves::SOUND_SOURCE_MAX_SCREEN, V.Depth(SrcU), V.TanHalf);
+		PlacePart(WaveParts[Base + SOURCE], WavePartMats[Base + SOURCE], SrcU, AlongAxis(PathDir(0.0f), 0.0f),
+			FVector(0.5f * SrcSize), Src.Alpha * V.Show(SrcU, 150.0f, 400.0f, true) * Loud, Src.Erode, Src.Width);   // the ring: 1 m round
 	}
-	// the bursts on the head
-	const int32 HitBase = Tune::WAVE_FX_MAX * DISCS_PER_WAVE;
-	const FVector HeadU = G2U(To);
+	// the hits on the head's crown (2 m over the snout: off the eyes and the mouth, which warn of its attacks), a
+	// little toward the camera so the head's own mesh does not cut through them. They show under the HUD too: with
+	// the head high on the screen, the hit is the payoff, and it is short
+	const int32 HitBase = Tune::WAVE_FX_MAX * PARTS_PER_WAVE;
+	const FVector HeadU = G2U(To) + FVector(0.0f, 0.0f, 200.0f);
+	const FVector HitU = HeadU + (V.Loc - HeadU).GetSafeNormal() * 300.0f;
+	const FVector Facing = (V.Loc - HitU).GetSafeNormal();
+	const float HitShow = V.Show(HitU, 500.0f, 1200.0f, false);
 	for (int32 I = 0; I < WaveHitT.Num(); ++I)
 	{
 		if (WaveHitT[I] < 0.0)
@@ -319,12 +467,45 @@ void ABakunawaGame::TickWaveFx()
 			continue;
 		}
 		const float Age = float(Clock - WaveHitT[I]);
-		const Waves::FRingLook L = Waves::Impact(Age, WaveHitScale[I]);
 		if (Age >= Waves::SOUND_IMPACT_SECS)
 		{
-			WaveHitT[I] = -1.0;
+			WaveHitT[I] = -1.0;   // its alpha is 0 now: hidden below
 		}
-		PlaceSoundDisc(HitBase + I, HeadU, CamU - HeadU, L, FLinearColor(1.0f, 0.68f, 0.26f), 1.0f, 0.25f, 0.0f, 1.3f);
+		const int32 D = HitBase + I * PARTS_PER_HIT;
+		const float Sc = WaveHitScale[I];
+		// a floor so a far hit reads, and a cap so the head swinging close to the camera does not fill the screen
+		float Grow = Waves::ScreenGrow(Waves::Flash(0.0f, Sc).Size, Sc, Waves::SOUND_HIT_MIN_SCREEN, V.Depth(HitU),
+			V.TanHalf);
+		Grow *= Waves::ScreenShrink(Waves::Ring(0.2f, 0, Sc).Size * Grow, Waves::SOUND_HIT_MAX_SCREEN, V.Depth(HitU),
+			V.TanHalf);
+		// a friend's or a villager's: only a small flash (every quiet hit flashing full size strobed, v4.2 grill)
+		const float Loud = WaveHitLoud[I] ? 1.0f : 0.0f;
+		const Waves::FFxLook Fl = Waves::Flash(Age, Sc);
+		// splatted across the wave's flight on the screen, each hit turned a little its own way (up to 20 degrees);
+		// round when the flight comes at the camera (Waves::FlashWidth)
+		const FVector Flight = HitU - G2U(WaveHitFrom[I]);
+		const float OnX = float(FVector::DotProduct(Flight, V.R)), OnY = float(FVector::DotProduct(Flight, V.U));
+		const float OnScreen = FMath::Sqrt(OnX * OnX + OnY * OnY) / FMath::Max(float(Flight.Size()), 1.0f);
+		const float Across = FMath::Atan2(OnY, OnX) + 0.5f * PI + 0.35f * FMath::Sin(7.3f * float(I) + 3.1f * float(Sc));
+		const float FlashLen = Fl.Size * Grow * (WaveHitLoud[I] ? 1.0f : Waves::SOUND_QUIET_HIT);
+		PlaceSprite(WaveParts[D], WavePartMats[D], V, HitU, Across, FlashLen, Fl.Alpha * HitShow,
+			FlashLen * Waves::FlashWidth(OnScreen));
+		WavePartMats[D]->SetScalarParameterValue(TEXT("Rays"), Fl.Rays);
+		for (int32 K = 0; K < 2; ++K)
+		{
+			const Waves::FFxLook R = Waves::Ring(Age, K, Sc);
+			PlacePart(WaveParts[D + 1 + K], WavePartMats[D + 1 + K], HitU, AlongAxis(Facing, 0.7f * float(K + I)),
+				FVector(0.5f * R.Size * Grow), R.Alpha * HitShow * Loud, R.Erode, R.Width);   // the ring: 1 m round
+		}
+		for (int32 K = 0; K < Waves::SOUND_SPARKS; ++K)
+		{
+			const Waves::FFxLook S = Waves::Spark(Age, K, Sc);
+			const float Spin = S.Spin + 0.9f * float(I);   // each hit its own burst
+			const FVector Out = V.R * FMath::Cos(Spin) + V.U * FMath::Sin(Spin);
+			// thin at any length (scaled square, the long ones came out fat: petals), but not hair (0.4 m: 1-2 px dashes)
+			PlaceSprite(WaveParts[D + 3 + K], WavePartMats[D + 3 + K], V, HitU + Out * (S.Back * Grow * 100.0f), Spin,
+				S.Size * Grow, S.Alpha * HitShow * Loud, 0.8f * Sc * Grow);
+		}
 	}
 }
 

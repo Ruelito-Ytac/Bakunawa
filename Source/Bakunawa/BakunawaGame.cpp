@@ -736,19 +736,19 @@ void ABakunawaGame::ResolveBeats()
 					const bool bBellWave = W.Kind == Waves::EKind::Bell;
 					// the bell's wave: the pack's lightning turned gold, bigger; a pot's: the pack's notes
 					LaunchWaveFx(bBellWave ? Look::FxBellWave : Look::FxNotes, W.From, bBellWave ? 2.0f : 1.0f,
-						bBellWave ? FLinearColor(1.0f, 0.62f, 0.12f) : FLinearColor::Transparent);
+						bBellWave ? FLinearColor(1.0f, 0.62f, 0.12f) : FLinearColor::Transparent, W.Source == Waves::ESource::Player);
 				}
 			}
 			// the village's look: warm amber notes from up to 3 drummers (taking turns), and the crowd's big wave on the bar
 			const FLinearColor VillageTint = bLed ? FLinearColor(1.0f, 0.62f, 0.12f) : FLinearColor(1.0f, 0.42f, 0.16f);
 			for (int32 J = 0; J < FMath::Min(3, Nd); ++J)
 			{
-				LaunchWaveFx(Look::FxNotes, Drummers[(VillageWaveRot + J * FMath::Max(1, Nd / 3)) % Nd], 0.7f, VillageTint);
+				LaunchWaveFx(Look::FxNotes, Drummers[(VillageWaveRot + J * FMath::Max(1, Nd / 3)) % Nd], 0.7f, VillageTint, false);
 			}
 			++VillageWaveRot;
 			if (Nd > 0 && Waves::ChorusBeat(N))
 			{
-				LaunchWaveFx(Look::FxNotes, Crowd, 1.3f * Waves::ChorusScale(Nd), VillageTint);
+				LaunchWaveFx(Look::FxNotes, Crowd, 1.3f * Waves::ChorusScale(Nd), VillageTint, true);
 			}
 		}
 		if (State == EMatchState::Call && N >= CallFirst && N < CallFirst + 4)
@@ -1551,10 +1551,12 @@ void ABakunawaGame::Automation()
 		Shots.RemoveAt(0);
 		// a story run reloads for the night and takes the same shot times again: its night shots get their own names
 		const TCHAR* Pre = Sim == TEXT("story") && Mode == EPlayMode::Night ? TEXT("night_") : TEXT("");
-		// whole seconds keep their old names; a fractional time adds its tenths (shot_013_5.png)
-		const int32 Tenths = FMath::RoundToInt32(T * 10.0) % 10;
-		Capture(bOver ? FString(TEXT("shot_end.png")) : Tenths == 0 ? FString::Printf(TEXT("%sshot_%03d.png"), Pre, int32(T))
-			: FString::Printf(TEXT("%sshot_%03d_%d.png"), Pre, int32(T), Tenths));
+		// whole seconds keep their old names; a fractional time adds its tenths (shot_013_5.png), or its hundredths
+		// when it has them (shot_013_05.png, for effects frame by frame)
+		const int32 Hundredths = FMath::RoundToInt32(T * 100.0) % 100;
+		Capture(bOver ? FString(TEXT("shot_end.png")) : Hundredths == 0 ? FString::Printf(TEXT("%sshot_%03d.png"), Pre, int32(T))
+			: Hundredths % 10 == 0 ? FString::Printf(TEXT("%sshot_%03d_%d.png"), Pre, int32(T), Hundredths / 10)
+			: FString::Printf(TEXT("%sshot_%03d_%02d.png"), Pre, int32(T), Hundredths));
 		if (Shots.Num() == 0 && !Sim.IsEmpty() && QuitAt < 0.0)
 		{
 			QuitAt = Clock + 0.5;
@@ -1583,6 +1585,8 @@ void ABakunawaGame::TickWaves(float Dt)
 	// waves land WAVE_FLIGHT after their beat; one that lands after the eclipse's bite is over does nothing
 	const bool bBite = State == EMatchState::Bite && !bOver;
 	float Landed = 0.0f;
+	bool bLoudLanded = false;   // one of yours among them: the full burst, else a small flash
+	FVector LandFrom = FVector::ZeroVector;   // where it came from (yours if one is yours)
 	for (int32 I = InFlight.Num() - 1; I >= 0; --I)
 	{
 		const Waves::FWave& W = InFlight[I];
@@ -1597,14 +1601,23 @@ void ABakunawaGame::TickWaves(float Dt)
 			CallMeter = FMath::Min(1.0f, CallMeter + W.Call);
 			Serpent->Flinch = FMath::Min(1.0f, Serpent->Flinch + W.Flinch);
 			Landed += Push;
+			const bool bYours = W.Source == Waves::ESource::Player;
+			if (bYours || !bLoudLanded)
+			{
+				LandFrom = W.From;
+			}
+			bLoudLanded |= bYours;
 		}
 		InFlight.RemoveAt(I);
 	}
 	if (Landed > 0.0f && Serpent)
 	{
-		// the beat hits home: a burst on the Bakunawa's head, as big as the push (it is 40 m out: 1 to 3 times the pack size)
-		Fx(Look::FxImpact, Serpent->HeadG(), FMath::Clamp(Landed / 0.005f, 1.0f, 3.0f), 1.2f);
-		LaunchWaveHit(FMath::Clamp(Landed / 0.005f, 1.0f, 2.0f));   // and a ring of sound bursting on it
+		// the beat hits home: a burst of sound on the Bakunawa's head, as big as the push; the pack's explosion only
+		// stands in without the sprites (beside them its fireball and dark smoke read as a smudge on the moon)
+		if (!LaunchWaveHit(FMath::Clamp(Landed / 0.005f, 1.0f, 2.0f), bLoudLanded, LandFrom))
+		{
+			Fx(Look::FxImpact, Serpent->HeadG(), FMath::Clamp(Landed / 0.005f, 1.0f, 3.0f), 1.2f);   // 1-3 x the pack size
+		}
 		if (ABakunawaHUD* H = Hud())
 		{
 			H->PulseMoon(FMath::Clamp(Landed / 0.005f, 0.3f, 1.0f));   // the boss bar flashes with the hit

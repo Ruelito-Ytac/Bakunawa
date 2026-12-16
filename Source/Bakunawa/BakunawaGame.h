@@ -407,7 +407,7 @@ private:
 	struct FWaveFx
 	{
 		TWeakObjectPtr<UNiagaraComponent> C;   // the spell, trailing its sparkles behind the core
-		int32 Slot = INDEX_NONE;                // its discs in WaveDiscs: a core and Waves::SOUND_RINGS rings
+		int32 Slot = INDEX_NONE;                // its parts in WaveParts: fronts and the drum's ring
 		FLinearColor Col = FLinearColor::White;
 		FVector From = FVector::ZeroVector;
 		double Launch = 0.0;
@@ -416,26 +416,28 @@ private:
 		float Scale = 1.0f;
 		FLinearColor Tint = FLinearColor::Transparent;
 		bool bSpell = false;                    // spawned yet
+		bool bLoud = true;                      // every front and its drum's ring (Waves::Fronts): yours, the chorus
 	};
 	TArray<FWaveFx> WaveFx;        // oldest first; at most Tune::WAVE_FX_MAX
-	// the waves' look (M_SoundRing discs, made on the first wave and reused): per slot a soft core facing the camera
-	// and a train of rings facing along the path, then WAVE_HITS ring bursts for the head. The pack's auras swirl
-	// around a standing caster (flown at 80 m/s they only scatter sparkles) and the unlit orbs before these read as
-	// flat pale discs on the web, which has no bloom (2026-12-16)
-	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> WaveDiscs;
-	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> WaveDiscMats;
+	// the waves' look (2026-12-16 v4, made the way the Free Spells pack makes its spells: Tools/fxart_sound.py meshes
+	// with M_SoundBand, M_SoundGlint sprites; made on the first wave and reused): per slot nested wavefronts along the
+	// path and a ring at its drum; then WAVE_HITS hits (a flash, a shockwave ring, its echo, sparks)
+	// for the head. Before them: inked 2D arcs ("not that good"), rings that read as soap bubbles, unlit orbs
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> WaveParts;
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> WavePartMats;
 	static constexpr int32 WAVE_HITS = 6;
-	TArray<double> WaveHitT;       // per hit disc: when it burst (< 0: free)
+	TArray<double> WaveHitT;       // per hit: when it burst (< 0: free)
 	TArray<float> WaveHitScale;
-	/** Show disc D at PosU (unreal) facing AxisU with look L; Ring / Fill / Core pick what it draws. Hidden at no alpha. */
-	void PlaceSoundDisc(int32 D, const FVector& PosU, const FVector& AxisU, const Waves::FRingLook& L,
-		const FLinearColor& Col, float Ring, float Fill, float Core, float Glow);
-	/** A ring burst on the Bakunawa's head (it follows the head). */
-	void LaunchWaveHit(float Scale);
+	TArray<bool> WaveHitLoud;      // yours: the flash, the shockwave and the sparks; else only a small flash
+	TArray<FVector> WaveHitFrom;   // where its wave came from (game coords): the flash splats across its flight
+	/** A burst of sound on the Bakunawa's head (it follows the head) from a wave sent from FromG, bLoud for yours
+	 *  (else only a small flash); false when there are no parts to show it. */
+	bool LaunchWaveHit(float Scale, bool bLoud, const FVector& FromG);
 	int32 VillageWaveRot = 0;      // which drumming villagers send this beat's notes
 	int32 FxGalleryI = 0;
 	/** A wave's look: a spell flying from FromG (feet; it starts 1.2 m up) to the serpent's head over WAVE_FLIGHT. */
-	void LaunchWaveFx(const TCHAR* Path, const FVector& FromG, float Scale, const FLinearColor& Tint = FLinearColor::Transparent);
+	void LaunchWaveFx(const TCHAR* Path, const FVector& FromG, float Scale, const FLinearColor& Tint = FLinearColor::Transparent,
+		bool bLoud = true);
 	/** Move the flying effects along their arcs; stop the ones that arrived. */
 	void TickWaveFx();
 	/** Stop wave effect I: its spell fades, its orb hides. */

@@ -262,6 +262,237 @@ def make_sound_ring():
     finish(m)
 
 
+# ---------------------------------------------------------------- M_SoundBand, M_SoundGlint + the drum-wave meshes
+# The drum waves, v4 (2026-12-16, the user: the 2D arcs were "not that good"; made the way the Free Spells pack makes
+# its spells, with our own meshes and noise from Tools/fxart_sound.py, FxArt/). M_SoundBand draws a glowing band along
+# a mesh's UVs (V across, U along): a white-hot core in a gold halo, both broken by two panning noises, and Erode eats
+# it away through the noise as it dies; Gaps breaks it into arcs, Width thins it, Ink lays a dark amber edge under it.
+# M_SoundBandTop is the same drawn over everything (the hit's rings). M_SoundGlint is a camera-facing hot point
+# (Shape 0: a star, the hit's flash) or a streak (Shape 1: a spark), drawn over everything too. All unlit and two-sided,
+# their strength in the colour (bright enough to bloom; the white core reads on the web, where there is no bloom); the
+# bands translucent, the glint additive (light only).
+FXART_DIR = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "FxArt"))
+FX_DIR = ROOT + "/FX"
+SOUND_MESHES = ["SoundFront", "SoundRing"]
+# each mesh as fxart_sound.py makes it: its span round +X (cm; the front reaches 50 degrees on a 1 m sphere) and tris
+SOUND_MESH_CHECK = {"SoundFront": (153.2, 1536), "SoundRing": (200.0, 192)}
+SOUND_BAND_CODE = r"""
+// UV: x along the band, y across. N: the noise texture (R billows, G creases).
+float t = T0 * Flow + Seed * 7.31;
+float n1 = Texture2DSample(N, NSampler, float2(UV.x * Tiles - t, UV.y * 0.6 + Seed)).r;
+float n2 = Texture2DSample(N, NSampler, float2(UV.x * Tiles * 1.37 + t * 0.6 + 0.4, UV.y * 0.5 + t * 0.1 + Seed * 0.5)).g;
+float n = saturate(n1 * 0.6 + n2 * 0.6 - 0.1);
+// the glow in the middle 60% of the band times Width; the whole band carries a soft dark amber edge under it, so the
+// glow reads on the pale moon-lit sky without bloom (the web; at 0.35 it did not show, v4.2 grill)
+float w = 0.6 * max(Width, 0.05);
+float v = saturate((UV.y - 0.5) / w + 0.5);
+float across = saturate(4.0 * v * (1.0 - v));
+float vi = saturate((UV.y - 0.5) / (1.5 * w) + 0.5);   // the dark edge 1.5 times the glow's width
+float under = saturate(4.0 * vi * (1.0 - vi));
+// Gaps > 0: arcs round the band, not a closed ring (closed rings read as a bullseye): 160, 110 and 50 degrees with
+// 15 degree gaps (three equal ones read as a loading spinner head-on, v4.4 grill), their ends soft over 6 degrees
+// (long tapers read as whirling blades, v4.3)
+float a = frac(UV.x) * 360.0;
+float arcs = Gaps > 0.5 ? saturate(smoothstep(0.0, 6.0, a) * (1.0 - smoothstep(154.0, 160.0, a))
+    + smoothstep(175.0, 181.0, a) * (1.0 - smoothstep(279.0, 285.0, a))
+    + smoothstep(300.0, 306.0, a) * (1.0 - smoothstep(344.0, 350.0, a))) : 1.0;
+float keep = smoothstep(Erode, Erode + 0.2, n * 0.75 + across * across * 0.35) * arcs;
+// a thin white-hot line in a gold glow that stays gold (a wide core and a strong glow both burned to white chalk)
+float core = pow(across, 30.0) * (0.6 + 0.6 * n) * keep;
+float halo = pow(across, 1.2) * (0.55 + 0.45 * n) * keep;
+float lit = saturate(core + halo * 0.75);
+float ink = pow(under, 0.8) * keep * Ink;
+float op = saturate(max(lit, ink)) * Alpha * DepthFadeV;
+float3 col = (Core * core * 4.0 + Edge * halo * 2.4) * Glow + InkColor * ink * (1.0 - lit);
+return float4(col, op);
+"""
+SOUND_GLINT_UV = r"""
+return float2(0.5 + L.x / 100.0, 0.5 - L.y / 100.0);
+"""
+SOUND_GLINT_CODE = r"""
+// a 1 m plane, UV 0..1; Shape 0: a hot disc in a soft glare, no star rays (a rayed star read as the objective markers'
+// icon, v4.2 grill); 1: a streak along U, hot at its head
+float2 p = UV * 2.0 - 1.0;
+float r = length(p);
+// a small hot core in a broad saturated glare (a warm disc matched the serpent's glowing eyes, v4.4 grill)
+float star = (1.0 - smoothstep(0.12, 0.2, r)) * 1.2 + exp(-r * r * 4.5) * 0.7
+    // and Rays: a soft X glare out to 0.9 for the hit's first frames
+    + (exp(-abs(p.x - p.y) * 14.0) + exp(-abs(p.x + p.y) * 14.0)) * pow(saturate(1.0 - r / 0.9), 1.5) * Rays * 0.7;
+float along = saturate(p.x * 0.5 + 0.5);
+float streak = exp(-p.y * p.y * 30.0) * smoothstep(0.0, 0.25, along) * smoothstep(1.0, 0.75, along) * (0.4 + 0.6 * along)
+    + exp(-(dot(p - float2(0.6, 0.0), p - float2(0.6, 0.0))) * 120.0) * 0.8;
+float m = lerp(star, streak, Shape) * (1.0 - smoothstep(0.85, 1.0, max(abs(p.x), abs(p.y))));
+float hot = saturate(m - 0.6) / 0.4;
+float3 col = lerp(Edge, Core, saturate(hot)) * m * Glow * Alpha * See;
+return float4(col, 1.0);
+"""
+
+
+def import_fx_texture(name, wrap=True):
+    t = unreal.AssetImportTask()
+    t.set_editor_property("filename", os.path.join(FXART_DIR, name + ".png"))
+    t.set_editor_property("destination_path", FX_DIR)
+    t.set_editor_property("destination_name", "T_FX_" + name)
+    t.set_editor_property("automated", True)
+    t.set_editor_property("replace_existing", True)
+    t.set_editor_property("save", False)
+    tools.import_asset_tasks([t])
+    tex = unreal.load_asset(FX_DIR + "/T_FX_" + name + ".T_FX_" + name)
+    tex.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_EFFECTS)
+    tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
+    tex.set_editor_property("srgb", False)
+    tex.set_editor_property("never_stream", True)
+    addr = unreal.TextureAddress.TA_WRAP if wrap else unreal.TextureAddress.TA_CLAMP
+    tex.set_editor_property("address_x", addr)
+    tex.set_editor_property("address_y", addr)
+    eal.save_loaded_asset(tex)
+    log("imported " + tex.get_path_name())
+    return tex
+
+
+def import_fx_mesh(name):
+    """FxArt/<name>.obj -> SM_<name>: cm, its axis +X, no Nanite (checked: the step fails if the import changed it)."""
+    path = FX_DIR + "/SM_" + name
+    if eal.does_asset_exist(path):
+        eal.delete_asset(path)
+    t = unreal.AssetImportTask()
+    t.set_editor_property("filename", os.path.join(FXART_DIR, name + ".obj"))
+    t.set_editor_property("destination_path", FX_DIR)
+    t.set_editor_property("destination_name", "SM_" + name)
+    t.set_editor_property("automated", True)
+    t.set_editor_property("replace_existing", True)
+    t.set_editor_property("save", False)
+    tools.import_asset_tasks([t])
+    mesh = unreal.load_asset(path)
+    if not mesh:
+        # the importer may name it after the file
+        for p in eal.list_assets(FX_DIR, recursive=False):
+            if p.split("/")[-1].split(".")[0] in (name, "SM_" + name) and isinstance(unreal.load_asset(p), unreal.StaticMesh):
+                eal.rename_asset(p, path)
+                mesh = unreal.load_asset(path)
+                break
+    if not mesh:
+        raise RuntimeError("soundfx: no mesh from " + name + ".obj")
+    for p in eal.list_assets(FX_DIR, recursive=False):
+        a = unreal.load_asset(p)
+        if isinstance(a, unreal.MaterialInterface):   # the importer's stand-in material
+            eal.delete_asset(p)
+    # no Nanite: it cannot draw a translucent material, so the game drew its coarse fallback (16-sided rings)
+    ns = mesh.get_editor_property("nanite_settings")
+    ns.set_editor_property("enabled", False)
+    mesh.set_editor_property("nanite_settings", ns)
+    box = mesh.get_bounding_box()
+    lo, hi = box.min, box.max
+    got = "bounds x %.1f..%.1f y %.1f..%.1f z %.1f..%.1f cm, %d tris" % (
+        lo.x, hi.x, lo.y, hi.y, lo.z, hi.z, mesh.get_num_triangles(0))
+    log("soundfx: SM_%s %s" % (name, got))
+    # round +X (fxart_sound.py): y and z span the same, as made, and every triangle is there
+    span, tris = SOUND_MESH_CHECK[name]
+    if abs((hi.y - lo.y) - span) > 2.0 or abs((hi.z - lo.z) - span) > 2.0 or mesh.get_num_triangles(0) != tris:
+        raise RuntimeError("soundfx: SM_%s is not as made (%.0f cm round, %d tris): %s" % (name, span, tris, got))
+    eal.save_loaded_asset(mesh)
+    return mesh
+
+
+SOUND_SEE_CODE = r"""
+// drawn over everything, but dimmed to SeeThrough behind something well in front of it (the tail fin between it and
+// the camera: through it the flash stuck on like a sticker, v4.2 grill); the head it sits on, up to 6 m in front, not
+return lerp(1.0, SeeThrough, saturate((PD - SD - 600.0) / 400.0));
+"""
+
+
+def see_through(m, x, y):
+    sd = node(m, unreal.MaterialExpressionSceneDepth, x - 250, y)
+    pd = node(m, unreal.MaterialExpressionPixelDepth, x - 250, y + 100)
+    see = custom(m, x, y, SOUND_SEE_CODE, ["SD", "PD", "SeeThrough"], unreal.CustomMaterialOutputType.CMOT_FLOAT1, "SeeThrough")
+    link(sd, "", see, "SD")
+    link(pd, "", see, "PD")
+    link(sparam(m, "SeeThrough", 0.3, x=x - 250, y=y + 200), "", see, "SeeThrough")
+    return see
+
+
+def make_sound_band(name, noise, top):
+    m = new_material(name)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("two_sided", True)
+    m.set_editor_property("disable_depth_test", top)
+    uv = node(m, unreal.MaterialExpressionTextureCoordinate, -1200, 0)
+    tn = node(m, unreal.MaterialExpressionTextureObject, -1200, 120, texture=noise)
+    tn.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+    tm = node(m, unreal.MaterialExpressionTime, -1200, 240)
+    if top:   # no depth fade either (behind the head it would fade the ring out): only dimmed behind the tail
+        df = see_through(m, -1200, 340)
+    else:
+        df = node(m, unreal.MaterialExpressionDepthFade, -1200, 340)
+        link(sparam(m, "FadeDist", 40.0, x=-1450, y=340), "", df, "FadeDistance")
+    scal = [("Tiles", 3.0), ("Flow", 0.25), ("Seed", 0.0), ("Erode", 0.0), ("Gaps", 0.0), ("Width", 1.0),
+            ("Ink", 0.65), ("Glow", 1.0), ("Alpha", 1.0)]
+    vec = [("Edge", (1.0, 0.52, 0.1, 1)), ("Core", (1.0, 0.93, 0.75, 1)), ("InkColor", (0.25, 0.07, 0.01, 1))]
+    band = custom(m, -650, 0, SOUND_BAND_CODE, ["UV", "N", "T0", "DepthFadeV"] + [k for k, _ in scal + vec],
+                  unreal.CustomMaterialOutputType.CMOT_FLOAT4, "SoundBand")
+    link(uv, "", band, "UV")
+    link(tn, "", band, "N")
+    link(tm, "", band, "T0")
+    link(df, "", band, "DepthFadeV")
+    for i, (k, v) in enumerate(scal):
+        link(sparam(m, k, v, x=-1000, y=450 + 90 * i), "", band, k)
+    for i, (k, v) in enumerate(vec):
+        link(vparam(m, k, v, x=-1000, y=1300 + 150 * i), "", band, k)
+    rgb = node(m, unreal.MaterialExpressionComponentMask, -300, 0, r=True, g=True, b=True, a=False)
+    link(band, "", rgb, "")
+    alpha = node(m, unreal.MaterialExpressionComponentMask, -300, 150, r=False, g=False, b=False, a=True)
+    link(band, "", alpha, "")
+    to_prop(rgb, "", MP.MP_EMISSIVE_COLOR)
+    to_prop(alpha, "", MP.MP_OPACITY)
+    finish(m)
+
+
+def make_sound_fx():
+    eal.make_directory(FX_DIR)
+    noise = import_fx_texture("SoundNoise")
+    for name in SOUND_MESHES:
+        import_fx_mesh(name)
+    # M_SoundBand, and M_SoundBandTop for the hit's rings: drawn over the head
+    for name, top in (("M_SoundBand", False), ("M_SoundBandTop", True)):
+        make_sound_band(name, noise, top)
+    # M_SoundGlint
+    m = new_material("M_SoundGlint")
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    # light only: translucent, its faint glow drew a dark disc on the bright moon sky (v4 shots); over the head (behind
+    # its mesh the hit's flash never showed, v4 grill)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
+    m.set_editor_property("disable_depth_test", True)
+    m.set_editor_property("two_sided", True)
+    # its UVs from the local position (the plane's +X = a spark's head), not the engine plane's own UVs
+    local = node(m, unreal.MaterialExpressionTransformPosition, -1400, 0,
+                 transform_source_type=unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_WORLD,
+                 transform_type=unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_LOCAL)
+    link(world_pos(m, -1600, 0), "", local, "")
+    uv = custom(m, -1200, 0, SOUND_GLINT_UV, ["L"], unreal.CustomMaterialOutputType.CMOT_FLOAT2, "GlintUV")
+    link(local, "", uv, "L")
+    scal = [("Shape", 0.0), ("Rays", 0.0), ("Glow", 1.0), ("Alpha", 1.0)]
+    vec = [("Edge", (1.0, 0.6, 0.18, 1)), ("Core", (1.0, 0.97, 0.9, 1))]
+    g = custom(m, -650, 0, SOUND_GLINT_CODE, ["UV", "See"] + [k for k, _ in scal + vec],
+               unreal.CustomMaterialOutputType.CMOT_FLOAT4, "SoundGlint")
+    link(uv, "", g, "UV")
+    link(see_through(m, -1200, 900), "", g, "See")
+    for i, (k, v) in enumerate(scal):
+        link(sparam(m, k, v, x=-1000, y=200 + 90 * i), "", g, k)
+    for i, (k, v) in enumerate(vec):
+        link(vparam(m, k, v, x=-1000, y=600 + 150 * i), "", g, k)
+    rgb = node(m, unreal.MaterialExpressionComponentMask, -300, 0, r=True, g=True, b=True, a=False)
+    link(g, "", rgb, "")
+    to_prop(rgb, "", MP.MP_EMISSIVE_COLOR)
+    finish(m)
+    # the v3 sprites' leftovers
+    for old in ("/Materials/M_SoundSprite", "/FX/SM_SoundSwirl", "/FX/T_FX_SoundArc", "/FX/T_FX_SoundTrail", "/FX/T_FX_SoundRing",
+                "/FX/T_FX_SoundGlow"):
+        if eal.does_asset_exist(ROOT + old):
+            eal.delete_asset(ROOT + old)
+            log("soundfx: removed " + ROOT + old)
+
+
 # ---------------------------------------------------------------- M_Moon
 MOON_CODE = r"""
 // Port of moon.gdshader: the bite circle slides in from the viewer's right as Bite goes 0 -> 1.
@@ -1478,6 +1709,7 @@ def serpent_slot():
 STEPS = [("lit", lambda: make_lit()), ("translucent", lambda: make_translucent()), ("unlit", lambda: make_unlit()),
          ("groundring", lambda: make_ground_ring()),
          ("soundring", lambda: make_sound_ring()),
+         ("soundfx", lambda: make_sound_fx()),
          ("moon", lambda: make_moon()), ("sea", lambda: make_sea()), ("sky", lambda: make_sky()),
          ("painterly", lambda: make_painterly()), ("ground", lambda: make_ground()), ("planks", lambda: make_planks()),
          ("foliage", lambda: make_foliage()), ("sounds", lambda: import_sounds()), ("logo", lambda: import_logo()), ("fonts", lambda: import_fonts()), ("ui", lambda: import_ui()),
