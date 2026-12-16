@@ -327,6 +327,8 @@ td:first-child{white-space:nowrap;color:var(--accent);width:1%}
 <!-- The packager's tags that come after staging (-WasmAddTextureSet's ue-texture-sets) go on the line after this marker:
      a page template needs exactly one, in its head (WasmPlatform.Automation.cs PlaceAtHeadMarker) -->
 <!--UE_HEAD_INJECT-->
+<!-- Bakunawa: the cover's logo (staged by the SplashImage setting) loads first; the CSS alone left it unnamed to the stage check -->
+<link rel="preload" as="image" href="splash.webp">
 </head>
 <body><canvas id="canvas" tabindex="0" aria-label="%UE_TITLE%"></canvas><div id="status"></div>
 <div id="corner"><div id="hint" hidden><span id="hint-keys"></span><span class="sound" id="hint-sound" hidden data-i18n>Click or press a key for sound</span></div>
