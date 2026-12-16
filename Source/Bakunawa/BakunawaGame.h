@@ -401,8 +401,9 @@ private:
 	void TickWaves(float Dt);
 	struct FWaveFx
 	{
-		TWeakObjectPtr<UNiagaraComponent> C;   // the spell, trailing its sparkles behind the orb
-		int32 Orb = INDEX_NONE;                 // Orbs index: the wave's glowing head
+		TWeakObjectPtr<UNiagaraComponent> C;   // the spell, trailing its sparkles behind the core
+		int32 Slot = INDEX_NONE;                // its discs in WaveDiscs: a core and Waves::SOUND_RINGS rings
+		FLinearColor Col = FLinearColor::White;
 		FVector From = FVector::ZeroVector;
 		double Launch = 0.0;
 		// the spell joins the orb a fifth of the way out (at the drummer it bloomed over the camera; 2026-12-16)
@@ -412,11 +413,20 @@ private:
 		bool bSpell = false;                    // spawned yet
 	};
 	TArray<FWaveFx> WaveFx;        // oldest first; at most Tune::WAVE_FX_MAX
-	// the waves' glowing heads, made on the first wave and reused (the pack's auras swirl around a standing caster:
-	// flown at 80 m/s they only scatter sparkles, so the orb is what reads as the wave)
-	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Orbs;
-	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> OrbMats;
-	TArray<float> OrbR;
+	// the waves' look (M_SoundRing discs, made on the first wave and reused): per slot a soft core facing the camera
+	// and a train of rings facing along the path, then WAVE_HITS ring bursts for the head. The pack's auras swirl
+	// around a standing caster (flown at 80 m/s they only scatter sparkles) and the unlit orbs before these read as
+	// flat pale discs on the web, which has no bloom (2026-12-16)
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> WaveDiscs;
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> WaveDiscMats;
+	static constexpr int32 WAVE_HITS = 6;
+	TArray<double> WaveHitT;       // per hit disc: when it burst (< 0: free)
+	TArray<float> WaveHitScale;
+	/** Show disc D at PosU (unreal) facing AxisU with look L; Ring / Fill / Core pick what it draws. Hidden at no alpha. */
+	void PlaceSoundDisc(int32 D, const FVector& PosU, const FVector& AxisU, const Waves::FRingLook& L,
+		const FLinearColor& Col, float Ring, float Fill, float Core, float Glow);
+	/** A ring burst on the Bakunawa's head (it follows the head). */
+	void LaunchWaveHit(float Scale);
 	int32 VillageWaveRot = 0;      // which drumming villagers send this beat's notes
 	int32 FxGalleryI = 0;
 	/** A wave's look: a spell flying from FromG (feet; it starts 1.2 m up) to the serpent's head over WAVE_FLIGHT. */

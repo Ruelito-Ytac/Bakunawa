@@ -143,4 +143,32 @@ bool FBakunawaWavesBellLeadTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaWavesSoundLookTest, "Bakunawa.Waves.SoundLook", WavesTestFlags)
+bool FBakunawaWavesSoundLookTest::RunTest(const FString&)
+{
+	// a drum wave reads as sound: a soft core with a short train of rings that grow as they fly, and a ring burst on the
+	// head when it lands (2026-12-16: the flat unlit orbs read as pale discs on the web, which has no bloom)
+	using Waves::FRingLook;
+	TestTrue(TEXT("at the drummer: no glare in front of the camera (core)"), Waves::Core(0.02f, 1.0f).Alpha < 0.3f);
+	TestTrue(TEXT("at the drummer: no glare (head ring)"), Waves::Ring(0.02f, 0, 1.0f).Alpha < 0.3f);
+	TestTrue(TEXT("mid-flight: the core shows"), Waves::Core(0.5f, 1.0f).Alpha >= 0.8f);
+	TestTrue(TEXT("mid-flight: the head ring shows"), Waves::Ring(0.5f, 0, 1.0f).Alpha >= 0.8f);
+	const FRingLook R0 = Waves::Ring(0.5f, 0, 1.0f), R1 = Waves::Ring(0.5f, 1, 1.0f), R2 = Waves::Ring(0.5f, 2, 1.0f);
+	TestTrue(TEXT("a train: each ring behind the one before"), R0.U > R1.U && R1.U > R2.U);
+	TestTrue(TEXT("the rings behind are smaller"), R0.Radius > R1.Radius && R1.Radius > R2.Radius);
+	TestTrue(TEXT("and fainter"), R0.Alpha > R1.Alpha && R1.Alpha > R2.Alpha);
+	TestTrue(TEXT("the last ring not out yet at the start"), Waves::Ring(0.03f, Waves::SOUND_RINGS - 1, 1.0f).Alpha == 0.0f);
+	TestTrue(TEXT("rings grow on the way"), Waves::Ring(0.9f, 0, 1.0f).Radius > 2.0f * Waves::Ring(0.2f, 0, 1.0f).Radius);
+	TestTrue(TEXT("the line is thinner than the ring"), Waves::Ring(0.5f, 0, 1.0f).Width < 0.25f * Waves::Ring(0.5f, 0, 1.0f).Radius);
+	TestEqual(TEXT("the bell's waves are twice a pot's"), Waves::Ring(0.6f, 0, 2.0f).Radius, 2.0f * Waves::Ring(0.6f, 0, 1.0f).Radius, 1e-4f);
+	TestTrue(TEXT("the core is smaller than the head ring"), Waves::Core(0.8f, 1.0f).Radius < Waves::Ring(0.8f, 0, 1.0f).Radius);
+	// the hit: a ring burst on the head, big against a head this size, gone in SOUND_IMPACT_SECS
+	const FRingLook I0 = Waves::Impact(0.0f, 1.0f), I1 = Waves::Impact(0.5f * Waves::SOUND_IMPACT_SECS, 1.0f);
+	TestTrue(TEXT("the hit starts bright"), I0.Alpha >= 0.8f);
+	TestTrue(TEXT("and spreads"), I1.Radius > I0.Radius && I0.Radius >= 2.0f);
+	TestTrue(TEXT("and fades"), I1.Alpha < I0.Alpha);
+	TestEqual(TEXT("gone at the end"), Waves::Impact(Waves::SOUND_IMPACT_SECS, 1.0f).Alpha, 0.0f, 1e-4f);
+	return true;
+}
+
 #endif

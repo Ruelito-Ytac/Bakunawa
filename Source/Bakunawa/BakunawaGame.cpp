@@ -1600,6 +1600,7 @@ void ABakunawaGame::TickWaves(float Dt)
 	{
 		// the beat hits home: a burst on the Bakunawa's head, as big as the push (it is 40 m out: 1 to 3 times the pack size)
 		Fx(Look::FxImpact, Serpent->HeadG(), FMath::Clamp(Landed / 0.005f, 1.0f, 3.0f), 1.2f);
+		LaunchWaveHit(FMath::Clamp(Landed / 0.005f, 1.0f, 2.0f));   // and a ring of sound bursting on it
 		if (ABakunawaHUD* H = Hud())
 		{
 			H->PulseMoon(FMath::Clamp(Landed / 0.005f, 0.3f, 1.0f));   // the boss bar flashes with the hit

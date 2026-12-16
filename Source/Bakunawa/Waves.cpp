@@ -82,4 +82,43 @@ namespace Waves
 		}
 		Total += W.Noise;
 	}
+	FRingLook Ring(float U, int32 K, float Scale)
+	{
+		FRingLook L;
+		L.U = U - SOUND_RING_GAP * float(K);
+		if (L.U <= 0.0f)
+		{
+			L.U = 0.0f;
+			return L;   // not out yet
+		}
+		// it fades in off the drummer (no glare in front of the camera), dims a little as it reaches the head, and each
+		// ring behind is fainter: a ")))" train that grows on the way
+		const float In = FMath::SmoothStep(0.0f, 0.18f, L.U);
+		const float Out = 1.0f - 0.35f * FMath::SmoothStep(0.85f, 1.0f, L.U);
+		L.Alpha = In * Out * (1.0f - 0.3f * float(K));
+		L.Radius = Scale * (0.4f + 1.4f * L.U);
+		L.Width = Scale * (0.08f + 0.08f * L.U);
+		return L;
+	}
+
+	FRingLook Core(float U, float Scale)
+	{
+		FRingLook L;
+		L.U = U;
+		L.Alpha = FMath::SmoothStep(0.0f, 0.12f, U);
+		L.Radius = Scale * 0.3f * (1.0f + 0.5f * U);
+		L.Width = 0.0f;
+		return L;
+	}
+
+	FRingLook Impact(float Age, float Scale)
+	{
+		FRingLook L;
+		const float T = FMath::Clamp(Age / SOUND_IMPACT_SECS, 0.0f, 1.0f);
+		L.U = 1.0f;
+		L.Radius = Scale * (2.5f + 6.0f * T);
+		L.Width = Scale * 0.35f * (1.0f - 0.5f * T);
+		L.Alpha = FMath::Square(1.0f - T);
+		return L;
+	}
 }

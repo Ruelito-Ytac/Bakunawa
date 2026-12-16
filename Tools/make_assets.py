@@ -215,6 +215,53 @@ def make_ground_ring():
     finish(m)
 
 
+# ---------------------------------------------------------------- M_SoundRing
+# The drum waves (2026-12-16: "improve the VFX in soundwaves attacking the bakunawa, its weird"; the unlit orbs read as
+# flat pale discs on the web, which has no bloom). A thin disc (a flat cylinder) whose ring is drawn in its own plane,
+# around its axis (ObjectOrientation), so a ring can face along the wave's path or at the camera. Alpha-blended warm
+# gold, not additive: added light washed out to white on the bright moonlit sky (2026-12-16 shots). Ring = the soft line, Fill = a faint ripple rising to the line, Core = a soft round glow. Units: cm.
+SOUND_RING_CODE = r"""
+float3 d = WP - OP;
+float3 n = normalize(N);
+float r = length(d - dot(d, n) * n);
+float hw = Width * 0.5;
+float ring = (1.0 - smoothstep(hw - Soft, hw + Soft, abs(r - Radius))) * Ring;
+float fill = smoothstep(Radius * 0.2, Radius - hw, r) * (1.0 - smoothstep(Radius - hw, Radius + Soft, r)) * Fill;
+float core = 1.0 - smoothstep(0.0, Radius, r);
+core = core * core * Core;
+return saturate(max(max(ring, fill), core));
+"""
+
+
+def make_sound_ring():
+    m = new_material("M_SoundRing")
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("two_sided", True)
+    wp = world_pos(m, -1000, 0)
+    op = node(m, unreal.MaterialExpressionObjectPositionWS, -1000, 120)
+    n = node(m, unreal.MaterialExpressionObjectOrientation, -1000, 220)
+    names = [("Radius", 100.0), ("Width", 8.0), ("Soft", 3.0), ("Ring", 1.0), ("Fill", 0.25), ("Core", 0.0)]
+    c = custom(m, -650, 0, SOUND_RING_CODE, ["WP", "OP", "N"] + [k for k, _ in names],
+               unreal.CustomMaterialOutputType.CMOT_FLOAT1, "SoundRing")
+    link(wp, "", c, "WP")
+    link(op, "", c, "OP")
+    link(n, "", c, "N")
+    for i, (k, v) in enumerate(names):
+        link(sparam(m, k, v, x=-1000, y=320 + 90 * i), "", c, k)
+    a = node(m, unreal.MaterialExpressionMultiply, -400, 100)
+    link(c, "", a, "A")
+    link(sparam(m, "Alpha", 1.0, x=-650, y=650), "", a, "B")
+    col = vparam(m, "Color", (1.0, 0.85, 0.5, 1), x=-650, y=400)
+    glow = sparam(m, "Glow", 1.0, x=-650, y=550)
+    cg = node(m, unreal.MaterialExpressionMultiply, -400, 450)
+    link(col, "", cg, "A")
+    link(glow, "", cg, "B")
+    to_prop(cg, "", MP.MP_EMISSIVE_COLOR)
+    to_prop(a, "", MP.MP_OPACITY)
+    finish(m)
+
+
 # ---------------------------------------------------------------- M_Moon
 MOON_CODE = r"""
 // Port of moon.gdshader: the bite circle slides in from the viewer's right as Bite goes 0 -> 1.
@@ -1277,6 +1324,7 @@ def import_tripo():
 
 STEPS = [("lit", lambda: make_lit()), ("translucent", lambda: make_translucent()), ("unlit", lambda: make_unlit()),
          ("groundring", lambda: make_ground_ring()),
+         ("soundring", lambda: make_sound_ring()),
          ("moon", lambda: make_moon()), ("sea", lambda: make_sea()), ("sky", lambda: make_sky()),
          ("painterly", lambda: make_painterly()), ("ground", lambda: make_ground()), ("planks", lambda: make_planks()),
          ("foliage", lambda: make_foliage()), ("sounds", lambda: import_sounds()), ("logo", lambda: import_logo()), ("fonts", lambda: import_fonts()), ("ui", lambda: import_ui()),
