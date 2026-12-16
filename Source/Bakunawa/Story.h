@@ -61,7 +61,7 @@ struct FLine
 	float NotBefore = 0.0f;            // seconds from the step's start (the day) or from the spit (the win)
 };
 
-enum class ETip : uint8 { Rise, Slam, Roar, Tongue, Call, Lost, Win1, Win2, Win3, Hurt, Healed, GoBell, Count };
+enum class ETip : uint8 { Rise, Slam, Roar, Tongue, Call, Lost, Win1, Win2, Win3, Hurt, Healed, GoBell, MoonBell, Count };
 
 namespace Story
 {

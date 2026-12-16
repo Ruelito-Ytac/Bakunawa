@@ -49,6 +49,12 @@ namespace Guide
 	/** The objective text and marker for a guide. Call and None: nothing (the CALL draws its own prompt). */
 	FGuideOut Describe(EGuide G, const FGuideIn& In);
 
+	/** Lola's line as the guidance turns to the bell (GoBell): Awake once the village is up (min(Target, Houses)
+	 *  awake); Moon when the moon sent you early (bBellFirst or GUIDE_BELL_EATEN gone, houses still asleep); None
+	 *  otherwise (no door left to wake: nothing to explain). */
+	enum class EBellTip : uint8 { None, Awake, Moon };
+	EBellTip BellTip(EGuide Shown, const FGuideIn& In);
+
 	/** What is on screen and since when. */
 	struct FHold
 	{

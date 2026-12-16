@@ -359,9 +359,11 @@ void ABakunawaGame::UpdateGuide()
 
 	const Guide::EGuide Shown = Guide::Hold(GuideHold, Guide::Pick(In), In, Clock);
 	GuideNow = Guide::Describe(Shown, In);
-	if (Shown == Guide::EGuide::GoBell && In.Awake >= FMath::Min(In.Target, In.Houses))
+	switch (Guide::BellTip(Shown, In))
 	{
-		NightTip(ETip::GoBell);   // "the village is awake": only when it is (not when the moon sent you early)
+	case Guide::EBellTip::Awake: NightTip(ETip::GoBell); break;     // "the village is awake": only when it is
+	case Guide::EBellTip::Moon: NightTip(ETip::MoonBell); break;    // the moon sent you early: Lola says why
+	default: break;
 	}
 	if (ABakunawaHUD* H = Hud())
 	{

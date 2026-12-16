@@ -69,7 +69,9 @@ namespace
 		// the night village (2026-12-15): the first injury, the first heal, the first time the guidance says the bell
 		{ TEXT("May nasaktan! Tumabi ka sa kanila at tumugtog: gamot ang kumpas."), TEXT("Someone is hurt! Stand by them and play: the beat heals."), 4.5f, ELineKind::Corner, ELolaFace::Alarmed },
 		{ TEXT("Ayan, nakatayo na ulit. Tambol pa!"), TEXT("There, they're up again. Keep drumming!"), 3.5f, ELineKind::Corner, ELolaFace::Smile },
-		{ TEXT("Gising na ang baryo! Sa kampana ka na, apo: iyon ang pinakamasakit sa kanya."), TEXT("The village is awake! To the bell, child: it hurts the Bakunawa most."), 4.5f, ELineKind::Corner, ELolaFace::Determined } };
+		{ TEXT("Gising na ang baryo! Sa kampana ka na, apo: iyon ang pinakamasakit sa kanya."), TEXT("The village is awake! To the bell, child: it hurts the Bakunawa most."), 4.5f, ELineKind::Corner, ELolaFace::Determined },
+		// the moon sent you to the bell before the village was up (Guide::BellTip Moon, the user asked 2026-12-16)
+		{ TEXT("Ang buwan, kalahati na lang! Iwan muna ang mga bahay: sa kampana, apo!"), TEXT("Half the moon is gone! Leave the houses: to the bell, child!"), 4.5f, ELineKind::Corner, ELolaFace::Alarmed } };
 	static_assert(UE_ARRAY_COUNT(TIPS) == int32(ETip::Count), "one tip per ETip");
 }
 

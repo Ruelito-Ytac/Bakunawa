@@ -116,4 +116,18 @@ namespace Guide
 		}
 		return H.Shown;
 	}
+
+	EBellTip BellTip(EGuide Shown, const FGuideIn& In)
+	{
+		if (Shown != EGuide::GoBell)
+		{
+			return EBellTip::None;
+		}
+		if (In.Awake >= FMath::Min(In.Target, In.Houses))
+		{
+			return EBellTip::Awake;
+		}
+		// the same moon rule as Pick: half the moon gone sends you to the bell, houses or not
+		return In.bBellFirst || In.Eaten >= Tune::GUIDE_BELL_EATEN ? EBellTip::Moon : EBellTip::None;
+	}
 }

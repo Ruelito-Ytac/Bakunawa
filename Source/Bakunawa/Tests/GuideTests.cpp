@@ -200,4 +200,30 @@ bool FBakunawaGuideGoneTargetTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaGuideBellTipTest, "Bakunawa.Guide.BellTip", GuideTestFlags)
+bool FBakunawaGuideBellTipTest::RunTest(const FString&)
+{
+	// Lola says why the guidance turned to the bell: the village is up, or the moon is half gone (the user asked
+	// 2026-12-16: the moon sent you early and the tracker only said "Go to the bell")
+	using Guide::EGuide;
+	using Guide::EBellTip;
+	Guide::FGuideIn In = Base();
+	In.Awake = 6;
+	TestTrue(TEXT("the target is up: the village is awake"), Guide::BellTip(EGuide::GoBell, In) == EBellTip::Awake);
+	In = Base();
+	In.bBellFirst = true;
+	TestTrue(TEXT("the moon sent you early: the moon line"), Guide::BellTip(EGuide::GoBell, In) == EBellTip::Moon);
+	In = Base();
+	In.Eaten = Tune::GUIDE_BELL_EATEN;
+	TestTrue(TEXT("... the same before the latch is set"), Guide::BellTip(EGuide::GoBell, In) == EBellTip::Moon);
+	In = Base();
+	In.bWakeDoor = false;
+	TestTrue(TEXT("no door left, moon fine: nothing to explain"), Guide::BellTip(EGuide::GoBell, In) == EBellTip::None);
+	In = Base();
+	In.bBellFirst = true;
+	TestTrue(TEXT("at the bell: no tip"), Guide::BellTip(EGuide::RingBell, In) == EBellTip::None);
+	TestTrue(TEXT("still waking: no tip"), Guide::BellTip(EGuide::Wake, Base()) == EBellTip::None);
+	return true;
+}
+
 #endif
