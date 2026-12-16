@@ -9,6 +9,7 @@
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "NiagaraComponent.h"
 
 UStaticMeshComponent* ABakunawaGame::HazardDisc(const FVector& PosG, FHazard& H)
 {
@@ -312,7 +313,13 @@ void ABakunawaGame::SlamHit(FHazard& H)
 	int32 Hurt = 0;
 	PlayAt(SSplash, H.C, 6.0f);
 	PlayAt(SMortar, H.C, 8.0f);
-	Fx(Look::FxShockwave, H.C + FVector(0, 0.05, 0), Tune::SLAM_R / 2.0f);
+	if (UNiagaraComponent* C = Fx(Look::FxShockwave, H.C + FVector(0, 0.05, 0), Tune::SLAM_R / 2.0f))
+	{
+		for (const TCHAR* Off : Look::FxShockwaveOff)
+		{
+			C->SetEmitterEnable(FName(Off), false);   // before its first tick: those parts never spawn
+		}
+	}
 	for (AKid* K : Kids)
 	{
 		if (K->SwimT >= 0.0f)

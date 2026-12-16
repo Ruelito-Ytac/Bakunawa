@@ -54,6 +54,11 @@ private:
 	float TongueOut = 0.0f;                  // 0 in the jaw .. 0.2 aimed (flicking) .. 1 fork tip on the target
 	float LastFlinch = 0.0f;
 	float RippleAge = -1.0f;
+	float FlinchAfter = 0.0f;                // Flinch after the last tick's decay: any rise since is a drum wave landing
+	float HitAge = -1.0f;                    // s since a drum wave landed (the scales' flash), < 0: none
+	bool bHitGlowing = false;
+	FLinearColor RimRest = FLinearColor(0.55f, 0.6f, 0.75f);   // M_Serpent's rim, read from it at Setup
+	float RimRestK = 0.25f;
 	float SlamAge = -1.0f;                   // < 0: no slam
 	SerpentPose::FSlamPlan Plan;
 

@@ -662,6 +662,16 @@ namespace SerpentPose
 			-42.0f + SWAY_Z * FMath::Sin(SWAY_W * T + 1.3f) * Sway + Flinch * 5.0f + Lunge * LUNGE_Z);
 	}
 
+	float HitGlow(float Age)
+	{
+		return Age < 0.0f || Age >= HIT_GLOW ? 0.0f : 1.0f - Age / HIT_GLOW;
+	}
+
+	bool HitFlashes(float HitAge)
+	{
+		return HitAge < 0.0f || HitAge >= HIT_GAP;
+	}
+
 	FVector HitPoint(const FVector& Target)
 	{
 		return FVector(Target.X, 0.9, Target.Z);

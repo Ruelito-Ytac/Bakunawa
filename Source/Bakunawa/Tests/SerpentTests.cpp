@@ -3,6 +3,11 @@
 #include "Misc/AutomationTest.h"
 #include "SerpentPose.h"
 #include "Tune.h"
+#include "Look.h"
+#include "NiagaraSystem.h"
+#include "NiagaraEmitter.h"
+#include "NiagaraRendererProperties.h"
+#include "Materials/MaterialInterface.h"
 
 #if WITH_AUTOMATION_TESTS
 
@@ -624,6 +629,66 @@ bool FBakunawaSerpentTongueTest::RunTest(const FString&)
 	FTransform B[3] = { Rest[0], Rest[1], Rest[2] };
 	SerpentPose::ShootTongue(B, ForkLocal, Root + FVector(2000, 0, 0), 1, 0.0f);
 	TestTrue(TEXT("in: the tongue rests in the jaw"), B[1].Equals(Rest[1], 1e-4) && B[2].Equals(Rest[2], 1e-4));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaSlamFxTest, "Bakunawa.Serpent.SlamFxNoRunes", SerpentTestFlags)
+bool FBakunawaSlamFxTest::RunTest(const FString&)
+{
+	// the tail slam's dust, cracks and ring come from the pack's shockwave; its Norse runes and its spell spiral are
+	// switched off (a tail hitting the sand in a Filipino folklore game, not a spell)
+	UNiagaraSystem* S = LoadObject<UNiagaraSystem>(nullptr, Look::FxShockwave);
+	if (!TestNotNull(TEXT("the slam effect loads"), S))
+	{
+		return false;
+	}
+	auto IsOff = [](FName N) { for (const TCHAR* Off : Look::FxShockwaveOff) { if (N == FName(Off)) { return true; } } return false; };
+	for (const TCHAR* Off : Look::FxShockwaveOff)
+	{
+		TestTrue(FString::Printf(TEXT("%s is one of the effect's parts"), Off),
+			S->GetEmitterHandles().ContainsByPredicate([Off](const FNiagaraEmitterHandle& H) { return H.GetName() == FName(Off); }));
+	}
+	int32 Shown = 0;
+	for (const FNiagaraEmitterHandle& H : S->GetEmitterHandles())
+	{
+		FVersionedNiagaraEmitterData* D = H.GetEmitterData();
+		if (IsOff(H.GetName()) || !D)
+		{
+			continue;
+		}
+		++Shown;
+		for (UNiagaraRendererProperties* R : D->GetRenderers())
+		{
+			TArray<UMaterialInterface*> Used;
+			R->GetUsedMaterials(nullptr, Used);
+			for (UMaterialInterface* M : Used)
+			{
+				const FString Name = M ? M->GetName() : FString();
+				TestFalse(FString::Printf(TEXT("%s draws %s: no runes, no spell spiral"), *H.GetName().ToString(), *Name),
+					Name.Contains(TEXT("Rune")) || Name.Contains(TEXT("Spiral")));
+			}
+		}
+	}
+	TestTrue(FString::Printf(TEXT("...and the slam still shows its dust, cracks and ring (%d parts)"), Shown), Shown >= 3);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaHitGlowTest, "Bakunawa.Serpent.HitGlow", SerpentTestFlags)
+bool FBakunawaHitGlowTest::RunTest(const FString&)
+{
+	// a drum wave landing makes the scales flash warm for an instant: the hit reads only once the target reacts
+	TestEqual(TEXT("no hit: no glow"), SerpentPose::HitGlow(-1.0f), 0.0f);
+	TestEqual(TEXT("the hit: full glow"), SerpentPose::HitGlow(0.0f), 1.0f);
+	const float Mid = SerpentPose::HitGlow(0.04f);
+	TestTrue(FString::Printf(TEXT("...fading (%.2f at 0.04 s)"), Mid), Mid > 0.0f && Mid < 1.0f);
+	TestEqual(TEXT("...gone by 0.08 s"), SerpentPose::HitGlow(0.08f), 0.0f);
+	TestEqual(TEXT("...and stays gone"), SerpentPose::HitGlow(1.0f), 0.0f);
+	// the drums land many times a second: one flash at most every HIT_GAP (no strobing a big bright shape)
+	TestTrue(TEXT("the first hit flashes"), SerpentPose::HitFlashes(-1.0f));
+	TestFalse(TEXT("a hit right after another does not"), SerpentPose::HitFlashes(0.1f));
+	TestTrue(TEXT("...one after the gap does"), SerpentPose::HitFlashes(SerpentPose::HIT_GAP));
+	TestTrue(FString::Printf(TEXT("at most %.1f flashes a second (under 3: photosensitive safety)"), 1.0f / SerpentPose::HIT_GAP),
+		1.0f / SerpentPose::HIT_GAP < 3.0f);
 	return true;
 }
 

@@ -53,11 +53,11 @@ namespace
 	}
 }
 
-void ABakunawaGame::Fx(const TCHAR* Path, const FVector& PosG, float Scale, float Life)
+UNiagaraComponent* ABakunawaGame::Fx(const TCHAR* Path, const FVector& PosG, float Scale, float Life)
 {
 	if (!FApp::CanEverRender())
 	{
-		return;   // headless sims
+		return nullptr;   // headless sims
 	}
 	if (UNiagaraSystem* S = Look::Get<UNiagaraSystem>(Path))
 	{
@@ -68,7 +68,9 @@ void ABakunawaGame::Fx(const TCHAR* Path, const FVector& PosG, float Scale, floa
 		{
 			FxLive.Add({ C, GetWorld()->GetTimeSeconds() + Life });
 		}
+		return C;
 	}
+	return nullptr;
 }
 
 void ABakunawaGame::TickFx()
@@ -151,7 +153,7 @@ namespace
 	}
 	// gold, not fire-orange (the grill: orange arcs read as flames) nor pale (pale gold glow burned to white chalk,
 	// v4 shots); a wave's tint leans its way
-	const FLinearColor GOLD(1.0f, 0.6f, 0.17f);
+	const FLinearColor WAVE_GOLD(1.0f, 0.6f, 0.17f);
 	const FLinearColor WHITE_HOT(1.0f, 0.97f, 0.88f);
 
 	/** Where the camera is, how it is turned (the sprites face it) and how wide it sees (tan of half its view), or
@@ -280,7 +282,7 @@ void ABakunawaGame::LaunchWaveFx(const TCHAR* Path, const FVector& FromG, float 
 			M->SetScalarParameterValue(TEXT("Glow"), Kind == PartFlash ? 4.0f : Kind == PartSpark ? 3.0f
 				: Kind == PartRing ? 2.4f : Kind == PartFront ? 1.1f : 1.0f);
 			M->SetVectorParameterValue(TEXT("Core"), Kind == PartFlash ? FLASH_CORE : WHITE_HOT);
-			M->SetVectorParameterValue(TEXT("Edge"), Kind == PartFlash ? FLASH_RIM : GOLD);
+			M->SetVectorParameterValue(TEXT("Edge"), Kind == PartFlash ? FLASH_RIM : WAVE_GOLD);
 			UStaticMeshComponent* D = Shapes::AddMesh(this, nullptr, S, FVector::ZeroVector, FVector(1.0f),
 				FRotator::ZeroRotator, M);
 			D->SetCastShadow(false);
@@ -317,7 +319,7 @@ void ABakunawaGame::LaunchWaveFx(const TCHAR* Path, const FVector& FromG, float 
 	F.Scale = Scale;
 	F.Tint = Tint;
 	F.bLoud = bLoud;
-	F.Col = FMath::Lerp(Tint.A > 0.0f ? Tint : GOLD, GOLD, 0.5f);   // a pot's: gold
+	F.Col = FMath::Lerp(Tint.A > 0.0f ? Tint : WAVE_GOLD, WAVE_GOLD, 0.5f);   // a pot's: gold
 	// the pack's spell only stands in when there are no parts: beside the fronts its notes read as stray letters
 	F.bSpell = F.Slot != INDEX_NONE;
 	for (int32 J = 0; F.Slot != INDEX_NONE && J < PARTS_PER_WAVE; ++J)

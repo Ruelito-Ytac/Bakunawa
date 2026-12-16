@@ -291,7 +291,7 @@ private:
 	void BeginMenu();
 	void TickMenu(float Dt);
 	/** Spawns a Niagara system (a Look.h path) at a Godot-space point; it cleans itself up. */
-	void Fx(const TCHAR* Path, const FVector& PosG, float Scale = 1.0f, float Life = 2.5f);
+	class UNiagaraComponent* Fx(const TCHAR* Path, const FVector& PosG, float Scale = 1.0f, float Life = 2.5f);
 	/** Stops effects whose life is up (BakunawaGame_Fx.cpp). */
 	void TickFx();
 	TArray<TPair<TWeakObjectPtr<UNiagaraComponent>, double>> FxLive;

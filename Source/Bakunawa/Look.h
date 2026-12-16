@@ -59,6 +59,8 @@ namespace Look
 
 	// [18] Free Spells Niagara (UrtanoVFX): tail-slam shockwave, a burst when a house wakes and at a won CALL
 	inline constexpr const TCHAR* FxShockwave = TEXT("/Game/Free_Spells/VFX_Niagara/NS_Free_Spells_Shockwave.NS_Free_Spells_Shockwave");
+	// ...without its Norse runes (Sparks2) and its spell spiral (Spiral1): a tail hitting the sand, not a spell
+	inline constexpr const TCHAR* FxShockwaveOff[] = { TEXT("Sparks2"), TEXT("Spiral1") };
 	inline constexpr const TCHAR* FxLevelUp = TEXT("/Game/Free_Spells/VFX_Niagara/NS_Free_Spells_LevelUp.NS_Free_Spells_LevelUp");
 	// the night village (2026-12-15): drum waves fly to the Bakunawa and burst on its head; healing on the hurt
 	inline constexpr const TCHAR* FxNotes = TEXT("/Game/Free_Spells/VFX_Niagara/NS_Free_Spells_Aura_Notes.NS_Free_Spells_Aura_Notes");

@@ -49,6 +49,13 @@ namespace SerpentPose
 	/** The skull base (Godot space) at Rise 0..1, T seconds, Lunge 0..1 (smoothed) and Flinch 0..1. */
 	FVector HeadJoint(float Rise, float T, float Lunge, float Flinch);
 
+	/** The scales' flash when a drum wave lands, Age seconds after it (< 0: no hit): 1 .. 0. */
+	float HitGlow(float Age);
+	constexpr float HIT_GLOW = 0.08f;             // s: an instant, on a beat that lands...
+	constexpr float HIT_GAP = 0.4f;               // s: ...at most this often
+	/** Does a drum wave landing HitAge s after the last flash (< 0: none yet) flash the scales again? */
+	bool HitFlashes(float HitAge);
+
 	/** Model units -> metres. */
 	inline float Scale() { return LENGTH / MODEL_LEN; }
 	/** Skull base to tail tip (m). */

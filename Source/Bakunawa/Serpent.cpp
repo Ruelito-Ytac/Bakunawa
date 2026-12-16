@@ -21,6 +21,8 @@ namespace
 	constexpr float JAW_MAX = 0.75f;       // rad, wide open
 	constexpr float LOOK_DOWN = 0.26f;     // rad (15 deg): the lowest the head nods
 	constexpr float TONGUE_FORK = 1.31f;   // mesh units: the fork's length (Tools/serpent_rig.py report, T2 to T3)
+	const FLinearColor HIT_RIM(1.0f, 0.6f, 0.25f);   // a drum wave landing: the scales' rims flash warm gold...
+	constexpr float HIT_RIM_K = 1.5f;                 // ...this bright (the rest rim is 0.25; 3 washed the whole body white)
 	constexpr float JAW_TONGUE = 0.55f;    // of JAW_MAX: open enough to shoot the tongue, not a roar
 	constexpr float TONGUE_SHOT = 0.45f;   // s (BakunawaGame_Hazards sets TongueT to this)
 }
@@ -100,6 +102,8 @@ void ASerpent::Setup(const FVector& MoonPosG)
 	}
 	BodyMat = UMaterialInstanceDynamic::Create(Mat ? Mat : Body->GetMaterial(0), this);
 	Body->SetMaterial(0, BodyMat);
+	BodyMat->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("RimColor")), RimRest);
+	BodyMat->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("RimStrength")), RimRestK);
 	UE_LOG(LogTemp, Display, TEXT("Serpent: %d bones, mesh scale %.1f, tongue axis %d"), NB, MeshScale, TongueAxis);
 }
 
@@ -145,7 +149,25 @@ void ASerpent::Tick(float Dt)
 		return;
 	}
 	T += Dt;
+	// a drum wave landed (the game kicked Flinch up since the last tick): the scales flash warm for an instant, at
+	// most every HIT_GAP (the drums land many times a second)
+	if (Flinch > FlinchAfter + 1e-4f && SerpentPose::HitFlashes(HitAge))
+	{
+		HitAge = 0.0f;
+	}
+	else if (HitAge >= 0.0f)
+	{
+		HitAge += Dt;
+	}
+	const float Glow = SerpentPose::HitGlow(HitAge);
+	if (BodyMat && (Glow > 0.0f || bHitGlowing))
+	{
+		BodyMat->SetVectorParameterValue(TEXT("RimColor"), FMath::Lerp(RimRest, HIT_RIM, Glow));
+		BodyMat->SetScalarParameterValue(TEXT("RimStrength"), FMath::Lerp(RimRestK, HIT_RIM_K, Glow));
+		bHitGlowing = Glow > 0.0f;
+	}
 	Flinch = MoveToward(Flinch, 0.0f, Dt * 2.0f);
+	FlinchAfter = Flinch;
 	RoarT = FMath::Max(0.0f, RoarT - Dt);
 	AimT = FMath::Max(0.0f, AimT - Dt);
 	TongueT = FMath::Max(0.0f, TongueT - Dt);
