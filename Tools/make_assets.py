@@ -1325,9 +1325,14 @@ def import_tripo():
 # The Bakunawa (docs/superpowers/specs/2026-12-16-bakunawa-model-design.md): the Tripo serpent re-rigged by
 # Tools/serpent_rig.py (one mesh, 46 bones: root, spine_00..39, head, jaw, tongue_0..2), posed by the game itself
 SERPENT_DIR = ROOT + "/Serpent"
-SERPENT_SRC = os.path.join(TRIPO_DIR, "bakunawa_48fa29ad")
-SERPENT_FBM = os.path.join(SERPENT_SRC, "tripo_convert_6dbda850-860c-4f2e-a7e6-82d1c499eb33.fbm")
-SERPENT_TEX = "48fa29ad-18fd-4a72-9c05-66c48dcc3478_%s.jpg"
+# Tripo 6b7d3af7: Smart Mesh (quads) + Smart UV + 4K texture + PBR, rigged by Tools/serpent_rig.py
+SERPENT_SRC = os.path.join(TRIPO_DIR, "bakunawa_6b7d3af7")
+SERPENT_FBM = os.path.join(SERPENT_SRC, "tripo_convert_5dc26907-3e66-41ac-b0e5-d13b52dd9d4c.fbm")
+SERPENT_TEX = {
+    "basecolor": "tripo_rgb_32b2d4f4-5d4d-432c-924e-5cdc0da5afcb.jpg",
+    "normal": "tripo_normal_78d006bb-c540-4a09-8300-ddff8c851402.jpg",
+    "roughness": "sea_serpent_3d_model_roughness.jpg",
+}
 
 SERPENT_GLOW_CODE = r"""
 // the eyes glow (vertex colour R = 1 on them, Tools/serpent_rig.py); the scales catch the eclipse light on their rims
@@ -1338,7 +1343,7 @@ return Eye * EyeColor * EyeGlow + Fres * RimColor * RimStrength;
 def serpent_texture(kind, name, srgb, normal=False):
     """One of Tripo's 4K bakes as a 2K texture (plenty for a body seen from the shore; the web build is the budget)."""
     t = unreal.AssetImportTask()
-    t.set_editor_property("filename", os.path.join(SERPENT_FBM, SERPENT_TEX % kind))
+    t.set_editor_property("filename", os.path.join(SERPENT_FBM, SERPENT_TEX[kind]))
     t.set_editor_property("destination_path", SERPENT_DIR)
     t.set_editor_property("destination_name", name)
     t.set_editor_property("automated", True)

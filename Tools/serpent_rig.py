@@ -1,9 +1,10 @@
 # Re-rigs the Tripo Bakunawa (one mesh) with a clean serpent skeleton and writes Tripo/SKM_Bakunawa.fbx.
 #   blender --background --factory-startup --python Tools/serpent_rig.py -- <tripo.fbx> <out.fbx> [report.json]
-# Why: Tripo's own auto rig ("Other") has ~11 spine bones, a hole mid-body bound to fin bones and the whole skull on a
-# 1 cm bone (docs/superpowers/specs/2026-12-16-bakunawa-model-design.md). Its head weights are still the best map of
-# the jaw, tongue and eyes, so this reads them and throws the rest away.
+# Why: Tripo's own auto rig ("Other") has ~11 spine bones and the head chain named Tail_*
+# (docs/superpowers/specs/2026-12-16-bakunawa-model-design.md). Its head weights are still the best map of the skull
+# and the lower jaw, so this reads them and throws the rest away.
 #
+# Model: Tripo 6b7d3af7 (Smart Mesh: quads, 16k verts; Smart UV; 4K texture + PBR), x -0.5..0.5.
 # Model space (Blender, metres): X along the body, head at +X; Z up, belly at z = 0.
 # Skeleton: root; spine_00..spine_NN from the skull base to the tail tip; head; jaw; tongue_0..2.
 import bpy, sys, os, json, math
@@ -17,10 +18,12 @@ REPORT = argv[2] if len(argv) > 2 else None
 SPINE_N = 40          # spine bones from the skull base to the tail tip
 SKULL_X = 0.33        # the skull base (neck joint) along x
 NECK_BLEND = (0.30, 0.36)   # spine -> head weight blend along x
-HINGE = (0.400, 0.045)      # jaw hinge (x, z): the back of the gape
-TRIPO_JAW = ("tripo::Tail_3",)
-TRIPO_TONGUE = ("tripo::Tail_5", "tripo::Tail_6", "tripo::Tail_7")
-TRIPO_EYES = ("bone_29", "bone_30")
+HINGE = (0.410, 0.050)      # jaw hinge (x, z): just behind and above the back of the gape (the corner at x ~0.417)
+# Tripo's head weights: Tail_3 = skull with the upper fangs, Tail_4 = lower jaw with its teeth and the tongue's root,
+# Tail_6 = the tongue past the teeth (its fork). The tongue is split off the jaw by colour (red) and surface distance.
+TRIPO_JAW = ("tripo::Tail_4", "tripo::Tail_5", "tripo::Tail_6")   # the whole chain below the skull: jaw + tongue
+TRIPO_TONGUE = ("tripo::Tail_6",)
+EYE = (0.452, 0.019, 0.078, 0.010)    # eye centres (x, |y|, z) and radius: their texels are bright yellow
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.fbx(filepath=SRC)
@@ -42,7 +45,6 @@ def tripo_weight(names):
     return np.clip(w, 0.0, 1.0)
 w_jaw_t = tripo_weight(TRIPO_JAW)
 w_tongue_t = tripo_weight(TRIPO_TONGUE)
-w_eye_t = tripo_weight(TRIPO_EYES)
 
 x0, x1 = V[:, 0].min(), V[:, 0].max()
 print("RIG mesh x %.3f..%.3f, %d verts" % (x0, x1, NV))
@@ -58,7 +60,8 @@ def smooth(a, k=5):
     a = np.array(a); h = k // 2
     return np.array([a[max(0, i - h):i + h + 1].mean() for i in range(len(a))])
 xs = np.linspace(x0 + 0.005, x1 - 0.005, 98)
-slabs = [V[np.abs(V[:, 0] - xc) < 0.006] for xc in xs]
+# 3 cm slabs: the Smart Mesh's quads run up to ~1.5 cm along the body, so a thinner slab can hold only fin verts
+slabs = [V[np.abs(V[:, 0] - xc) < 0.015] for xc in xs]
 rad = smooth(medfilt([np.percentile(np.abs(s[:, 1]), 90) for s in slabs], 15))
 cz = []
 for s, w in zip(slabs, rad):
@@ -71,13 +74,14 @@ cz = smooth(medfilt(cz, 9), 7)
 centre_z = lambda x: float(np.interp(x, xs, cz))
 radius_at = lambda x: float(np.interp(x, xs, rad))
 
-# --- per-vertex texture colour (teeth are white, the tongue and mouth red, the eyes yellow) ---
+# --- per-vertex texture colour (teeth are cream, the tongue and mouth red, the eyes bright yellow) ---
 img = None
 for slot in mesh.material_slots:
     if slot.material and slot.material.use_nodes:
         for n in slot.material.node_tree.nodes:
-            if n.type == 'TEX_IMAGE' and n.image and "basecolor" in n.image.name.lower():
-                img = n.image
+            if n.type == 'BSDF_PRINCIPLED' and n.inputs['Base Color'].links:
+                img = n.inputs['Base Color'].links[0].from_node.image
+print("RIG base colour", img.name)
 W_, H_ = img.size
 px = np.array(img.pixels[:]).reshape(H_, W_, 4)
 uvl = me.uv_layers.active.data
@@ -87,21 +91,25 @@ for loop in me.loops:
     col[loop.vertex_index] += px[min(H_ - 1, max(0, int(uv.y * H_))), min(W_ - 1, max(0, int(uv.x * W_)))][:3]
     cnt[loop.vertex_index] += 1
 col /= np.maximum(cnt, 1)[:, None]
-white = (col.min(1) > 0.55) & (col.max(1) - col.min(1) < 0.3)
-red = (col[:, 0] > 0.3) & (col[:, 0] > 1.6 * col[:, 1]) & (col[:, 0] > 1.6 * col[:, 2])
+X, Y, Z = V[:, 0], V[:, 1], V[:, 2]
+# teeth: cream (0.80, 0.66, 0.47), inside the mouth only (the crest's cream stays skin)
+cream = (col[:, 0] > 0.65) & (col[:, 1] > 0.5) & (col[:, 2] > 0.3) & (col[:, 0] - col[:, 2] > 0.2) & (col[:, 0] - col[:, 2] < 0.45)
+white = cream & (X > HINGE[0]) & (Z < 0.075) & (np.abs(Y) < 0.035)
+# the mouth's red (gums, palate, tongue); the throat behind the gape and the red gill ribs keep their smooth weights
+red = (col[:, 0] > 0.3) & (col[:, 0] > 1.6 * col[:, 1]) & (col[:, 0] > 1.6 * col[:, 2]) & (X > HINGE[0])
 
-# --- head parts by distance along the surface. The mesh is one shell (teeth fused to the gums), and Tripo's weights
-# leak: its jaw bone holds part of the upper fangs and its tongue bones part of the teeth. A tooth belongs to the side
-# it is rooted in, a red vertex to the palate (skull), the mouth floor (jaw) or the tongue: whichever seed is nearest
-# along the surface. Skin keeps Tripo's smooth jaw weight (the mouth corner must blend).
+# --- head parts by distance along the surface. The mesh is one shell (teeth fused to the gums, the tongue to the
+# mouth floor), and Tripo's weights leak: its jaw bone holds the tips of the upper fangs, and the tongue rides on the
+# jaw bone. A tooth belongs to the side it is rooted in, a red vertex to the palate (skull), the mouth floor (jaw) or
+# the tongue: whichever seed is nearest along the surface. Skin keeps Tripo's smooth jaw weight (the corner must blend).
 import heapq
 HEAD_X = 0.36
-inhead = V[:, 0] > HEAD_X
+inhead = X > HEAD_X
 skin = ~white & ~red
 seeds = {
-    0: np.nonzero(inhead & skin & (w_jaw_t < 0.2) & (w_tongue_t < 0.2) & (V[:, 0] > 0.37))[0],   # skull
-    1: np.nonzero(inhead & skin & (w_jaw_t > 0.8))[0],                                            # jaw
-    2: np.nonzero(inhead & red & (w_tongue_t > 0.5) & (V[:, 0] > 0.452))[0],                      # tongue (outside the mouth)
+    0: np.nonzero(inhead & skin & (w_jaw_t < 0.2) & (X > 0.37))[0],                                # skull
+    1: np.nonzero(inhead & skin & (w_jaw_t > 0.8))[0],                                             # jaw
+    2: np.nonzero(inhead & red & (w_tongue_t > 0.5))[0],                                         # tongue past the teeth
 }
 adj = [[] for _ in range(NV)]
 for e in me.edges:
@@ -128,28 +136,60 @@ lab_teeth = nearest_label((0, 1))
 lab_red = nearest_label((0, 1, 2))
 part_jaw = np.where(inhead & white, (lab_teeth == 1).astype(float),
                     np.where(inhead & red, (lab_red == 1).astype(float), w_jaw_t))
-part_tongue = np.where(inhead & red & (lab_red == 2), 1.0, 0.0)
+# the tongue: its red, plus whatever Tripo's tongue-tip bone holds (the tines' darker tips are not red)
+part_tongue = np.where((inhead & red & (lab_red == 2)) | (inhead & (w_tongue_t > 0.5)), 1.0, 0.0)
 print("RIG seeds skull %d jaw %d tongue %d; teeth to jaw %d of %d; tongue verts %d" % (
     len(seeds[0]), len(seeds[1]), len(seeds[2]), int(((lab_teeth == 1) & inhead & white).sum()),
     int((inhead & white).sum()), int(part_tongue.sum())))
 
-# --- tongue centre line; the fork starts where the tongue's middle (|y| ~ 0) runs out ---
+# --- tongue centre line; the fork starts where the tongue's middle (y ~ its centre) runs out ---
 tv = V[part_tongue > 0.5]
 tx0, tx1 = tv[:, 0].min(), tv[:, 0].max()
+yc = float(np.median(tv[:, 1]))
 def tongue_pt(x):
     s = tv[np.abs(tv[:, 0] - x) < 0.003]
     if len(s) == 0:
         s = tv[np.argsort(np.abs(tv[:, 0] - x))[:20]]
     return Vector((x, 0.0, float(np.median(s[:, 2]))))
-fork_x = tx1
-for x in np.arange(tx0 + 0.01, tx1, 0.0008):
-    s = tv[np.abs(tv[:, 0] - x) < 0.0006]
-    if len(s) and np.abs(s[:, 1]).min() > 0.0012:
+# The fork starts where the tongue's surface past x splits into two tines that both reach the tip (the quad mesh's
+# rings are too sparse for a gap test across one slice).
+tmask = part_tongue > 0.5
+tedges = [tuple(e.vertices) for e in me.edges if tmask[e.vertices[0]] and tmask[e.vertices[1]]]
+def tines(xc):
+    """The pieces of the tongue past x = xc that reach the tip (lists of vertex indices)."""
+    keep = tmask & (X >= xc)
+    parent = {int(v): int(v) for v in np.nonzero(keep)[0]}
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]; a = parent[a]
+        return a
+    for a, b in tedges:
+        if keep[a] and keep[b]:
+            ra, rb = find(a), find(b)
+            if ra != rb:
+                parent[ra] = rb
+    groups = {}
+    for v in parent:
+        groups.setdefault(find(v), []).append(v)
+    return [g for g in groups.values() if X[g].max() > tx1 - 0.004]
+fork_x, tine_sets = tx1, []
+for x in np.arange(tx0 + 0.005, tx1, 0.0005):
+    tine_sets = tines(x)
+    if len(tine_sets) >= 2:
         fork_x = x
         break
-T0 = tongue_pt(tx0 + 0.002); T2 = tongue_pt(fork_x); T1 = tongue_pt(0.5 * (T0.x + T2.x))
-T3 = Vector((tx1, 0.0, tongue_pt(tx1 - 0.002).z))
-print("RIG tongue x %.3f..%.3f, fork at %.3f" % (tx0, tx1, fork_x))
+T0 = tongue_pt(tx0 + 0.002)
+# the split point: the tongue's middle just before the fork; the fork bone runs from it to the tines' tips (they curl
+# down, so the tip is the tine point farthest from the split, not the tongue's last x)
+split = tv[np.abs(tv[:, 0] - (fork_x - 0.001)) < 0.001]
+T2 = Vector((fork_x, 0.0, float(np.median(split[:, 2])) if len(split) else tongue_pt(fork_x).z))
+tips = [V[g][np.argmax(np.linalg.norm(V[g] - np.array([T2.x, yc, T2.z]), axis=1))] for g in tine_sets]
+T3 = Vector((float(np.mean([p[0] for p in tips])), 0.0, float(np.mean([p[2] for p in tips])))) if tips else \
+    Vector((tx1, 0.0, tongue_pt(tx1 - 0.002).z))
+T1 = tongue_pt(0.5 * (T0.x + T2.x))
+print("RIG tongue x %.3f..%.3f, centre y %.4f, fork at %.3f; T0 %s T1 %s T2 %s T3 %s" % (
+    tx0, tx1, yc, fork_x, tuple(round(c, 4) for c in T0), tuple(round(c, 4) for c in T1),
+    tuple(round(c, 4) for c in T2), tuple(round(c, 4) for c in T3)))
 
 # --- skeleton ---
 if old_arm:
@@ -243,9 +283,10 @@ mod = mesh.modifiers.new("Armature", 'ARMATURE')
 mod.object = arm
 mesh.parent = arm
 
-# --- eye glow mask in vertex colour R: Tripo's eye bones, bright yellow texels only ---
-yellow = (col[:, 0] > 0.6) & (col[:, 1] > 0.5) & (col[:, 2] < 0.45)
-eye = ((w_eye_t > 0.3) & yellow).astype(float)
+# --- eye glow mask in vertex colour R: bright yellow texels near the eye centres (the gold crest is darker) ---
+bright = (col[:, 0] > 0.94) & (col[:, 1] > 0.84)
+near_eye = np.sqrt((X - EYE[0]) ** 2 + (np.abs(Y) - EYE[1]) ** 2 + (Z - EYE[2]) ** 2) < EYE[3]
+eye = (bright & near_eye).astype(float)
 ca = me.color_attributes.new("EyeGlow", 'BYTE_COLOR', 'POINT')
 for i in range(NV):
     ca.data[i].color = (eye[i], 0.0, 0.0, 1.0)

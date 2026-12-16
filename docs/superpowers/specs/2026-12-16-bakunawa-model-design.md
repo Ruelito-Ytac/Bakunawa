@@ -5,7 +5,38 @@ rig, also i want you to grill if the bakunawa texture, rig and the movements in 
 grilling to bakunawa physics and anatomy". Standing preference from this project: go with Claude's recommendations,
 don't stop to ask. So the calls below are Claude's, marked as such.
 
-## What we have
+## Update, same day: the user's model and a snake's swim
+
+The user picked another Tripo model: task `6b7d3af7` (Smart Mesh: quads, 17,320 faces; Smart UV; 4K texture + PBR),
+"wait i think this is better ... update the rig and this is your going to use to the game", and: "double check the
+bakunawa on how the snake move currently the bakunawa movement is not like a snake and its to weird". It replaces
+`48fa29ad` everywhere below (`Tripo/bakunawa_6b7d3af7/`, same script, same 46 bones). Its head weights differ:
+`Tail_3` = skull with the upper fangs, `Tail_4` = lower jaw with its teeth, `Tail_5..6` = the tongue (fork on
+`Tail_6`); the jaw takes the whole chain below the skull, the tongue is split off it by colour (red) and distance.
+
+Why the old motion was not snake-like (Claude's grill): the neck was a straight vertical post; the head sat at 7 m,
+so its 25 m head lay on the water and no neck showed; the head never moved sideways; the waves were tiny (humps 2 m,
+side-to-side 2.6 m), so the coils read as a train on rails; and from the player's low camera a sideways wave is
+edge-on. The new swim (prototyped in `D:\BakunawaCheck\serpent\proto3\snake.py`, rendered in Blender, then ported
+test-first):
+
+- **Reared head**: the skull base rises to 18 m and sways like a cobra's (3.5 m side to side, 1.5 m in and out,
+  a 12.6 s sway; it holds steadier while lunging). It nods down to 15 degrees.
+- **S-neck**: from under and behind the head the neck drops leaning sideways and curves into the sea 16 m to the
+  side (seen from the village: an S, not a post).
+- **Coils**: 8 m along the coast, a U-turn toward the shore, back past the head between it and the village. On them
+  humps 7.5 m high, 34 m apart, running toward the tail at 6 m/s (2-3 always break the surface), and a side-to-side
+  S growing from 1.5 to 7 m toward the tail (46 m, 7.5 m/s).
+- **Tail**: its last 24 m lift out of the water and flick.
+- **Frames**: the back is righted toward up where the body is level; where it is steep (the reared neck) toward the
+  side that faces up once it levels out, so the neck reaches the water back up (5.5 degrees per metre).
+- **Slams pull the body taut**: the humps and the S sink over 0.4 s as the tail dives (the flick over 0.15 s), and
+  come back over the last 1.0 s as it slides home. The swim's waves make the guide about half as long again as the
+  body, and a slam slides the tail along it: without this the body unwound at up to 300 m/s. PlanSlam plans on the
+  taut body.
+- **Size 165 m** (was 150): the reared neck takes ~25 m of body; at 150 m the far back corners fell 13 m short.
+
+## What we had (the first model, 48fa29ad)
 
 - **Model**: Tripo task `48fa29ad` (H3.5, image-to-3D from a Nano Banana side view made from `StoryArt/Bakunawa_Sheet.png`).
   One mesh, 78,678 tris, 39,347 verts, 0.98 x 0.134 x 0.117 m (X long, head at +X, belly at z = 0). 4K PBR maps:
@@ -86,7 +117,8 @@ tighter than the body is thick, and when the head moves the coils slide after it
    ripple runs down the body. **Bite**: chewing at the moon with a small head shake.
 
 Size: **150 m** long, snout to tail tip (the head ~24.5 m, the body ~10 m thick at the neck). 130 m fell short of
-the far houses; 140 m left the back corners of the village out of the tail's reach.
+the far houses; 140 m left the back corners of the village out of the tail's reach. (Now 165 m: see the update at the
+top. Points 1-3 above are the first motion; the update replaces them.)
 
 ### Checks (the grill)
 
@@ -97,7 +129,12 @@ spot ends up under the circle; each slam lands on the ground within 0.8 m, never
 1.1 x the body, moves no bone faster than 250 m/s (home slide included) and clips no house; a flinch ripple runs
 down the body; the tongue's fork tip reaches targets ahead, up, down and aside, flying straight with no whip below the
 mouth; the head turns from the moon to kids anywhere in the village without rising over its back or dipping into the
-sea; roar and tongue-aiming poses are in the anatomy sweep. Visual (`-serpentgallery`, every move at fixed times): sim shots of every move from the player camera and
+sea; roar and tongue-aiming poses are in the anatomy sweep. Added with the snake swim: `Rears` (sunk under the sea,
+risen above 15 m, sways 5 m or more and slower than 3 m/s, lunges in and up, an 18 m neck out of the water entering
+it 5 m or more to the side); `SwimsLikeASnake` (always 2+ humps breaking the surface past 40 m, travelling toward the
+tail 1.5-6 m per 0.5 s, every bone past 30 m moving 2 m or more, the last third swinging 7 m or more side to side,
+the tail tip out of the water); the back-up check is now a roll (under 45 degrees from up on every stretch that is
+not steep, past 35 m). Visual (`-serpentgallery`, every move at fixed times): sim shots of every move from the player camera and
 close up, on the desktop renderer and the web (ES3.1) preview.
 
 ## Not now

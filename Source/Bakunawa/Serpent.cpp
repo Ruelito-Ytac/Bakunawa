@@ -19,10 +19,8 @@ namespace
 
 	constexpr float TURN_RATE = 2.2f;      // rad/s: moon to village (~170 deg, round by its side) in 1.3 s, inside the roar's and the tongue's telegraphs
 	constexpr float JAW_MAX = 0.75f;       // rad, wide open
-	constexpr float LUNGE_Z = 12.0f;       // m toward the shore at full lunge
-	constexpr float LOOK_DOWN = 0.17f;     // rad (10 deg): the lowest the head nods
-	constexpr float LUNGE_Y = 6.0f;        // m up at full lunge: the open jaw of a head looking down at a kid stays out of the sea
-	constexpr float TONGUE_FORK = 3.53f;   // mesh units: the fork's length (Tools/serpent_rig.py report, T2 to T3)
+	constexpr float LOOK_DOWN = 0.26f;     // rad (15 deg): the lowest the head nods
+	constexpr float TONGUE_FORK = 1.31f;   // mesh units: the fork's length (Tools/serpent_rig.py report, T2 to T3)
 	constexpr float JAW_TONGUE = 0.55f;    // of JAW_MAX: open enough to shoot the tongue, not a roar
 	constexpr float TONGUE_SHOT = 0.45f;   // s (BakunawaGame_Hazards sets TongueT to this)
 }
@@ -169,12 +167,11 @@ void ASerpent::Tick(float Dt)
 		}
 	}
 
-	// the head: risen, bobbing, leaning in to roar or to aim the tongue, snapping back when the drums hit it
+	// the head: reared, swaying and bobbing, leaning in to roar or to aim the tongue, snapping back when the drums hit it
 	const float WantLunge = RoarT > 0.0f ? 1.0f : (AimT > 0.0f || TongueT > 0.0f ? 0.6f : 0.0f);
 	Lunge = MoveToward(Lunge, WantLunge, Dt * (WantLunge > Lunge ? 1.6f : 0.8f));
 	const float L = Smooth01(Lunge);
-	JointG = FVector(0.0, FMath::Lerp(-18.0f, 7.0f, Rise) + FMath::Sin(T * 1.3f) * 0.8f + Flinch * 3.5f + L * LUNGE_Y,
-		-42.0f + Flinch * 5.0f + L * LUNGE_Z);
+	JointG = SerpentPose::HeadJoint(Rise, T, L, Flinch);
 	FVector Look = MoonPos;
 	if (RoarT > 0.0f)
 	{
@@ -184,8 +181,8 @@ void ASerpent::Tick(float Dt)
 	{
 		Look = TongueTarget;
 	}
-	// it looks no lower than LOOK_DOWN: the head is 24 m long, so a steeper nod at a kid by the shore would put its
-	// snout and lower jaw in the sea; the tongue aims the rest of the way down
+	// it looks no lower than LOOK_DOWN: the head is 28 m long, so a steeper nod at a kid by the shore would bring its
+	// open jaw down to the sea; the tongue aims the rest of the way down
 	FVector LookDir = (Look - JointG).GetSafeNormal();
 	if (LookDir.Y < -FMath::Sin(LOOK_DOWN))
 	{

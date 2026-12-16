@@ -11,14 +11,14 @@ static constexpr EAutomationTestFlags SerpentTestFlags =
 
 namespace
 {
-	// the head as the game moves it (Serpent.cpp): rise 0..1, a slow bob, facing the moon (a roar: lunging at the
-	// village; a turn: the head swung YawDeg away from the moon, the joint drifting toward the shore as it turns)
+	// the head as the game moves it (Serpent.cpp, SerpentPose::HeadJoint): rise 0..1, swaying and bobbing, facing the
+	// moon (a roar: lunging at the village; a turn: the head swung YawDeg away from the moon, the joint drifting toward
+	// the shore as it turns)
 	SerpentPose::FIn HeadAt(float Rise, float T, bool bRoar = false, float YawDeg = 0.0f)
 	{
 		SerpentPose::FIn In;
 		In.T = T;
-		// Serpent.cpp's lunge at full (a roar): 6 m up, 12 m in
-		In.Joint = FVector(0.0, FMath::Lerp(-18.0f, 7.0f, Rise) + FMath::Sin(T * 1.3f) * 0.8f + (bRoar ? 6.0f : 0.0f), bRoar ? -30.0 : -42.0);
+		In.Joint = SerpentPose::HeadJoint(Rise, T, bRoar ? 1.0f : 0.0f, 0.0f);
 		const FVector Look = bRoar ? FVector(0, 6, 10) : Tune::MOON_POS;
 		In.Fwd = (Look - In.Joint).GetSafeNormal();
 		if (YawDeg != 0.0f)
@@ -55,7 +55,7 @@ namespace
 			for (float Turn : { 0.5f, 1.0f })
 			{
 				SerpentPose::FIn In = HeadAt(1.0f, 2.0f);
-				In.Joint += FVector(0.0, L * 6.0f, L * 12.0f);
+				In.Joint = SerpentPose::HeadJoint(1.0f, 2.0f, L, 0.0f);
 				const FVector Moon = (Tune::MOON_POS - In.Joint).GetSafeNormal();
 				FVector F = Moon;
 				for (int32 K = 0; K < 200 && !F.Equals((Kid - In.Joint).GetSafeNormal(), 1e-4); ++K)
@@ -77,6 +77,14 @@ namespace
 			All.Add(Rippled);
 		}
 		return All;
+	}
+
+	// how far the back is rolled from facing up (deg) on a stretch that is not steep: its up against world up laid
+	// across the body
+	float RollFromUpDeg(const FVector& Tan, const FVector& Up)
+	{
+		const FVector W = (FVector(0, 1, 0) - Tan * Tan.Y).GetSafeNormal();
+		return FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(float(W | Up.GetSafeNormal()), -1.0f, 1.0f)));
 	}
 
 	float AngleDeg(const FVector& A, const FVector& B)
@@ -145,6 +153,126 @@ namespace
 	}
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaSerpentRearTest, "Bakunawa.Serpent.Rears", SerpentTestFlags)
+bool FBakunawaSerpentRearTest::RunTest(const FString&)
+{
+	// risen, it rears up like a snake: the skull base high over the sea, a long neck curving down into the water
+	TestTrue(TEXT("sunk: the head is under the sea"), SerpentPose::HeadJoint(0.0f, 0.0f, 0.0f, 0.0f).Y < -15.0);
+	const FVector Risen = SerpentPose::HeadJoint(1.0f, 0.0f, 0.0f, 0.0f);
+	TestTrue(FString::Printf(TEXT("risen: the skull base stands high over the sea (%.1f m)"), Risen.Y), Risen.Y > 15.0);
+	// ...swaying side to side like a cobra, slowly
+	double MinX = 1e9, MaxX = -1e9, Fastest = 0.0;
+	FVector Last = Risen;
+	for (int32 K = 1; K < 15 * 30; ++K)
+	{
+		const FVector P = SerpentPose::HeadJoint(1.0f, K / 30.0f, 0.0f, 0.0f);
+		MinX = FMath::Min(MinX, P.X);
+		MaxX = FMath::Max(MaxX, P.X);
+		Fastest = FMath::Max(Fastest, FVector::Dist(P, Last) * 30.0);
+		Last = P;
+	}
+	TestTrue(FString::Printf(TEXT("the head sways side to side (%.1f m)"), MaxX - MinX), MaxX - MinX >= 5.0);
+	TestTrue(FString::Printf(TEXT("...slowly (fastest %.1f m/s)"), Fastest), Fastest < 3.0);
+	// a roar lunges at the village: in toward the shore and up
+	const FVector L0 = SerpentPose::HeadJoint(1.0f, 2.0f, 0.0f, 0.0f), L1 = SerpentPose::HeadJoint(1.0f, 2.0f, 1.0f, 0.0f);
+	TestTrue(TEXT("a lunge goes in toward the shore and up"), L1.Z > L0.Z + 8.0 && L1.Y > L0.Y + 3.0);
+
+	const TArray<float> S = SerpentPose::DefaultBoneS();
+	for (float T : { 0.0f, 2.5f, 5.0f, 7.5f })
+	{
+		const SerpentPose::FIn In = HeadAt(1.0f, T);
+		SerpentPose::FOut Out;
+		SerpentPose::Pose(S, In, Out);
+		int32 Wet = 0;
+		while (Wet < Out.Fine.Num() - 1 && Out.Fine[Wet].Y > Tune::SEA_Y)
+		{
+			++Wet;
+		}
+		const float NeckOut = Wet * SerpentPose::FINE_STEP;
+		const double Side = FMath::Abs(Out.Fine[Wet].X - In.Joint.X);
+		TestTrue(FString::Printf(TEXT("t %.1f: a long neck rises out of the sea (%.0f m)"), T, NeckOut), NeckOut >= 18.0f);
+		TestTrue(FString::Printf(TEXT("t %.1f: ...curving sideways into the water, not a straight post (%.1f m off)"), T, Side), Side >= 5.0);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaSerpentSnakeTest, "Bakunawa.Serpent.SwimsLikeASnake", SerpentTestFlags)
+bool FBakunawaSerpentSnakeTest::RunTest(const FString&)
+{
+	// eight seconds of swimming (risen, watching the moon), 10 frames a second
+	const TArray<float> S = SerpentPose::DefaultBoneS();
+	TArray<SerpentPose::FOut> Frames;
+	for (int32 K = 0; K <= 80; ++K)
+	{
+		SerpentPose::Pose(S, HeadAt(1.0f, K * 0.1f), Frames.AddDefaulted_GetRef());
+	}
+	// its back breaks the surface in humps behind the neck...
+	int32 FewestArches = 99;
+	for (const SerpentPose::FOut& Out : Frames)
+	{
+		int32 Arches = 0;
+		bool bUp = false;
+		for (int32 I = int32(40.0f / SerpentPose::FINE_STEP); I < Out.Fine.Num(); ++I)
+		{
+			const float Skin = float(Out.Fine[I].Y) + SerpentPose::Radius(I * SerpentPose::FINE_STEP);
+			if (!bUp && Skin > Tune::SEA_Y + 2.0f)
+			{
+				bUp = true;
+				++Arches;
+			}
+			else if (bUp && Skin < Tune::SEA_Y)
+			{
+				bUp = false;
+			}
+		}
+		FewestArches = FMath::Min(FewestArches, Arches);
+	}
+	TestTrue(FString::Printf(TEXT("its back breaks the surface in separate humps (fewest %d)"), FewestArches), FewestArches >= 2);
+	// ...that run down the body toward the tail: the height profile half a second later is the same one moved back
+	double BestShift = 0.0, BestErr = 1e18;
+	for (int32 D = -16; D <= 16; ++D)
+	{
+		double Err = 0.0;
+		for (int32 I = int32(45.0f / SerpentPose::FINE_STEP); I < int32(95.0f / SerpentPose::FINE_STEP); ++I)
+		{
+			Err += FMath::Square(Frames[25].Fine[I + D].Y - Frames[20].Fine[I].Y);
+		}
+		if (Err < BestErr)
+		{
+			BestErr = Err;
+			BestShift = D * SerpentPose::FINE_STEP;
+		}
+	}
+	TestTrue(FString::Printf(TEXT("...and the humps run toward the tail (%.1f m in 0.5 s)"), BestShift), BestShift >= 1.5 && BestShift <= 6.0);
+	// nothing lies still like a pipe: every bone past the neck moves, the last third swings side to side
+	float Stillest = 99.0f, NarrowestSwing = 99.0f, TipTop = -99.0f;
+	for (int32 B = 0; B < S.Num(); ++B)
+	{
+		FBox Box(ForceInit);
+		for (const SerpentPose::FOut& Out : Frames)
+		{
+			Box += Out.P[B];
+		}
+		const FVector Ext = Box.GetSize();
+		if (S[B] >= 30.0f)
+		{
+			Stillest = FMath::Min(Stillest, float(Ext.Size()));
+		}
+		if (S[B] >= 90.0f)
+		{
+			NarrowestSwing = FMath::Min(NarrowestSwing, float(FVector2D(Ext.X, Ext.Z).Size()));
+		}
+	}
+	for (const SerpentPose::FOut& Out : Frames)
+	{
+		TipTop = FMath::Max(TipTop, float(Out.P.Last().Y));
+	}
+	TestTrue(FString::Printf(TEXT("every bone past the neck moves (stillest %.1f m)"), Stillest), Stillest >= 2.0f);
+	TestTrue(FString::Printf(TEXT("the last third swings side to side (narrowest %.1f m)"), NarrowestSwing), NarrowestSwing >= 7.0f);
+	TestTrue(FString::Printf(TEXT("the tail flicks up out of the water (tip up to %.1f m)"), TipTop), TipTop >= Tune::SEA_Y + 2.0f);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaSerpentInextensibleTest, "Bakunawa.Serpent.Inextensible", SerpentTestFlags)
 bool FBakunawaSerpentInextensibleTest::RunTest(const FString&)
 {
@@ -187,7 +315,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBakunawaSerpentFramesTest, "Bakunawa.Serpent.F
 bool FBakunawaSerpentFramesTest::RunTest(const FString&)
 {
 	const TArray<float> S = SerpentPose::DefaultBoneS();
-	float WorstTwist = 0.0f, WorstBelly = 1.0f, WorstOrtho = 0.0f;
+	float WorstTwist = 0.0f, WorstRoll = 0.0f, WorstOrtho = 0.0f;
 	for (const SerpentPose::FIn& In : Sweep())
 	{
 		SerpentPose::FOut Out;
@@ -201,15 +329,15 @@ bool FBakunawaSerpentFramesTest::RunTest(const FString&)
 			{
 				WorstTwist = FMath::Max(WorstTwist, RollDeg(Out.Tan[I - 1], Out.Up[I - 1], Out.Tan[I], Out.Up[I]));
 			}
-			if (S[I] > 35.0f)
+			if (S[I] > 35.0f && FMath::Abs(Out.Tan[I].Y) < 0.5)
 			{
-				WorstBelly = FMath::Min(WorstBelly, float(Out.Up[I].Y));   // swimming: the belly faces down
+				WorstRoll = FMath::Max(WorstRoll, RollFromUpDeg(Out.Tan[I], Out.Up[I]));   // swimming: the belly faces down
 			}
 		}
 	}
 	TestTrue(FString::Printf(TEXT("frames are orthonormal (worst %.4f)"), WorstOrtho), WorstOrtho < 0.01f);
 	TestTrue(FString::Printf(TEXT("no twist between neighbouring bones (worst %.1f deg)"), WorstTwist), WorstTwist < 20.0f);
-	TestTrue(FString::Printf(TEXT("the swimming body keeps its back up (worst up.y %.2f)"), WorstBelly), WorstBelly > 0.6f);
+	TestTrue(FString::Printf(TEXT("the swimming body keeps its back up (worst roll %.0f deg)"), WorstRoll), WorstRoll < 45.0f);
 	return true;
 }
 
@@ -400,7 +528,7 @@ bool FBakunawaSerpentTurnTest::RunTest(const FString&)
 	TestTrue(TEXT("close enough: lands exactly"), SerpentPose::TurnToward(C, (C + FVector(0, 0.01, 0)).GetSafeNormal(), 1.5f, 0.1f).Equals((C + FVector(0, 0.01, 0)).GetSafeNormal(), 1e-4));
 
 	// from the moon (behind it, over the sea) round to a kid in the village: the head swings round, never over its back
-	for (const FVector& Joint : { FVector(0.0, 7.6, -42.0), FVector(0.0, 11.0, -36.0) })   // as the lunge starts, and at full lunge
+	for (const FVector& Joint : { SerpentPose::HeadJoint(1.0f, 0.0f, 0.1f, 0.0f), SerpentPose::HeadJoint(1.0f, 0.0f, 0.5f, 0.0f) })   // as the lunge starts, and half way
 	for (const FVector& Kid : { FVector(0, 1, 0), FVector(0.3, 1, 10), FVector(-40, 1, 4), FVector(28, 1, 34) })
 	{
 		const FVector Moon = (Tune::MOON_POS - Joint).GetSafeNormal();
@@ -430,7 +558,7 @@ namespace
 	// the rig's tongue (Tools/serpent_rig.py report, model units x100): root, middle, fork; each bone's Y runs along it
 	void RestTongue(FTransform (&B)[3], FVector& ForkLocal)
 	{
-		const FVector P[4] = { FVector(44.19, 0, 3.96), FVector(44.95, 0, 3.19), FVector(45.71, 0, 3.04), FVector(49.04, 0, 1.87) };
+		const FVector P[4] = { FVector(43.10, 0, 6.20), FVector(46.25, 0, 3.66), FVector(49.40, 0, 2.78), FVector(49.98, 0, 1.61) };
 		for (int32 K = 0; K < 3; ++K)
 		{
 			B[K] = FTransform(FRotationMatrix::MakeFromYZ(P[K + 1] - P[K], FVector::UpVector).ToQuat(), P[K]);

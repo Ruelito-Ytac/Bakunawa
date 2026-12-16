@@ -1,9 +1,13 @@
 // The Bakunawa's body as one inextensible chain (docs/superpowers/specs/2026-12-16-bakunawa-model-design.md).
 // The rigged Tripo model (Tools/serpent_rig.py) has 40 spine bones from the skull base to the tail tip. The body is
-// a swimmer: from the skull base it moves 0.25 m at a time toward a guide line (the "coils": down a column under the
-// head, along the coast to the right, a U-turn toward the shore and back), and it never turns tighter than its own
-// thickness allows. So every bone keeps its distance from the skull along the body, no bend is tighter than
+// a swimmer: from the skull base it moves 0.25 m at a time toward a guide line, and it never turns tighter than its
+// own thickness allows. So every bone keeps its distance from the skull along the body, no bend is tighter than
 // BEND_K x the local body radius, and a moving head drags the coils along by itself.
+// It swims like a sea snake: reared up, the head sways like a cobra's on a long neck that curves down and sideways
+// into the sea; behind it the guide (a little way along the coast, a U-turn toward the shore and back past the head)
+// carries humps that break the surface and run toward the tail, and a side-to-side S that grows toward the tail; the
+// tail's last stretch lifts out of the water and flicks. A slam pulls it taut: humps, S and flick sink as the tail
+// dives, and come back as it slides home.
 // A tail slam bends the guide: from a branch point on the coils it dives under water to the shore, stands up out of
 // the sea as a column, winds up over the water and swings down onto the target over the roofs. The branch point is
 // planned once per slam (PlanSlam: the least body that reaches); every frame only the depth of the hidden dive is
@@ -15,12 +19,13 @@
 
 namespace SerpentPose
 {
-	constexpr float LENGTH = 150.0f;              // snout to tail tip (m): the tail reaches everywhere you can stand (2026-12-16 grill)
-	// the rigged model (Tools/serpent_rig.py), in its own units: a 0.981 long mesh, head at +x
-	constexpr float MODEL_LEN = 0.9809f;
+	constexpr float LENGTH = 165.0f;              // snout to tail tip (m): the tail reaches everywhere you can stand, the reared
+	                                              // neck taking 25 m of it (2026-12-16 grills)
+	// the rigged model (Tools/serpent_rig.py, Tripo 6b7d3af7), in its own units: a 1.0 long mesh, head at +x
+	constexpr float MODEL_LEN = 0.9995f;
 	constexpr float MODEL_SKULL = 0.33f;          // the skull base (the neck joint)
-	constexpr float MODEL_TAIL = -0.4904f;        // the tail tip
-	constexpr float MODEL_SNOUT = 0.4904f;
+	constexpr float MODEL_TAIL = -0.4998f;        // the tail tip
+	constexpr float MODEL_SNOUT = 0.4998f;
 	constexpr int32 SPINE_N = 40;                 // spine bones, skull base to tail tip
 	constexpr float BEND_K = 1.45f;               // the swimmer never bends tighter than this x the local body radius
 	constexpr float BEND_MIN = 1.3f;              // ...and the tests hold it to at least this
@@ -33,6 +38,16 @@ namespace SerpentPose
 	// lies on the target, is lifted back over the roofs into the column, then slides home under water until END.
 	constexpr float SLAM_DIP = 1.0f, SLAM_UP = 1.15f, SLAM_HOVER = 1.4f, SLAM_HIT = 1.8f, SLAM_LIE = 2.3f,
 		SLAM_BACK = 2.8f, SLAM_END = 4.4f;
+
+	// the head (Serpent.cpp): risen it rears its skull base this high, swaying side to side and bobbing; a lunge (roar,
+	// aiming the tongue) leans it in toward the shore and up, holding steadier
+	constexpr float HEAD_Y = 18.0f;               // m: room for a neck that curves (it is 10 m thick)
+	constexpr float SWAY_X = 3.5f, SWAY_Z = 1.5f, SWAY_W = 0.5f;   // m, m, rad/s: a 12.6 s sway
+	constexpr float LUNGE_Y = 6.0f;               // m up at full lunge: the open jaw of a head looking down at a kid stays out of the sea
+	constexpr float LUNGE_Z = 12.0f;              // m toward the shore at full lunge
+
+	/** The skull base (Godot space) at Rise 0..1, T seconds, Lunge 0..1 (smoothed) and Flinch 0..1. */
+	FVector HeadJoint(float Rise, float T, float Lunge, float Flinch);
 
 	/** Model units -> metres. */
 	inline float Scale() { return LENGTH / MODEL_LEN; }
